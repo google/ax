@@ -17,6 +17,7 @@ syntax = "proto3";
 package ax.v1alpha1;
 
 import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
 import "pkg/apis/v1alpha1/common.proto";
 import "pkg/apis/v1alpha1/gateway.proto";
 import "pkg/apis/v1alpha1/workspace.proto";
@@ -188,4 +189,33 @@ message SuspendTaskRequest {
 message ResumeTaskRequest {
   string atespace = 1;
   string name = 2;
+}
+
+// StreamTaskLogsRequest names the task whose output to follow.
+//
+// The stream is live only: it starts at about the present and returns no
+// history. The task must be running. A request never resumes a task.
+message StreamTaskLogsRequest {
+  // Defaults to "default".
+  string atespace = 1;
+  string name = 2;
+}
+
+// StreamTaskLogsResponse is one line of the task's output, in the order the
+// worker wrote it. Delivery is best effort: lines can be missed when the task
+// moves to another worker or the connection to the worker drops.
+message StreamTaskLogsResponse {
+  // When the worker's node received the line. The host sets it; it is not a
+  // time that the task reported.
+  google.protobuf.Timestamp timestamp = 1;
+  // The container of the task that wrote the line. The platform sets it
+  // outside the sandbox.
+  string container = 2;
+  // The line that the task wrote, without its line ending and without the
+  // platform's own fields. A line that was a JSON object is a JSON object
+  // here too; the platform adds a "time" field to one that had none. The
+  // platform can split a very long line into several.
+  //
+  // This is untrusted text from the task.
+  string line = 3;
 }
