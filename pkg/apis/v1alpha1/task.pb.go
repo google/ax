@@ -24,6 +24,7 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	structpb "google.golang.org/protobuf/types/known/structpb"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -898,11 +899,141 @@ func (x *ResumeTaskRequest) GetName() string {
 	return ""
 }
 
+// StreamTaskLogsRequest names the task whose output to follow.
+//
+// The stream is live only: it starts at about the present and returns no
+// history. The task must be running. A request never resumes a task.
+type StreamTaskLogsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Defaults to "default".
+	Atespace      string `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StreamTaskLogsRequest) Reset() {
+	*x = StreamTaskLogsRequest{}
+	mi := &file_pkg_apis_v1alpha1_task_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StreamTaskLogsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StreamTaskLogsRequest) ProtoMessage() {}
+
+func (x *StreamTaskLogsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_task_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StreamTaskLogsRequest.ProtoReflect.Descriptor instead.
+func (*StreamTaskLogsRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_task_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *StreamTaskLogsRequest) GetAtespace() string {
+	if x != nil {
+		return x.Atespace
+	}
+	return ""
+}
+
+func (x *StreamTaskLogsRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+// StreamTaskLogsResponse is one line of the task's output, in the order the
+// worker wrote it. Delivery is best effort: lines can be missed when the task
+// moves to another worker or the connection to the worker drops.
+type StreamTaskLogsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// When the worker's node received the line. The host sets it; it is not a
+	// time that the task reported.
+	Timestamp *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
+	// The container of the task that wrote the line. The platform sets it
+	// outside the sandbox.
+	Container string `protobuf:"bytes,2,opt,name=container,proto3" json:"container,omitempty"`
+	// The line that the task wrote, without its line ending and without the
+	// platform's own fields. A line that was a JSON object is a JSON object
+	// here too; the platform adds a "time" field to one that had none. The
+	// platform can split a very long line into several.
+	//
+	// This is untrusted text from the task.
+	Line          string `protobuf:"bytes,3,opt,name=line,proto3" json:"line,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StreamTaskLogsResponse) Reset() {
+	*x = StreamTaskLogsResponse{}
+	mi := &file_pkg_apis_v1alpha1_task_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StreamTaskLogsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StreamTaskLogsResponse) ProtoMessage() {}
+
+func (x *StreamTaskLogsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_task_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StreamTaskLogsResponse.ProtoReflect.Descriptor instead.
+func (*StreamTaskLogsResponse) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_task_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *StreamTaskLogsResponse) GetTimestamp() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Timestamp
+	}
+	return nil
+}
+
+func (x *StreamTaskLogsResponse) GetContainer() string {
+	if x != nil {
+		return x.Container
+	}
+	return ""
+}
+
+func (x *StreamTaskLogsResponse) GetLine() string {
+	if x != nil {
+		return x.Line
+	}
+	return ""
+}
+
 var File_pkg_apis_v1alpha1_task_proto protoreflect.FileDescriptor
 
 const file_pkg_apis_v1alpha1_task_proto_rawDesc = "" +
 	"\n" +
-	"\x1cpkg/apis/v1alpha1/task.proto\x12\vax.v1alpha1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1epkg/apis/v1alpha1/common.proto\x1a\x1fpkg/apis/v1alpha1/gateway.proto\x1a!pkg/apis/v1alpha1/workspace.proto\"\xcc\x01\n" +
+	"\x1cpkg/apis/v1alpha1/task.proto\x12\vax.v1alpha1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1epkg/apis/v1alpha1/common.proto\x1a\x1fpkg/apis/v1alpha1/gateway.proto\x1a!pkg/apis/v1alpha1/workspace.proto\"\xcc\x01\n" +
 	"\x04Task\x12\x1f\n" +
 	"\vapi_version\x18\x01 \x01(\tR\n" +
 	"apiVersion\x12\x12\n" +
@@ -957,7 +1088,14 @@ const file_pkg_apis_v1alpha1_task_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"C\n" +
 	"\x11ResumeTaskRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name*\xdf\x01\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"G\n" +
+	"\x15StreamTaskLogsRequest\x12\x1a\n" +
+	"\batespace\x18\x01 \x01(\tR\batespace\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\x84\x01\n" +
+	"\x16StreamTaskLogsResponse\x128\n" +
+	"\ttimestamp\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12\x1c\n" +
+	"\tcontainer\x18\x02 \x01(\tR\tcontainer\x12\x12\n" +
+	"\x04line\x18\x03 \x01(\tR\x04line*\xdf\x01\n" +
 	"\tTaskState\x12\x1a\n" +
 	"\x16TASK_STATE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13TASK_STATE_RESUMING\x10\x01\x12\x16\n" +
@@ -981,49 +1119,53 @@ func file_pkg_apis_v1alpha1_task_proto_rawDescGZIP() []byte {
 }
 
 var file_pkg_apis_v1alpha1_task_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pkg_apis_v1alpha1_task_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_pkg_apis_v1alpha1_task_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_pkg_apis_v1alpha1_task_proto_goTypes = []any{
-	(TaskState)(0),             // 0: ax.v1alpha1.TaskState
-	(*Task)(nil),               // 1: ax.v1alpha1.Task
-	(*TaskSpec)(nil),           // 2: ax.v1alpha1.TaskSpec
-	(*EnvVar)(nil),             // 3: ax.v1alpha1.EnvVar
-	(*Goal)(nil),               // 4: ax.v1alpha1.Goal
-	(*TaskStatus)(nil),         // 5: ax.v1alpha1.TaskStatus
-	(*GetTaskRequest)(nil),     // 6: ax.v1alpha1.GetTaskRequest
-	(*ListTasksRequest)(nil),   // 7: ax.v1alpha1.ListTasksRequest
-	(*ListTasksResponse)(nil),  // 8: ax.v1alpha1.ListTasksResponse
-	(*CreateTaskRequest)(nil),  // 9: ax.v1alpha1.CreateTaskRequest
-	(*DeleteTaskRequest)(nil),  // 10: ax.v1alpha1.DeleteTaskRequest
-	(*SuspendTaskRequest)(nil), // 11: ax.v1alpha1.SuspendTaskRequest
-	(*ResumeTaskRequest)(nil),  // 12: ax.v1alpha1.ResumeTaskRequest
-	(*ObjectMeta)(nil),         // 13: ax.v1alpha1.ObjectMeta
-	(*Profile)(nil),            // 14: ax.v1alpha1.Profile
-	(*WorkspaceRef)(nil),       // 15: ax.v1alpha1.WorkspaceRef
-	(*structpb.Struct)(nil),    // 16: google.protobuf.Struct
-	(*GatewayRef)(nil),         // 17: ax.v1alpha1.GatewayRef
-	(*ObjectRef)(nil),          // 18: ax.v1alpha1.ObjectRef
-	(*Condition)(nil),          // 19: ax.v1alpha1.Condition
+	(TaskState)(0),                 // 0: ax.v1alpha1.TaskState
+	(*Task)(nil),                   // 1: ax.v1alpha1.Task
+	(*TaskSpec)(nil),               // 2: ax.v1alpha1.TaskSpec
+	(*EnvVar)(nil),                 // 3: ax.v1alpha1.EnvVar
+	(*Goal)(nil),                   // 4: ax.v1alpha1.Goal
+	(*TaskStatus)(nil),             // 5: ax.v1alpha1.TaskStatus
+	(*GetTaskRequest)(nil),         // 6: ax.v1alpha1.GetTaskRequest
+	(*ListTasksRequest)(nil),       // 7: ax.v1alpha1.ListTasksRequest
+	(*ListTasksResponse)(nil),      // 8: ax.v1alpha1.ListTasksResponse
+	(*CreateTaskRequest)(nil),      // 9: ax.v1alpha1.CreateTaskRequest
+	(*DeleteTaskRequest)(nil),      // 10: ax.v1alpha1.DeleteTaskRequest
+	(*SuspendTaskRequest)(nil),     // 11: ax.v1alpha1.SuspendTaskRequest
+	(*ResumeTaskRequest)(nil),      // 12: ax.v1alpha1.ResumeTaskRequest
+	(*StreamTaskLogsRequest)(nil),  // 13: ax.v1alpha1.StreamTaskLogsRequest
+	(*StreamTaskLogsResponse)(nil), // 14: ax.v1alpha1.StreamTaskLogsResponse
+	(*ObjectMeta)(nil),             // 15: ax.v1alpha1.ObjectMeta
+	(*Profile)(nil),                // 16: ax.v1alpha1.Profile
+	(*WorkspaceRef)(nil),           // 17: ax.v1alpha1.WorkspaceRef
+	(*structpb.Struct)(nil),        // 18: google.protobuf.Struct
+	(*GatewayRef)(nil),             // 19: ax.v1alpha1.GatewayRef
+	(*ObjectRef)(nil),              // 20: ax.v1alpha1.ObjectRef
+	(*Condition)(nil),              // 21: ax.v1alpha1.Condition
+	(*timestamppb.Timestamp)(nil),  // 22: google.protobuf.Timestamp
 }
 var file_pkg_apis_v1alpha1_task_proto_depIdxs = []int32{
-	13, // 0: ax.v1alpha1.Task.metadata:type_name -> ax.v1alpha1.ObjectMeta
+	15, // 0: ax.v1alpha1.Task.metadata:type_name -> ax.v1alpha1.ObjectMeta
 	2,  // 1: ax.v1alpha1.Task.spec:type_name -> ax.v1alpha1.TaskSpec
 	5,  // 2: ax.v1alpha1.Task.status:type_name -> ax.v1alpha1.TaskStatus
-	14, // 3: ax.v1alpha1.TaskSpec.profile:type_name -> ax.v1alpha1.Profile
+	16, // 3: ax.v1alpha1.TaskSpec.profile:type_name -> ax.v1alpha1.Profile
 	3,  // 4: ax.v1alpha1.TaskSpec.env:type_name -> ax.v1alpha1.EnvVar
-	15, // 5: ax.v1alpha1.TaskSpec.workspace:type_name -> ax.v1alpha1.WorkspaceRef
-	16, // 6: ax.v1alpha1.TaskSpec.config:type_name -> google.protobuf.Struct
+	17, // 5: ax.v1alpha1.TaskSpec.workspace:type_name -> ax.v1alpha1.WorkspaceRef
+	18, // 6: ax.v1alpha1.TaskSpec.config:type_name -> google.protobuf.Struct
 	4,  // 7: ax.v1alpha1.TaskSpec.goal:type_name -> ax.v1alpha1.Goal
-	17, // 8: ax.v1alpha1.TaskSpec.gateway:type_name -> ax.v1alpha1.GatewayRef
-	18, // 9: ax.v1alpha1.TaskStatus.ate_template:type_name -> ax.v1alpha1.ObjectRef
-	19, // 10: ax.v1alpha1.TaskStatus.conditions:type_name -> ax.v1alpha1.Condition
+	19, // 8: ax.v1alpha1.TaskSpec.gateway:type_name -> ax.v1alpha1.GatewayRef
+	20, // 9: ax.v1alpha1.TaskStatus.ate_template:type_name -> ax.v1alpha1.ObjectRef
+	21, // 10: ax.v1alpha1.TaskStatus.conditions:type_name -> ax.v1alpha1.Condition
 	0,  // 11: ax.v1alpha1.TaskStatus.state:type_name -> ax.v1alpha1.TaskState
 	1,  // 12: ax.v1alpha1.ListTasksResponse.tasks:type_name -> ax.v1alpha1.Task
 	1,  // 13: ax.v1alpha1.CreateTaskRequest.task:type_name -> ax.v1alpha1.Task
-	14, // [14:14] is the sub-list for method output_type
-	14, // [14:14] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	22, // 14: ax.v1alpha1.StreamTaskLogsResponse.timestamp:type_name -> google.protobuf.Timestamp
+	15, // [15:15] is the sub-list for method output_type
+	15, // [15:15] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_pkg_apis_v1alpha1_task_proto_init() }
@@ -1040,7 +1182,7 @@ func file_pkg_apis_v1alpha1_task_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_apis_v1alpha1_task_proto_rawDesc), len(file_pkg_apis_v1alpha1_task_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   12,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
