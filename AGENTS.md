@@ -33,7 +33,7 @@ CI runs exactly this:
 ```bash
 make verify               # generate, tidy, fmt, golangci-lint; CI fails on any diff
 go build ./cmd/ax ./cmd/ax-server ./cmd/ax-runner
-go test ./...             # Postgres and E2E tiers self-skip
+go test ./...             # E2E tiers self-skip
 ```
 
 Opt-in tiers (`docs/development.md`, `test/e2e/README.md`):
