@@ -53,7 +53,6 @@ func TestValidateCreateAgentRequest_Required(t *testing.T) {
 			Metadata: &v1alpha1.ObjectMeta{Name: "a"},
 			Spec:     &v1alpha1.AgentSpec{},
 		}}, want: field.ErrorList{
-			field.Required(field.NewPath("agent", "spec", "workspace"), ""),
 			field.Required(field.NewPath("agent", "spec", "model"), ""),
 		}},
 	}
@@ -71,6 +70,7 @@ func TestValidateAgent(t *testing.T) {
 		wantErr string
 	}{
 		{name: "no gateway", mutate: func(s *v1alpha1.AgentSpec) { s.Gateway = nil }},
+		{name: "no workspace", mutate: func(s *v1alpha1.AgentSpec) { s.Workspace = nil }},
 		{name: "empty workspace name", mutate: func(s *v1alpha1.AgentSpec) { s.Workspace.Name = "" }, wantErr: "spec.workspace.name"},
 		{name: "relative workspace path", mutate: func(s *v1alpha1.AgentSpec) { s.Workspace.Path = "src" }, wantErr: "must be absolute"},
 		{name: "missing model provider", mutate: func(s *v1alpha1.AgentSpec) { s.Model.Provider = "" }, wantErr: "spec.model.provider"},

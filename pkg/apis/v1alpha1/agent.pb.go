@@ -119,8 +119,8 @@ type AgentSpec struct {
 	DisplayName string `protobuf:"bytes,1,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
 	// What the agent is for.
 	Description string `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
-	// Workspace the agent works in, in the agent's atespace.
-	// +k8s:required
+	// Workspace the agent works in, in the agent's atespace. An agent without
+	// a workspace works without files.
 	Workspace *WorkspaceRef `protobuf:"bytes,3,opt,name=workspace,proto3" json:"workspace,omitempty"`
 	// Model the agent uses, configured inline with the same fields as a Model's
 	// spec.

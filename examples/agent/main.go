@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Command agentclient chats with an Agent over InteractionsService.
+// Command agent chats with an Agent over InteractionsService.
 //
 // It reaches ax-server the way the ax CLI does, through the port-forward of
 // the current kubeconfig context, and streams each interaction. Interactions
@@ -21,8 +21,8 @@
 //
 //	kubectl create secret generic gemini-api-secret \
 //	  --from-literal=GEMINI_API_KEY="$GEMINI_API_KEY"
-//	ax apply -f examples/agent.yaml
-//	go run ./examples/agentclient -agent test-agent
+//	ax apply -f examples/agent/agent.yaml
+//	go run ./examples/agent -agent test-agent
 //
 // Type a message and press Enter; an empty line or EOF (Ctrl-D) quits.
 package main

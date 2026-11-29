@@ -27,11 +27,15 @@ func printAgentRow(w io.Writer, a *v1alpha1.Agent) {
 	if gateway == "" {
 		gateway = "<none>"
 	}
+	workspace := spec.GetWorkspace().GetName()
+	if workspace == "" {
+		workspace = "<none>"
+	}
 	fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n",
 		a.GetMetadata().GetName(),
 		a.GetMetadata().GetAtespace(),
 		spec.GetDisplayName(),
-		spec.GetWorkspace().GetName(),
+		workspace,
 		spec.GetModel().GetModel(),
 		gateway,
 	)

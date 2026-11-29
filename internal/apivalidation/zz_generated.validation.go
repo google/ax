@@ -111,35 +111,7 @@ func Validate_AgentSpec(
 
 	// field v1alpha1.AgentSpec.DisplayName has no validation
 	// field v1alpha1.AgentSpec.Description has no validation
-
-	{ // field v1alpha1.AgentSpec.Workspace
-		fn := func(
-			fldPath *field.Path,
-			obj, oldObj *v1alpha1.WorkspaceRef,
-			oldValueCorrelated bool) (errs field.ErrorList) {
-			// don't revalidate unchanged data
-			if oldValueCorrelated && op.Type == operation.Update {
-				if axDeepEqual(obj, oldObj) {
-					return nil
-				}
-			}
-			// call field-attached validations
-			earlyReturn := false
-			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
-				errs = append(errs, e...)
-				earlyReturn = true
-			}
-			if earlyReturn {
-				return // do not proceed
-			}
-			return
-		}
-		oldVal := safe.Field(oldObj,
-			func(oldObj *v1alpha1.AgentSpec) *v1alpha1.WorkspaceRef {
-				return oldObj.Workspace
-			})
-		errs = append(errs, fn(fldPath.Child("workspace"), obj.Workspace, oldVal, oldObj != nil)...)
-	}
+	// field v1alpha1.AgentSpec.Workspace has no validation
 
 	{ // field v1alpha1.AgentSpec.Model
 		fn := func(

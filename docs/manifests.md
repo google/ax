@@ -313,10 +313,10 @@ spec:
     name: review-bot-gw
 ```
 
-- `workspace` and `model` are required. `workspace` and `gateway` name a Workspace and a Gateway in the agent's atespace; they need not exist when the Agent is applied. `workspace.path` works as it does on a Task.
+- `model` is required. `workspace` and `gateway` are optional and name a Workspace and a Gateway in the agent's atespace; they need not exist when the Agent is applied. `workspace.path` works as it does on a Task.
 - `model` is configured inline with the same fields as a [Model](#model)'s `spec`; `provider` and `model` are required.
 - `gateway` is optional. An agent without one has no external network access.
 
 Agents are served by ax-server and kept in its store, like the other kinds; AX does not create any Kubernetes object for them. An Agent is only stored for now: applying one does not start Tasks.
 
-[`examples/agent.yaml`](../examples/agent.yaml) is an Agent you can talk to through `InteractionsService`.
+[`examples/agent`](../examples/agent) has an Agent you can talk to through `InteractionsService` and a Go client that chats with it.

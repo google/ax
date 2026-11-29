@@ -52,12 +52,13 @@ func ValidateUpdateAgentRequest(ctx context.Context, req *v1alpha1.UpdateAgentRe
 // to be present. The referenced Workspace and Gateway need not exist yet.
 func validateAgent(a *v1alpha1.Agent) error {
 	spec := a.GetSpec()
-	ws := spec.GetWorkspace()
-	if err := ValidateName(ws.GetName()); err != nil {
-		return fmt.Errorf("spec.workspace.name: invalid value %q: %w", ws.GetName(), err)
-	}
-	if p := ws.GetPath(); p != "" && !strings.HasPrefix(p, "/") {
-		return fmt.Errorf("spec.workspace: path %q must be absolute", p)
+	if ws := spec.GetWorkspace(); ws != nil {
+		if err := ValidateName(ws.GetName()); err != nil {
+			return fmt.Errorf("spec.workspace.name: invalid value %q: %w", ws.GetName(), err)
+		}
+		if p := ws.GetPath(); p != "" && !strings.HasPrefix(p, "/") {
+			return fmt.Errorf("spec.workspace: path %q must be absolute", p)
+		}
 	}
 	if spec.GetModel().GetProvider() == "" {
 		return errors.New("spec.model.provider: must not be empty")

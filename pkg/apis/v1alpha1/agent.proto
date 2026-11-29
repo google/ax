@@ -48,8 +48,8 @@ message AgentSpec {
   string display_name = 1;
   // What the agent is for.
   string description = 2;
-  // Workspace the agent works in, in the agent's atespace.
-  // +k8s:required
+  // Workspace the agent works in, in the agent's atespace. An agent without
+  // a workspace works without files.
   WorkspaceRef workspace = 3;
   // Model the agent uses, configured inline with the same fields as a Model's
   // spec.

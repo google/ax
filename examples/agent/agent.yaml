@@ -13,15 +13,15 @@
 # limitations under the License.
 
 # An Agent served by ax-server's built-in default agent over
-# InteractionsService, with the Workspace it works in and the Gateway its
-# traffic goes through. Each interaction is one Gemini model turn.
+# InteractionsService, with the Gateway its traffic goes through. Each
+# interaction is one Gemini model turn.
 #
 # Create the Secret with the Gemini API key first; the Agent and the Gateway
 # read it:
 #
 #   kubectl create secret generic gemini-api-secret \
 #     --from-literal=GEMINI_API_KEY="$GEMINI_API_KEY"
-#   ax apply -f examples/agent.yaml
+#   ax apply -f examples/agent/agent.yaml
 #   ax describe agent test-agent
 #
 # Talk to it with grpcurl through the tunnel ax opened (`ax tunnel list`
@@ -34,24 +34,10 @@
 #
 # Interactions are stateless: to continue a conversation, send the earlier
 # userInput and modelOutput steps followed by the new userInput.
-# examples/agentclient is a Go client that does this:
+# examples/agent/main.go is a Go client that does this:
 #
-#   go run ./examples/agentclient -agent test-agent
-apiVersion: ax.io/v1alpha1
-kind: Workspace
-metadata:
-  name: test-ws
-  atespace: default
-spec:
-  profile:
-    image: "ghcr.io/google/ax/ax-runner@sha256:0937ebe5ad2d8db6bb25e88ded44d2d65de1b1bd8f0a9a97c6bb3787407d9947"
-  setup:
-    files:
-      - path: "AGENTS.md"
-        content: |
-          # Test Agent
-          Answer questions in one sentence.
----
+#   go run ./examples/agent -agent test-agent
+#
 # Only Gemini is reachable. The egress gateway injects the API key from the
 # Secret, so the sandbox never holds it.
 apiVersion: ax.io/v1alpha1
@@ -76,8 +62,6 @@ metadata:
 spec:
   displayName: Test Agent
   description: Answers questions in one sentence.
-  workspace:
-    name: test-ws
   model:
     provider: google
     model: gemini-3.8-flash
