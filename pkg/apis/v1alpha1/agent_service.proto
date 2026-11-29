@@ -55,8 +55,8 @@ service AgentService {
 
 // Interaction is one exchange with an agent.
 message Interaction {
-  reserved 6, 7;
-  reserved "previous_interaction_id", "goal";
+  reserved 6, 7, 8;
+  reserved "previous_interaction_id", "goal", "inputs";
 
   // Server-assigned ID, unique within the agent.
   string id = 1;
@@ -68,9 +68,9 @@ message Interaction {
   // spec.model.model.
   string model = 4;
   InteractionStatus status = 5;
-  // Inputs from the request.
-  repeated Step inputs = 8;
-  // Steps the agent produced, in order.
+  // Steps of the interaction, in order. GetInteraction returns the request's
+  // inputs followed by the steps the agent produced; CreateInteraction and
+  // StreamInteraction return only the steps the agent produced.
   repeated Step steps = 9;
   // Set when status is INTERACTION_STATUS_FAILED.
   InteractionError error = 10;
@@ -110,6 +110,22 @@ message Step {
     ThoughtStep thought = 3;
     FunctionCallStep function_call = 4;
     FunctionResultStep function_result = 5;
+    CodeExecutionCallStep code_execution_call = 6;
+    CodeExecutionResultStep code_execution_result = 7;
+    FileSearchCallStep file_search_call = 8;
+    FileSearchResultStep file_search_result = 9;
+    GoogleMapsCallStep google_maps_call = 10;
+    GoogleMapsResultStep google_maps_result = 11;
+    GoogleSearchCallStep google_search_call = 12;
+    GoogleSearchResultStep google_search_result = 13;
+    McpServerToolCallStep mcp_server_tool_call = 14;
+    McpServerToolResultStep mcp_server_tool_result = 15;
+    ProcessingCallStep processing_call = 16;
+    ProcessingResultStep processing_result = 17;
+    ToolSearchCallStep tool_search_call = 18;
+    ToolSearchResultStep tool_search_result = 19;
+    UrlContextCallStep url_context_call = 20;
+    UrlContextResultStep url_context_result = 21;
   }
 }
 
@@ -154,6 +170,182 @@ message FunctionResultStep {
   google.protobuf.Value result = 3;
   // Set when the call failed; result then describes the failure.
   bool is_error = 4;
+}
+
+// The steps below are calls to built-in tools and their results. A result
+// step's call_id is the id of its call step. signature is an opaque hash the
+// model uses to validate the step; clients pass it back unchanged.
+
+message CodeExecutionCallStep {
+  string id = 1;
+  CodeExecutionCallArguments arguments = 2;
+  string signature = 3;
+}
+
+message CodeExecutionCallArguments {
+  CodeExecutionLanguage language = 1;
+  string code = 2;
+}
+
+enum CodeExecutionLanguage {
+  CODE_EXECUTION_LANGUAGE_UNSPECIFIED = 0;
+  CODE_EXECUTION_LANGUAGE_PYTHON = 1;
+  CODE_EXECUTION_LANGUAGE_BASH = 2;
+}
+
+message CodeExecutionResultStep {
+  string call_id = 1;
+  // Output of the code: a string, or a list of Content in its JSON form.
+  google.protobuf.Value result = 2;
+  bool is_error = 3;
+  string signature = 4;
+}
+
+message FileSearchCallStep {
+  string id = 1;
+  string signature = 2;
+}
+
+message FileSearchResultStep {
+  string call_id = 1;
+  string signature = 2;
+}
+
+message GoogleMapsCallStep {
+  string id = 1;
+  GoogleMapsCallArguments arguments = 2;
+  string signature = 3;
+}
+
+message GoogleMapsCallArguments {
+  repeated string queries = 1;
+}
+
+message GoogleMapsResultStep {
+  string call_id = 1;
+  repeated GoogleMapsResultItem result = 2;
+  string signature = 3;
+}
+
+message GoogleMapsResultItem {
+  repeated GoogleMapsPlace places = 1;
+  string widget_context_token = 2;
+}
+
+message GoogleMapsPlace {
+  string place_id = 1;
+  string name = 2;
+  string url = 3;
+  repeated ReviewSnippet review_snippets = 4;
+}
+
+message GoogleSearchCallStep {
+  string id = 1;
+  GoogleSearchCallArguments arguments = 2;
+  GoogleSearchType search_type = 3;
+  string signature = 4;
+}
+
+message GoogleSearchCallArguments {
+  repeated string queries = 1;
+}
+
+enum GoogleSearchType {
+  GOOGLE_SEARCH_TYPE_UNSPECIFIED = 0;
+  // Web search; only text results are returned.
+  GOOGLE_SEARCH_TYPE_WEB_SEARCH = 1;
+  // Image search; image bytes are returned.
+  GOOGLE_SEARCH_TYPE_IMAGE_SEARCH = 2;
+}
+
+message GoogleSearchResultStep {
+  string call_id = 1;
+  repeated GoogleSearchResultItem result = 2;
+  bool is_error = 3;
+  string signature = 4;
+}
+
+message GoogleSearchResultItem {
+  // Web content snippet that can be embedded in a web page or an app webview.
+  string search_suggestions = 1;
+}
+
+message McpServerToolCallStep {
+  string id = 1;
+  // Name of the tool.
+  string name = 2;
+  // Name of the MCP server.
+  string server_name = 3;
+  google.protobuf.Struct arguments = 4;
+}
+
+message McpServerToolResultStep {
+  string call_id = 1;
+  string name = 2;
+  string server_name = 3;
+  // Result of the call: a string, a JSON object, or a list of Content in its
+  // JSON form.
+  google.protobuf.Value result = 4;
+}
+
+// ProcessingCallStep is a server-initiated media processing step, for
+// example video understanding.
+message ProcessingCallStep {
+  string id = 1;
+  string signature = 2;
+}
+
+message ProcessingResultStep {
+  string call_id = 1;
+  string signature = 2;
+}
+
+message ToolSearchCallStep {
+  string id = 1;
+  ToolSearchCallArguments arguments = 2;
+  string signature = 3;
+}
+
+message ToolSearchCallArguments {
+  // Names of the functions to load.
+  repeated string function_names = 1;
+}
+
+message ToolSearchResultStep {
+  string call_id = 1;
+  // The retrieved function declarations.
+  repeated FunctionDeclaration result = 2;
+  string signature = 3;
+}
+
+message UrlContextCallStep {
+  string id = 1;
+  UrlContextCallArguments arguments = 2;
+  string signature = 3;
+}
+
+message UrlContextCallArguments {
+  repeated string urls = 1;
+}
+
+message UrlContextResultStep {
+  string call_id = 1;
+  repeated UrlContextResult result = 2;
+  bool is_error = 3;
+  string signature = 4;
+}
+
+message UrlContextResult {
+  string url = 1;
+  UrlContextStatus status = 2;
+}
+
+enum UrlContextStatus {
+  URL_CONTEXT_STATUS_UNSPECIFIED = 0;
+  URL_CONTEXT_STATUS_SUCCESS = 1;
+  URL_CONTEXT_STATUS_ERROR = 2;
+  URL_CONTEXT_STATUS_PAYWALL = 3;
+  URL_CONTEXT_STATUS_UNSAFE = 4;
 }
 
 // Content is one item of a step. Exactly one field is set; its name is the
