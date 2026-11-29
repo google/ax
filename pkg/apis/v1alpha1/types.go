@@ -362,18 +362,6 @@ const (
 	RunnerTaskPath = "/runner/v1alpha1/task"
 )
 
-// DefaultAgentReplicas is the number of Tasks an Agent runs unless
-// spec.replicas is set.
-const DefaultAgentReplicas = 1
-
-// ReplicaCount returns spec.replicas, or DefaultAgentReplicas when it is unset.
-func (s *AgentSpec) ReplicaCount() int32 {
-	if s == nil || s.Replicas == nil {
-		return DefaultAgentReplicas
-	}
-	return *s.Replicas
-}
-
 // WorkspacePath returns the task command's working directory: the bound
 // workspace's path when set, otherwise DefaultWorkspacePath.
 func (s *TaskSpec) WorkspacePath() string {

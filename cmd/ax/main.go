@@ -675,7 +675,7 @@ func runGet(serverURL, atespace string, args []string) error {
 		}
 
 		w := tabwriter.NewWriter(os.Stdout, 0, 8, 3, ' ', 0)
-		fmt.Fprintln(w, "NAME\tATESPACE\tDISPLAY-NAME\tREPLICAS\tWORKSPACE\tMODEL\tGATEWAY")
+		fmt.Fprintln(w, "NAME\tATESPACE\tDISPLAY-NAME\tWORKSPACE\tMODEL\tGATEWAY")
 		for _, a := range agents {
 			printAgentRow(w, a)
 		}

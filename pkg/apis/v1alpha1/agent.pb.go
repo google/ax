@@ -40,10 +40,9 @@ const (
 // gateway its traffic goes through. metadata.name is the agent's slug, unique
 // within its atespace.
 //
-// spec.replicas says how many Tasks the agent should run, one by default.
 // Agents are served by ax-server and stored in its store; AX does not create
-// a Kubernetes ReplicaSet or any other Kubernetes object for them. An Agent is
-// only stored for now; it does not start Tasks yet.
+// any Kubernetes object for them. An Agent is only stored for now; it does not
+// start Tasks yet.
 type Agent struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	ApiVersion string                 `protobuf:"bytes,1,opt,name=api_version,json=apiVersion,proto3" json:"api_version,omitempty"`
@@ -133,13 +132,7 @@ type AgentSpec struct {
 	// Gateway whose rules allow the agent's external network traffic, in the
 	// agent's atespace. An agent without a gateway has no external network
 	// access.
-	Gateway *GatewayRef `protobuf:"bytes,6,opt,name=gateway,proto3" json:"gateway,omitempty"`
-	// Number of Tasks the agent should run. Defaults to 1 when unset; 0 scales
-	// the agent down to no Tasks. These are AX Tasks, not Kubernetes Pods: no
-	// Kubernetes ReplicaSet is created.
-	// +k8s:optional
-	// +k8s:minimum=0
-	Replicas      *int32 `protobuf:"varint,7,opt,name=replicas,proto3,oneof" json:"replicas,omitempty"`
+	Gateway       *GatewayRef `protobuf:"bytes,6,opt,name=gateway,proto3" json:"gateway,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -214,13 +207,6 @@ func (x *AgentSpec) GetGateway() *GatewayRef {
 		return x.Gateway
 	}
 	return nil
-}
-
-func (x *AgentSpec) GetReplicas() int32 {
-	if x != nil && x.Replicas != nil {
-		return *x.Replicas
-	}
-	return 0
 }
 
 type GetAgentRequest struct {
@@ -544,16 +530,14 @@ const file_pkg_apis_v1alpha1_agent_proto_rawDesc = "" +
 	"apiVersion\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x123\n" +
 	"\bmetadata\x18\x03 \x01(\v2\x17.ax.v1alpha1.ObjectMetaR\bmetadata\x12*\n" +
-	"\x04spec\x18\x04 \x01(\v2\x16.ax.v1alpha1.AgentSpecR\x04spec\"\xbf\x02\n" +
+	"\x04spec\x18\x04 \x01(\v2\x16.ax.v1alpha1.AgentSpecR\x04spec\"\x91\x02\n" +
 	"\tAgentSpec\x12!\n" +
 	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x127\n" +
 	"\tworkspace\x18\x03 \x01(\v2\x19.ax.v1alpha1.WorkspaceRefR\tworkspace\x12%\n" +
 	"\x04goal\x18\x04 \x01(\v2\x11.ax.v1alpha1.GoalR\x04goal\x12,\n" +
 	"\x05model\x18\x05 \x01(\v2\x16.ax.v1alpha1.ModelSpecR\x05model\x121\n" +
-	"\agateway\x18\x06 \x01(\v2\x17.ax.v1alpha1.GatewayRefR\agateway\x12\x1f\n" +
-	"\breplicas\x18\a \x01(\x05H\x00R\breplicas\x88\x01\x01B\v\n" +
-	"\t_replicas\"A\n" +
+	"\agateway\x18\x06 \x01(\v2\x17.ax.v1alpha1.GatewayRefR\agateway\"A\n" +
 	"\x0fGetAgentRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"k\n" +
@@ -628,7 +612,6 @@ func file_pkg_apis_v1alpha1_agent_proto_init() {
 	file_pkg_apis_v1alpha1_model_proto_init()
 	file_pkg_apis_v1alpha1_task_proto_init()
 	file_pkg_apis_v1alpha1_workspace_proto_init()
-	file_pkg_apis_v1alpha1_agent_proto_msgTypes[1].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

@@ -772,9 +772,6 @@ spec:
 	if spec.GetDisplayName() != "Review Bot" || spec.GetWorkspace().GetName() != "repo" || spec.GetModel().GetModel() != "gemini-3.8-flash" || spec.GetModel().GetSecretKey().GetKey() != "GEMINI_API_KEY" || spec.GetModel().GetParameters().AsMap()["temperature"] != 0.2 || spec.GetGateway().GetName() != "review-bot-gw" || spec.GetGoal().GetText() != "Review open pull requests." {
 		t.Errorf("unexpected spec: %v", spec)
 	}
-	if spec.Replicas != nil || spec.ReplicaCount() != v1alpha1.DefaultAgentReplicas {
-		t.Errorf("unset replicas: got %v (count %d), want nil (count %d)", spec.Replicas, spec.ReplicaCount(), v1alpha1.DefaultAgentReplicas)
-	}
 
 	out, err := yaml.Marshal(&a)
 	if err != nil {
@@ -786,22 +783,5 @@ spec:
 	}
 	if !proto.Equal(&a, &back) {
 		t.Errorf("round trip changed the agent:\n got %v\nwant %v", &back, &a)
-	}
-
-	// An explicit 0 survives the round trip and is not the default.
-	back.Spec.Replicas = proto.Int32(0)
-	out, err = yaml.Marshal(&back)
-	if err != nil {
-		t.Fatalf("marshaling agent: %v", err)
-	}
-	if !strings.Contains(string(out), "replicas: 0") {
-		t.Errorf("marshaled agent lacks replicas: 0:\n%s", out)
-	}
-	var zero v1alpha1.Agent
-	if err := yaml.Unmarshal(out, &zero); err != nil {
-		t.Fatalf("unmarshaling agent: %v", err)
-	}
-	if zero.GetSpec().ReplicaCount() != 0 {
-		t.Errorf("ReplicaCount() = %d, want 0", zero.GetSpec().ReplicaCount())
 	}
 }

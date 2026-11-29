@@ -21,7 +21,6 @@ import (
 
 	"github.com/google/ax/internal/apivalidation"
 	"github.com/google/ax/pkg/apis/v1alpha1"
-	"google.golang.org/protobuf/proto"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 )
 
@@ -74,8 +73,6 @@ func TestValidateAgent(t *testing.T) {
 		wantErr string
 	}{
 		{name: "no gateway", mutate: func(s *v1alpha1.AgentSpec) { s.Gateway = nil }},
-		{name: "zero replicas", mutate: func(s *v1alpha1.AgentSpec) { s.Replicas = proto.Int32(0) }},
-		{name: "negative replicas", mutate: func(s *v1alpha1.AgentSpec) { s.Replicas = proto.Int32(-1) }, wantErr: "replicas"},
 		{name: "empty workspace name", mutate: func(s *v1alpha1.AgentSpec) { s.Workspace.Name = "" }, wantErr: "spec.workspace.name"},
 		{name: "relative workspace path", mutate: func(s *v1alpha1.AgentSpec) { s.Workspace.Path = "src" }, wantErr: "must be absolute"},
 		{name: "blank goal", mutate: func(s *v1alpha1.AgentSpec) { s.Goal.Text = "  " }, wantErr: "spec.goal.text"},

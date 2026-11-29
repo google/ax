@@ -27,11 +27,10 @@ func printAgentRow(w io.Writer, a *v1alpha1.Agent) {
 	if gateway == "" {
 		gateway = "<none>"
 	}
-	fmt.Fprintf(w, "%s\t%s\t%s\t%d\t%s\t%s\t%s\n",
+	fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n",
 		a.GetMetadata().GetName(),
 		a.GetMetadata().GetAtespace(),
 		spec.GetDisplayName(),
-		spec.ReplicaCount(),
 		spec.GetWorkspace().GetName(),
 		spec.GetModel().GetModel(),
 		gateway,
@@ -53,7 +52,6 @@ func describeAgent(out io.Writer, a *v1alpha1.Agent) {
 	if desc := spec.GetDescription(); desc != "" {
 		fmt.Fprintf(out, "Description:  %s\n", desc)
 	}
-	fmt.Fprintf(out, "Replicas:     %d\n", spec.ReplicaCount())
 	if ref := spec.GetWorkspace(); ref != nil {
 		path := ref.GetPath()
 		if path == "" {
