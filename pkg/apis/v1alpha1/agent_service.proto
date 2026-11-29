@@ -378,9 +378,13 @@ enum ThinkingSummaries {
 }
 
 // InteractionEvent is one event of a streamed interaction. Steps are streamed
-// by index into Interaction.steps: step_start opens one, step_delta adds to
-// it, and step_stop closes it.
+// whole, by index into Interaction.steps: step_start carries a step, and
+// step_stop closes it. Steps are not streamed in parts (the Interactions API's
+// step.delta).
 message InteractionEvent {
+  reserved 5;
+  reserved "step_delta";
+
   // ID of the event, unique within the interaction.
   string event_id = 1;
   oneof type {
@@ -388,7 +392,6 @@ message InteractionEvent {
     Interaction interaction_created = 2;
     InteractionStatusUpdate status_update = 3;
     StepStart step_start = 4;
-    StepDelta step_delta = 5;
     StepStop step_stop = 6;
     // The interaction stopped; it holds every step.
     Interaction interaction_completed = 7;
@@ -405,54 +408,8 @@ message InteractionStatusUpdate {
 
 message StepStart {
   int32 index = 1;
-  // The step's type, and any part of it known when it starts, for example a
-  // function call's id and name.
+  // The complete step.
   Step step = 2;
-}
-
-// StepDelta adds to the step at index. Exactly one field of delta is set.
-message StepDelta {
-  int32 index = 1;
-  oneof delta {
-    // Text appended to a model_output step.
-    TextDelta text = 2;
-    // Annotations of the text.
-    TextAnnotationDelta text_annotation_delta = 3;
-    // Media added whole to a model_output step.
-    ImageContent image = 4;
-    AudioContent audio = 5;
-    DocumentContent document = 6;
-    VideoContent video = 7;
-    // Summary content added to a thought step.
-    ThoughtSummaryDelta thought_summary = 8;
-    // Signature of a thought step.
-    ThoughtSignatureDelta thought_signature = 9;
-    // Part of the JSON arguments of a function_call step.
-    ArgumentsDelta arguments_delta = 10;
-    // Result of a function_result step.
-    FunctionResultStep function_result = 11;
-  }
-}
-
-message TextDelta {
-  string text = 1;
-}
-
-message TextAnnotationDelta {
-  repeated Annotation annotations = 1;
-}
-
-message ThoughtSummaryDelta {
-  Content content = 1;
-}
-
-message ThoughtSignatureDelta {
-  string signature = 1;
-}
-
-message ArgumentsDelta {
-  // A fragment of the arguments' JSON, appended to the previous fragments.
-  string arguments = 1;
 }
 
 message StepStop {
