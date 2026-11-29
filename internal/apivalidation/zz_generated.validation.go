@@ -389,14 +389,11 @@ func Validate_CreateInteractionRequest(
 		errs = append(errs, fn(fldPath.Child("agent"), &obj.Agent, oldVal, oldObj != nil)...)
 	}
 
-	// field v1alpha1.CreateInteractionRequest.Input has no validation
-	// field v1alpha1.CreateInteractionRequest.Goal has no validation
-	// field v1alpha1.CreateInteractionRequest.PreviousInteractionId has no validation
+	// field v1alpha1.CreateInteractionRequest.Inputs has no validation
 	// field v1alpha1.CreateInteractionRequest.Model has no validation
 	// field v1alpha1.CreateInteractionRequest.GenerationConfig has no validation
 	// field v1alpha1.CreateInteractionRequest.SystemInstruction has no validation
 	// field v1alpha1.CreateInteractionRequest.Tools has no validation
-	// field v1alpha1.CreateInteractionRequest.RequireApproval has no validation
 	// field v1alpha1.CreateInteractionRequest.Background has no validation
 	return errs
 }

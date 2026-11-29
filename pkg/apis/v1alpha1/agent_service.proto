@@ -18,31 +18,32 @@ package ax.v1alpha1;
 
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
-import "pkg/apis/v1alpha1/task.proto";
 
 option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
 
 // AgentService is how clients interact with the built-in agent that serves an
 // Agent resource. Its data types follow the Gemini API's Interactions API: an
-// Interaction is one exchange with the agent, made of input and output
-// Content, and a conversation is a chain of interactions linked by
-// previous_interaction_id.
+// Interaction is one exchange with the agent, made of input steps and the
+// steps the agent produced, and a step holds Content.
 //
-// Human in the loop: an interaction that cannot go on without a person stops
-// with status INTERACTION_STATUS_REQUIRES_ACTION. Its outputs end with the
-// function_call contents (calls to client tools) and approval_request
-// contents (calls to the agent's own tools that need approval) it waits for.
-// The client answers each one, with a function_result or an
-// approval_response, in the input of a new interaction whose
-// previous_interaction_id is the waiting interaction's id.
+// Human in the loop works as in the Interactions API: a call to a client tool
+// (one of the request's tools) is a function_call step, and the interaction
+// stops with status INTERACTION_STATUS_REQUIRES_ACTION. The client runs the
+// tool and answers in the inputs of a new interaction: the conversation so far,
+// followed by a function_result step for each function_call step, matched by
+// call_id.
+//
+// TODO: allow input steering: sending input to an interaction in progress to
+// change its course without waiting for it to stop.
 service AgentService {
-  // Creates an interaction and returns it once it stops: completed, failed,
-  // cancelled, or waiting for the client (requires action). With background
-  // set, it returns as soon as the interaction is accepted, in progress.
+  // Creates an interaction and returns it once it stops: completed,
+  // incomplete, failed, cancelled, or waiting for the client (requires
+  // action). With background set, it returns as soon as the interaction is
+  // accepted, in progress.
   rpc CreateInteraction(CreateInteractionRequest) returns (Interaction);
 
   // Creates an interaction like CreateInteraction, streaming its events as the
-  // agent produces them. The stream ends after interaction_complete or error.
+  // agent produces them. The stream ends after interaction_completed or error.
   rpc StreamInteraction(StreamInteractionRequest) returns (stream InteractionEvent);
 
   // Gets an interaction, for example to follow a background interaction.
@@ -54,25 +55,23 @@ service AgentService {
 
 // Interaction is one exchange with an agent.
 message Interaction {
+  reserved 6, 7;
+  reserved "previous_interaction_id", "goal";
+
   // Server-assigned ID, unique within the agent.
   string id = 1;
   // Atespace of the agent.
   string atespace = 2;
   // Name of the agent (its metadata.name).
   string agent = 3;
-  // Model that produced the outputs: the request's model, or the agent's
+  // Model that produced the steps: the request's model, or the agent's
   // spec.model.model.
   string model = 4;
   InteractionStatus status = 5;
-  // ID of the interaction this one continues, if any.
-  string previous_interaction_id = 6;
-  // Goal the agent worked towards: the request's goal, the goal of the
-  // interaction this one continues, or the agent's spec.goal.
-  Goal goal = 7;
-  // Input from the request.
-  repeated Content input = 8;
-  // Content the agent produced, in order.
-  repeated Content outputs = 9;
+  // Inputs from the request.
+  repeated Step inputs = 8;
+  // Steps the agent produced, in order.
+  repeated Step steps = 9;
   // Set when status is INTERACTION_STATUS_FAILED.
   InteractionError error = 10;
   google.protobuf.Timestamp create_time = 11;
@@ -83,14 +82,17 @@ enum InteractionStatus {
   INTERACTION_STATUS_UNSPECIFIED = 0;
   // The agent is working.
   INTERACTION_STATUS_IN_PROGRESS = 1;
-  // The agent is waiting for the client to answer the function calls and
-  // approval requests at the end of the outputs.
+  // The agent is waiting for the client to answer the function_call steps
+  // at the end of the steps.
   INTERACTION_STATUS_REQUIRES_ACTION = 2;
   // The agent finished: it reached the goal or has nothing more to do
   // without new input.
   INTERACTION_STATUS_COMPLETED = 3;
   INTERACTION_STATUS_FAILED = 4;
   INTERACTION_STATUS_CANCELLED = 5;
+  // The agent stopped with incomplete results, for example at the output
+  // token limit.
+  INTERACTION_STATUS_INCOMPLETE = 6;
 }
 
 message InteractionError {
@@ -99,83 +101,196 @@ message InteractionError {
   string message = 2;
 }
 
-// Content is one item of input or output. Exactly one field is set; its name
-// is the content type.
-message Content {
+// Step is one step of an interaction. Exactly one field is set; its name is
+// the step type.
+message Step {
   oneof type {
-    TextContent text = 1;
-    ImageContent image = 2;
-    ThoughtContent thought = 3;
-    FunctionCallContent function_call = 4;
-    FunctionResultContent function_result = 5;
-    ApprovalRequestContent approval_request = 6;
-    ApprovalResponseContent approval_response = 7;
+    UserInputStep user_input = 1;
+    ModelOutputStep model_output = 2;
+    ThoughtStep thought = 3;
+    FunctionCallStep function_call = 4;
+    FunctionResultStep function_result = 5;
   }
 }
 
-message TextContent {
-  string text = 1;
+// UserInputStep is input from the user.
+message UserInputStep {
+  repeated Content content = 1;
 }
 
-// ImageContent is an image, inline or by URI.
-message ImageContent {
-  // For example "image/png".
-  string mime_type = 1;
-  oneof source {
-    bytes data = 2;
-    string uri = 3;
-  }
+// ModelOutputStep is output the model generated.
+message ModelOutputStep {
+  repeated Content content = 1;
 }
 
-// ThoughtContent is the model's reasoning, as returned when thinking
-// summaries are enabled.
-message ThoughtContent {
-  // Readable summary of the thought.
-  string summary = 1;
+// ThoughtStep is the model's reasoning, as returned when thinking summaries
+// are enabled.
+message ThoughtStep {
   // Opaque signature the model uses to continue its reasoning in a later
   // interaction. Clients pass it back unchanged.
-  string signature = 2;
+  string signature = 1;
+  // Readable summary of the thought.
+  repeated Content summary = 2;
 }
 
-// FunctionCallContent is a call the agent makes. In outputs it is a call to a
-// client tool (one of the request's tools), which the client runs and
-// answers with a FunctionResultContent.
-message FunctionCallContent {
-  // ID that the matching FunctionResultContent refers to.
+// FunctionCallStep is a call the agent makes to a client tool, which the
+// client runs and answers with a FunctionResultStep.
+message FunctionCallStep {
+  // ID that the matching FunctionResultStep refers to.
   string id = 1;
+  // Name of the tool to call.
   string name = 2;
   google.protobuf.Struct arguments = 3;
 }
 
-// FunctionResultContent is the result of a FunctionCallContent.
-message FunctionResultContent {
-  // ID of the FunctionCallContent this answers.
+// FunctionResultStep is the result of a FunctionCallStep.
+message FunctionResultStep {
+  // ID of the FunctionCallStep this answers.
   string call_id = 1;
+  // Name of the tool that was called.
   string name = 2;
+  // Result of the call: a string, a JSON object, or a list of text, image,
+  // audio, document, and video Content in their JSON form.
   google.protobuf.Value result = 3;
   // Set when the call failed; result then describes the failure.
   bool is_error = 4;
 }
 
-// ApprovalRequestContent asks a person to approve a call the agent wants to
-// make to one of its own tools. The agent makes the call only if it is
-// approved.
-message ApprovalRequestContent {
-  // ID that the matching ApprovalResponseContent refers to.
-  string id = 1;
-  // The call waiting for approval.
-  FunctionCallContent function_call = 2;
-  // Why the agent wants to make the call.
-  string reason = 3;
+// Content is one item of a step. Exactly one field is set; its name is the
+// content type.
+message Content {
+  oneof type {
+    TextContent text = 1;
+    ImageContent image = 2;
+    AudioContent audio = 3;
+    DocumentContent document = 4;
+    VideoContent video = 5;
+  }
 }
 
-// ApprovalResponseContent approves or rejects an ApprovalRequestContent.
-message ApprovalResponseContent {
-  // ID of the ApprovalRequestContent this answers.
-  string request_id = 1;
-  bool approved = 2;
-  // Optional note for the agent, for example why the call was rejected.
-  string message = 3;
+message TextContent {
+  string text = 1;
+  // Citations for model-generated text.
+  repeated Annotation annotations = 2;
+}
+
+// Annotation attributes the segment [start_index, end_index) of a text, in
+// bytes. Exactly one field of type is set; its name is the annotation type.
+message Annotation {
+  int32 start_index = 1;
+  int32 end_index = 2;
+  oneof type {
+    UrlCitation url_citation = 3;
+    FileCitation file_citation = 4;
+    PlaceCitation place_citation = 5;
+    SpeechAnnotation speech_metadata = 6;
+    WordInfo word_info = 7;
+  }
+}
+
+message UrlCitation {
+  string url = 1;
+  string title = 2;
+}
+
+message FileCitation {
+  string document_uri = 1;
+  string file_name = 2;
+  // Source attributed for the segment.
+  string source = 3;
+  // User-provided metadata about the retrieved context.
+  google.protobuf.Struct custom_metadata = 4;
+  // Page of the cited document, if applicable.
+  int32 page_number = 5;
+  // Media ID of a cited image, if applicable.
+  string media_id = 6;
+}
+
+message PlaceCitation {
+  // ID of the place, in places/{place_id} format.
+  string place_id = 1;
+  string name = 2;
+  string url = 3;
+  repeated ReviewSnippet review_snippets = 4;
+}
+
+message ReviewSnippet {
+  string title = 1;
+  string url = 2;
+  string review_id = 3;
+}
+
+message SpeechAnnotation {
+  // Speaker of the segment.
+  string speaker = 1;
+  // Style instruction for speech synthesis.
+  string style = 2;
+}
+
+// WordInfo is one transcribed word.
+message WordInfo {
+  string text = 1;
+  // Offsets from the start of the audio, for example "10.5s".
+  string start_offset = 2;
+  string end_offset = 3;
+  // Speaker label, for example "spk_1".
+  string speaker = 4;
+}
+
+enum MediaResolution {
+  MEDIA_RESOLUTION_UNSPECIFIED = 0;
+  MEDIA_RESOLUTION_LOW = 1;
+  MEDIA_RESOLUTION_MEDIUM = 2;
+  MEDIA_RESOLUTION_HIGH = 3;
+  MEDIA_RESOLUTION_ULTRA_HIGH = 4;
+}
+
+// ImageContent is an image, inline or by URI.
+message ImageContent {
+  oneof source {
+    bytes data = 1;
+    string uri = 2;
+  }
+  // For example "image/png".
+  string mime_type = 3;
+  MediaResolution resolution = 4;
+}
+
+// AudioContent is audio, inline or by URI.
+message AudioContent {
+  oneof source {
+    bytes data = 1;
+    string uri = 2;
+  }
+  // For example "audio/wav".
+  string mime_type = 3;
+  int32 channels = 4;
+  int32 sample_rate = 5;
+}
+
+// DocumentContent is a document, inline or by URI.
+message DocumentContent {
+  oneof source {
+    bytes data = 1;
+    string uri = 2;
+  }
+  // For example "application/pdf".
+  string mime_type = 3;
+  // Resolution of rendered page images.
+  MediaResolution resolution = 4;
+}
+
+// VideoContent is a video, inline or by URI.
+message VideoContent {
+  oneof source {
+    bytes data = 1;
+    string uri = 2;
+  }
+  // For example "video/mp4".
+  string mime_type = 3;
+  MediaResolution resolution = 4;
+  // Name the model can use to refer to the video.
+  string name = 5;
 }
 
 // Tool is a tool the client offers the agent for one interaction, on top of
@@ -195,16 +310,11 @@ message FunctionDeclaration {
   google.protobuf.Struct parameters = 3;
 }
 
-// GenerationConfig overrides the generation settings of the agent's model
-// for one interaction. Unset fields keep the agent's spec.model.parameters.
+// GenerationConfig overrides how the agent's model thinks for one
+// interaction.
 message GenerationConfig {
-  optional float temperature = 1;
-  optional float top_p = 2;
-  optional int32 seed = 3;
-  repeated string stop_sequences = 4;
-  optional int32 max_output_tokens = 5;
-  ThinkingLevel thinking_level = 6;
-  ThinkingSummaries thinking_summaries = 7;
+  ThinkingLevel thinking_level = 1;
+  ThinkingSummaries thinking_summaries = 2;
 }
 
 enum ThinkingLevel {
@@ -214,32 +324,33 @@ enum ThinkingLevel {
   THINKING_LEVEL_LOW = 2;
   THINKING_LEVEL_MEDIUM = 3;
   THINKING_LEVEL_HIGH = 4;
+  THINKING_LEVEL_XHIGH = 5;
 }
 
 enum ThinkingSummaries {
   // The model's default.
   THINKING_SUMMARIES_UNSPECIFIED = 0;
-  // Return thought contents with summaries.
+  // Return thought steps with summaries.
   THINKING_SUMMARIES_AUTO = 1;
-  // Return no thought contents.
+  // Return no thought steps.
   THINKING_SUMMARIES_NONE = 2;
 }
 
-// InteractionEvent is one event of a streamed interaction. Contents are
-// streamed by index into Interaction.outputs: content_start opens one,
-// content_delta adds to it, and content_stop closes it.
+// InteractionEvent is one event of a streamed interaction. Steps are streamed
+// by index into Interaction.steps: step_start opens one, step_delta adds to
+// it, and step_stop closes it.
 message InteractionEvent {
   // ID of the event, unique within the interaction.
   string event_id = 1;
   oneof type {
-    // The interaction was created. Its outputs are empty.
-    Interaction interaction_start = 2;
+    // The interaction was created. Its steps are empty.
+    Interaction interaction_created = 2;
     InteractionStatusUpdate status_update = 3;
-    ContentStart content_start = 4;
-    ContentDelta content_delta = 5;
-    ContentStop content_stop = 6;
-    // The interaction stopped; it holds every output.
-    Interaction interaction_complete = 7;
+    StepStart step_start = 4;
+    StepDelta step_delta = 5;
+    StepStop step_stop = 6;
+    // The interaction stopped; it holds every step.
+    Interaction interaction_completed = 7;
     InteractionError error = 8;
   }
 }
@@ -249,39 +360,76 @@ message InteractionStatusUpdate {
   InteractionStatus status = 2;
 }
 
-message ContentStart {
+message StepStart {
   int32 index = 1;
-  // The content's type, and any part of it known when it starts.
-  Content content = 2;
+  // The step's type, and any part of it known when it starts, for example a
+  // function call's id and name.
+  Step step = 2;
 }
 
-// ContentDelta adds to the content at index. Text and thought summaries are
-// appended; a thought signature, and every other content type, arrive whole.
-message ContentDelta {
+// StepDelta adds to the step at index. Exactly one field of delta is set.
+message StepDelta {
   int32 index = 1;
-  Content delta = 2;
+  oneof delta {
+    // Text appended to a model_output step.
+    TextDelta text = 2;
+    // Annotations of the text.
+    TextAnnotationDelta text_annotation_delta = 3;
+    // Media added whole to a model_output step.
+    ImageContent image = 4;
+    AudioContent audio = 5;
+    DocumentContent document = 6;
+    VideoContent video = 7;
+    // Summary content added to a thought step.
+    ThoughtSummaryDelta thought_summary = 8;
+    // Signature of a thought step.
+    ThoughtSignatureDelta thought_signature = 9;
+    // Part of the JSON arguments of a function_call step.
+    ArgumentsDelta arguments_delta = 10;
+    // Result of a function_result step.
+    FunctionResultStep function_result = 11;
+  }
 }
 
-message ContentStop {
+message TextDelta {
+  string text = 1;
+}
+
+message TextAnnotationDelta {
+  repeated Annotation annotations = 1;
+}
+
+message ThoughtSummaryDelta {
+  Content content = 1;
+}
+
+message ThoughtSignatureDelta {
+  string signature = 1;
+}
+
+message ArgumentsDelta {
+  // A fragment of the arguments' JSON, appended to the previous fragments.
+  string arguments = 1;
+}
+
+message StepStop {
   int32 index = 1;
 }
 
 // --- RPC Request & Response Messages ---
 
 message CreateInteractionRequest {
+  reserved 4, 5, 10;
+  reserved "goal", "previous_interaction_id", "require_approval";
+
   string atespace = 1;
   // Name of the agent to interact with.
   // +k8s:required
   string agent = 2;
-  // Input for the agent: text, images, and the answers to the function calls
-  // and approval requests of the interaction this one continues.
-  repeated Content input = 3;
-  // Goal for this interaction and the ones that continue it, instead of the
-  // agent's spec.goal.
-  Goal goal = 4;
-  // ID of an interaction of the same agent to continue. The agent sees the
-  // whole conversation up to it.
-  string previous_interaction_id = 5;
+  // Input for the agent: user_input steps, and to answer an interaction that
+  // requires action, the conversation so far followed by a function_result
+  // step for each of its function_call steps.
+  repeated Step inputs = 3;
   // Model to use instead of the agent's spec.model.model, with the same
   // provider and secret key, for example "gemini-3.8-pro".
   string model = 6;
@@ -290,9 +438,6 @@ message CreateInteractionRequest {
   string system_instruction = 8;
   // Client tools offered to the agent for this interaction.
   repeated Tool tools = 9;
-  // Names of the agent's own tools whose calls need approval in this
-  // interaction, or "*" for every tool.
-  repeated string require_approval = 10;
   // Return as soon as the interaction is accepted, in progress, instead of
   // when it stops.
   bool background = 11;

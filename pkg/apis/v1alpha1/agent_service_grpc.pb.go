@@ -45,24 +45,26 @@ const (
 //
 // AgentService is how clients interact with the built-in agent that serves an
 // Agent resource. Its data types follow the Gemini API's Interactions API: an
-// Interaction is one exchange with the agent, made of input and output
-// Content, and a conversation is a chain of interactions linked by
-// previous_interaction_id.
+// Interaction is one exchange with the agent, made of input steps and the
+// steps the agent produced, and a step holds Content.
 //
-// Human in the loop: an interaction that cannot go on without a person stops
-// with status INTERACTION_STATUS_REQUIRES_ACTION. Its outputs end with the
-// function_call contents (calls to client tools) and approval_request
-// contents (calls to the agent's own tools that need approval) it waits for.
-// The client answers each one, with a function_result or an
-// approval_response, in the input of a new interaction whose
-// previous_interaction_id is the waiting interaction's id.
+// Human in the loop works as in the Interactions API: a call to a client tool
+// (one of the request's tools) is a function_call step, and the interaction
+// stops with status INTERACTION_STATUS_REQUIRES_ACTION. The client runs the
+// tool and answers in the inputs of a new interaction: the conversation so far,
+// followed by a function_result step for each function_call step, matched by
+// call_id.
+//
+// TODO: allow input steering: sending input to an interaction in progress to
+// change its course without waiting for it to stop.
 type AgentServiceClient interface {
-	// Creates an interaction and returns it once it stops: completed, failed,
-	// cancelled, or waiting for the client (requires action). With background
-	// set, it returns as soon as the interaction is accepted, in progress.
+	// Creates an interaction and returns it once it stops: completed,
+	// incomplete, failed, cancelled, or waiting for the client (requires
+	// action). With background set, it returns as soon as the interaction is
+	// accepted, in progress.
 	CreateInteraction(ctx context.Context, in *CreateInteractionRequest, opts ...grpc.CallOption) (*Interaction, error)
 	// Creates an interaction like CreateInteraction, streaming its events as the
-	// agent produces them. The stream ends after interaction_complete or error.
+	// agent produces them. The stream ends after interaction_completed or error.
 	StreamInteraction(ctx context.Context, in *StreamInteractionRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[InteractionEvent], error)
 	// Gets an interaction, for example to follow a background interaction.
 	GetInteraction(ctx context.Context, in *GetInteractionRequest, opts ...grpc.CallOption) (*Interaction, error)
@@ -133,24 +135,26 @@ func (c *agentServiceClient) CancelInteraction(ctx context.Context, in *CancelIn
 //
 // AgentService is how clients interact with the built-in agent that serves an
 // Agent resource. Its data types follow the Gemini API's Interactions API: an
-// Interaction is one exchange with the agent, made of input and output
-// Content, and a conversation is a chain of interactions linked by
-// previous_interaction_id.
+// Interaction is one exchange with the agent, made of input steps and the
+// steps the agent produced, and a step holds Content.
 //
-// Human in the loop: an interaction that cannot go on without a person stops
-// with status INTERACTION_STATUS_REQUIRES_ACTION. Its outputs end with the
-// function_call contents (calls to client tools) and approval_request
-// contents (calls to the agent's own tools that need approval) it waits for.
-// The client answers each one, with a function_result or an
-// approval_response, in the input of a new interaction whose
-// previous_interaction_id is the waiting interaction's id.
+// Human in the loop works as in the Interactions API: a call to a client tool
+// (one of the request's tools) is a function_call step, and the interaction
+// stops with status INTERACTION_STATUS_REQUIRES_ACTION. The client runs the
+// tool and answers in the inputs of a new interaction: the conversation so far,
+// followed by a function_result step for each function_call step, matched by
+// call_id.
+//
+// TODO: allow input steering: sending input to an interaction in progress to
+// change its course without waiting for it to stop.
 type AgentServiceServer interface {
-	// Creates an interaction and returns it once it stops: completed, failed,
-	// cancelled, or waiting for the client (requires action). With background
-	// set, it returns as soon as the interaction is accepted, in progress.
+	// Creates an interaction and returns it once it stops: completed,
+	// incomplete, failed, cancelled, or waiting for the client (requires
+	// action). With background set, it returns as soon as the interaction is
+	// accepted, in progress.
 	CreateInteraction(context.Context, *CreateInteractionRequest) (*Interaction, error)
 	// Creates an interaction like CreateInteraction, streaming its events as the
-	// agent produces them. The stream ends after interaction_complete or error.
+	// agent produces them. The stream ends after interaction_completed or error.
 	StreamInteraction(*StreamInteractionRequest, grpc.ServerStreamingServer[InteractionEvent]) error
 	// Gets an interaction, for example to follow a background interaction.
 	GetInteraction(context.Context, *GetInteractionRequest) (*Interaction, error)

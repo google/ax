@@ -43,14 +43,17 @@ const (
 	InteractionStatus_INTERACTION_STATUS_UNSPECIFIED InteractionStatus = 0
 	// The agent is working.
 	InteractionStatus_INTERACTION_STATUS_IN_PROGRESS InteractionStatus = 1
-	// The agent is waiting for the client to answer the function calls and
-	// approval requests at the end of the outputs.
+	// The agent is waiting for the client to answer the function_call steps
+	// at the end of the steps.
 	InteractionStatus_INTERACTION_STATUS_REQUIRES_ACTION InteractionStatus = 2
 	// The agent finished: it reached the goal or has nothing more to do
 	// without new input.
 	InteractionStatus_INTERACTION_STATUS_COMPLETED InteractionStatus = 3
 	InteractionStatus_INTERACTION_STATUS_FAILED    InteractionStatus = 4
 	InteractionStatus_INTERACTION_STATUS_CANCELLED InteractionStatus = 5
+	// The agent stopped with incomplete results, for example at the output
+	// token limit.
+	InteractionStatus_INTERACTION_STATUS_INCOMPLETE InteractionStatus = 6
 )
 
 // Enum value maps for InteractionStatus.
@@ -62,6 +65,7 @@ var (
 		3: "INTERACTION_STATUS_COMPLETED",
 		4: "INTERACTION_STATUS_FAILED",
 		5: "INTERACTION_STATUS_CANCELLED",
+		6: "INTERACTION_STATUS_INCOMPLETE",
 	}
 	InteractionStatus_value = map[string]int32{
 		"INTERACTION_STATUS_UNSPECIFIED":     0,
@@ -70,6 +74,7 @@ var (
 		"INTERACTION_STATUS_COMPLETED":       3,
 		"INTERACTION_STATUS_FAILED":          4,
 		"INTERACTION_STATUS_CANCELLED":       5,
+		"INTERACTION_STATUS_INCOMPLETE":      6,
 	}
 )
 
@@ -100,6 +105,61 @@ func (InteractionStatus) EnumDescriptor() ([]byte, []int) {
 	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{0}
 }
 
+type MediaResolution int32
+
+const (
+	MediaResolution_MEDIA_RESOLUTION_UNSPECIFIED MediaResolution = 0
+	MediaResolution_MEDIA_RESOLUTION_LOW         MediaResolution = 1
+	MediaResolution_MEDIA_RESOLUTION_MEDIUM      MediaResolution = 2
+	MediaResolution_MEDIA_RESOLUTION_HIGH        MediaResolution = 3
+	MediaResolution_MEDIA_RESOLUTION_ULTRA_HIGH  MediaResolution = 4
+)
+
+// Enum value maps for MediaResolution.
+var (
+	MediaResolution_name = map[int32]string{
+		0: "MEDIA_RESOLUTION_UNSPECIFIED",
+		1: "MEDIA_RESOLUTION_LOW",
+		2: "MEDIA_RESOLUTION_MEDIUM",
+		3: "MEDIA_RESOLUTION_HIGH",
+		4: "MEDIA_RESOLUTION_ULTRA_HIGH",
+	}
+	MediaResolution_value = map[string]int32{
+		"MEDIA_RESOLUTION_UNSPECIFIED": 0,
+		"MEDIA_RESOLUTION_LOW":         1,
+		"MEDIA_RESOLUTION_MEDIUM":      2,
+		"MEDIA_RESOLUTION_HIGH":        3,
+		"MEDIA_RESOLUTION_ULTRA_HIGH":  4,
+	}
+)
+
+func (x MediaResolution) Enum() *MediaResolution {
+	p := new(MediaResolution)
+	*p = x
+	return p
+}
+
+func (x MediaResolution) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MediaResolution) Descriptor() protoreflect.EnumDescriptor {
+	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[1].Descriptor()
+}
+
+func (MediaResolution) Type() protoreflect.EnumType {
+	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[1]
+}
+
+func (x MediaResolution) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MediaResolution.Descriptor instead.
+func (MediaResolution) EnumDescriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{1}
+}
+
 type ThinkingLevel int32
 
 const (
@@ -109,6 +169,7 @@ const (
 	ThinkingLevel_THINKING_LEVEL_LOW         ThinkingLevel = 2
 	ThinkingLevel_THINKING_LEVEL_MEDIUM      ThinkingLevel = 3
 	ThinkingLevel_THINKING_LEVEL_HIGH        ThinkingLevel = 4
+	ThinkingLevel_THINKING_LEVEL_XHIGH       ThinkingLevel = 5
 )
 
 // Enum value maps for ThinkingLevel.
@@ -119,6 +180,7 @@ var (
 		2: "THINKING_LEVEL_LOW",
 		3: "THINKING_LEVEL_MEDIUM",
 		4: "THINKING_LEVEL_HIGH",
+		5: "THINKING_LEVEL_XHIGH",
 	}
 	ThinkingLevel_value = map[string]int32{
 		"THINKING_LEVEL_UNSPECIFIED": 0,
@@ -126,6 +188,7 @@ var (
 		"THINKING_LEVEL_LOW":         2,
 		"THINKING_LEVEL_MEDIUM":      3,
 		"THINKING_LEVEL_HIGH":        4,
+		"THINKING_LEVEL_XHIGH":       5,
 	}
 )
 
@@ -140,11 +203,11 @@ func (x ThinkingLevel) String() string {
 }
 
 func (ThinkingLevel) Descriptor() protoreflect.EnumDescriptor {
-	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[1].Descriptor()
+	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[2].Descriptor()
 }
 
 func (ThinkingLevel) Type() protoreflect.EnumType {
-	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[1]
+	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[2]
 }
 
 func (x ThinkingLevel) Number() protoreflect.EnumNumber {
@@ -153,7 +216,7 @@ func (x ThinkingLevel) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ThinkingLevel.Descriptor instead.
 func (ThinkingLevel) EnumDescriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{1}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{2}
 }
 
 type ThinkingSummaries int32
@@ -161,9 +224,9 @@ type ThinkingSummaries int32
 const (
 	// The model's default.
 	ThinkingSummaries_THINKING_SUMMARIES_UNSPECIFIED ThinkingSummaries = 0
-	// Return thought contents with summaries.
+	// Return thought steps with summaries.
 	ThinkingSummaries_THINKING_SUMMARIES_AUTO ThinkingSummaries = 1
-	// Return no thought contents.
+	// Return no thought steps.
 	ThinkingSummaries_THINKING_SUMMARIES_NONE ThinkingSummaries = 2
 )
 
@@ -192,11 +255,11 @@ func (x ThinkingSummaries) String() string {
 }
 
 func (ThinkingSummaries) Descriptor() protoreflect.EnumDescriptor {
-	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[2].Descriptor()
+	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[3].Descriptor()
 }
 
 func (ThinkingSummaries) Type() protoreflect.EnumType {
-	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[2]
+	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[3]
 }
 
 func (x ThinkingSummaries) Number() protoreflect.EnumNumber {
@@ -205,7 +268,7 @@ func (x ThinkingSummaries) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ThinkingSummaries.Descriptor instead.
 func (ThinkingSummaries) EnumDescriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{2}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{3}
 }
 
 // Interaction is one exchange with an agent.
@@ -217,19 +280,14 @@ type Interaction struct {
 	Atespace string `protobuf:"bytes,2,opt,name=atespace,proto3" json:"atespace,omitempty"`
 	// Name of the agent (its metadata.name).
 	Agent string `protobuf:"bytes,3,opt,name=agent,proto3" json:"agent,omitempty"`
-	// Model that produced the outputs: the request's model, or the agent's
+	// Model that produced the steps: the request's model, or the agent's
 	// spec.model.model.
 	Model  string            `protobuf:"bytes,4,opt,name=model,proto3" json:"model,omitempty"`
 	Status InteractionStatus `protobuf:"varint,5,opt,name=status,proto3,enum=ax.v1alpha1.InteractionStatus" json:"status,omitempty"`
-	// ID of the interaction this one continues, if any.
-	PreviousInteractionId string `protobuf:"bytes,6,opt,name=previous_interaction_id,json=previousInteractionId,proto3" json:"previous_interaction_id,omitempty"`
-	// Goal the agent worked towards: the request's goal, the goal of the
-	// interaction this one continues, or the agent's spec.goal.
-	Goal *Goal `protobuf:"bytes,7,opt,name=goal,proto3" json:"goal,omitempty"`
-	// Input from the request.
-	Input []*Content `protobuf:"bytes,8,rep,name=input,proto3" json:"input,omitempty"`
-	// Content the agent produced, in order.
-	Outputs []*Content `protobuf:"bytes,9,rep,name=outputs,proto3" json:"outputs,omitempty"`
+	// Inputs from the request.
+	Inputs []*Step `protobuf:"bytes,8,rep,name=inputs,proto3" json:"inputs,omitempty"`
+	// Steps the agent produced, in order.
+	Steps []*Step `protobuf:"bytes,9,rep,name=steps,proto3" json:"steps,omitempty"`
 	// Set when status is INTERACTION_STATUS_FAILED.
 	Error         *InteractionError      `protobuf:"bytes,10,opt,name=error,proto3" json:"error,omitempty"`
 	CreateTime    *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
@@ -303,30 +361,16 @@ func (x *Interaction) GetStatus() InteractionStatus {
 	return InteractionStatus_INTERACTION_STATUS_UNSPECIFIED
 }
 
-func (x *Interaction) GetPreviousInteractionId() string {
+func (x *Interaction) GetInputs() []*Step {
 	if x != nil {
-		return x.PreviousInteractionId
-	}
-	return ""
-}
-
-func (x *Interaction) GetGoal() *Goal {
-	if x != nil {
-		return x.Goal
+		return x.Inputs
 	}
 	return nil
 }
 
-func (x *Interaction) GetInput() []*Content {
+func (x *Interaction) GetSteps() []*Step {
 	if x != nil {
-		return x.Input
-	}
-	return nil
-}
-
-func (x *Interaction) GetOutputs() []*Content {
-	if x != nil {
-		return x.Outputs
+		return x.Steps
 	}
 	return nil
 }
@@ -405,19 +449,434 @@ func (x *InteractionError) GetMessage() string {
 	return ""
 }
 
-// Content is one item of input or output. Exactly one field is set; its name
-// is the content type.
+// Step is one step of an interaction. Exactly one field is set; its name is
+// the step type.
+type Step struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Type:
+	//
+	//	*Step_UserInput
+	//	*Step_ModelOutput
+	//	*Step_Thought
+	//	*Step_FunctionCall
+	//	*Step_FunctionResult
+	Type          isStep_Type `protobuf_oneof:"type"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Step) Reset() {
+	*x = Step{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Step) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Step) ProtoMessage() {}
+
+func (x *Step) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Step.ProtoReflect.Descriptor instead.
+func (*Step) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *Step) GetType() isStep_Type {
+	if x != nil {
+		return x.Type
+	}
+	return nil
+}
+
+func (x *Step) GetUserInput() *UserInputStep {
+	if x != nil {
+		if x, ok := x.Type.(*Step_UserInput); ok {
+			return x.UserInput
+		}
+	}
+	return nil
+}
+
+func (x *Step) GetModelOutput() *ModelOutputStep {
+	if x != nil {
+		if x, ok := x.Type.(*Step_ModelOutput); ok {
+			return x.ModelOutput
+		}
+	}
+	return nil
+}
+
+func (x *Step) GetThought() *ThoughtStep {
+	if x != nil {
+		if x, ok := x.Type.(*Step_Thought); ok {
+			return x.Thought
+		}
+	}
+	return nil
+}
+
+func (x *Step) GetFunctionCall() *FunctionCallStep {
+	if x != nil {
+		if x, ok := x.Type.(*Step_FunctionCall); ok {
+			return x.FunctionCall
+		}
+	}
+	return nil
+}
+
+func (x *Step) GetFunctionResult() *FunctionResultStep {
+	if x != nil {
+		if x, ok := x.Type.(*Step_FunctionResult); ok {
+			return x.FunctionResult
+		}
+	}
+	return nil
+}
+
+type isStep_Type interface {
+	isStep_Type()
+}
+
+type Step_UserInput struct {
+	UserInput *UserInputStep `protobuf:"bytes,1,opt,name=user_input,json=userInput,proto3,oneof"`
+}
+
+type Step_ModelOutput struct {
+	ModelOutput *ModelOutputStep `protobuf:"bytes,2,opt,name=model_output,json=modelOutput,proto3,oneof"`
+}
+
+type Step_Thought struct {
+	Thought *ThoughtStep `protobuf:"bytes,3,opt,name=thought,proto3,oneof"`
+}
+
+type Step_FunctionCall struct {
+	FunctionCall *FunctionCallStep `protobuf:"bytes,4,opt,name=function_call,json=functionCall,proto3,oneof"`
+}
+
+type Step_FunctionResult struct {
+	FunctionResult *FunctionResultStep `protobuf:"bytes,5,opt,name=function_result,json=functionResult,proto3,oneof"`
+}
+
+func (*Step_UserInput) isStep_Type() {}
+
+func (*Step_ModelOutput) isStep_Type() {}
+
+func (*Step_Thought) isStep_Type() {}
+
+func (*Step_FunctionCall) isStep_Type() {}
+
+func (*Step_FunctionResult) isStep_Type() {}
+
+// UserInputStep is input from the user.
+type UserInputStep struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Content       []*Content             `protobuf:"bytes,1,rep,name=content,proto3" json:"content,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UserInputStep) Reset() {
+	*x = UserInputStep{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UserInputStep) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UserInputStep) ProtoMessage() {}
+
+func (x *UserInputStep) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UserInputStep.ProtoReflect.Descriptor instead.
+func (*UserInputStep) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *UserInputStep) GetContent() []*Content {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
+// ModelOutputStep is output the model generated.
+type ModelOutputStep struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Content       []*Content             `protobuf:"bytes,1,rep,name=content,proto3" json:"content,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ModelOutputStep) Reset() {
+	*x = ModelOutputStep{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ModelOutputStep) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ModelOutputStep) ProtoMessage() {}
+
+func (x *ModelOutputStep) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ModelOutputStep.ProtoReflect.Descriptor instead.
+func (*ModelOutputStep) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ModelOutputStep) GetContent() []*Content {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
+// ThoughtStep is the model's reasoning, as returned when thinking summaries
+// are enabled.
+type ThoughtStep struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Opaque signature the model uses to continue its reasoning in a later
+	// interaction. Clients pass it back unchanged.
+	Signature string `protobuf:"bytes,1,opt,name=signature,proto3" json:"signature,omitempty"`
+	// Readable summary of the thought.
+	Summary       []*Content `protobuf:"bytes,2,rep,name=summary,proto3" json:"summary,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ThoughtStep) Reset() {
+	*x = ThoughtStep{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ThoughtStep) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ThoughtStep) ProtoMessage() {}
+
+func (x *ThoughtStep) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ThoughtStep.ProtoReflect.Descriptor instead.
+func (*ThoughtStep) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ThoughtStep) GetSignature() string {
+	if x != nil {
+		return x.Signature
+	}
+	return ""
+}
+
+func (x *ThoughtStep) GetSummary() []*Content {
+	if x != nil {
+		return x.Summary
+	}
+	return nil
+}
+
+// FunctionCallStep is a call the agent makes to a client tool, which the
+// client runs and answers with a FunctionResultStep.
+type FunctionCallStep struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ID that the matching FunctionResultStep refers to.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Name of the tool to call.
+	Name          string           `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Arguments     *structpb.Struct `protobuf:"bytes,3,opt,name=arguments,proto3" json:"arguments,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FunctionCallStep) Reset() {
+	*x = FunctionCallStep{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FunctionCallStep) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FunctionCallStep) ProtoMessage() {}
+
+func (x *FunctionCallStep) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FunctionCallStep.ProtoReflect.Descriptor instead.
+func (*FunctionCallStep) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *FunctionCallStep) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *FunctionCallStep) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *FunctionCallStep) GetArguments() *structpb.Struct {
+	if x != nil {
+		return x.Arguments
+	}
+	return nil
+}
+
+// FunctionResultStep is the result of a FunctionCallStep.
+type FunctionResultStep struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ID of the FunctionCallStep this answers.
+	CallId string `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	// Name of the tool that was called.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// Result of the call: a string, a JSON object, or a list of text, image,
+	// audio, document, and video Content in their JSON form.
+	Result *structpb.Value `protobuf:"bytes,3,opt,name=result,proto3" json:"result,omitempty"`
+	// Set when the call failed; result then describes the failure.
+	IsError       bool `protobuf:"varint,4,opt,name=is_error,json=isError,proto3" json:"is_error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FunctionResultStep) Reset() {
+	*x = FunctionResultStep{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FunctionResultStep) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FunctionResultStep) ProtoMessage() {}
+
+func (x *FunctionResultStep) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FunctionResultStep.ProtoReflect.Descriptor instead.
+func (*FunctionResultStep) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *FunctionResultStep) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+func (x *FunctionResultStep) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *FunctionResultStep) GetResult() *structpb.Value {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+func (x *FunctionResultStep) GetIsError() bool {
+	if x != nil {
+		return x.IsError
+	}
+	return false
+}
+
+// Content is one item of a step. Exactly one field is set; its name is the
+// content type.
 type Content struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Type:
 	//
 	//	*Content_Text
 	//	*Content_Image
-	//	*Content_Thought
-	//	*Content_FunctionCall
-	//	*Content_FunctionResult
-	//	*Content_ApprovalRequest
-	//	*Content_ApprovalResponse
+	//	*Content_Audio
+	//	*Content_Document
+	//	*Content_Video
 	Type          isContent_Type `protobuf_oneof:"type"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -425,7 +884,7 @@ type Content struct {
 
 func (x *Content) Reset() {
 	*x = Content{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[2]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -437,7 +896,7 @@ func (x *Content) String() string {
 func (*Content) ProtoMessage() {}
 
 func (x *Content) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[2]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -450,7 +909,7 @@ func (x *Content) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Content.ProtoReflect.Descriptor instead.
 func (*Content) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{2}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Content) GetType() isContent_Type {
@@ -478,46 +937,28 @@ func (x *Content) GetImage() *ImageContent {
 	return nil
 }
 
-func (x *Content) GetThought() *ThoughtContent {
+func (x *Content) GetAudio() *AudioContent {
 	if x != nil {
-		if x, ok := x.Type.(*Content_Thought); ok {
-			return x.Thought
+		if x, ok := x.Type.(*Content_Audio); ok {
+			return x.Audio
 		}
 	}
 	return nil
 }
 
-func (x *Content) GetFunctionCall() *FunctionCallContent {
+func (x *Content) GetDocument() *DocumentContent {
 	if x != nil {
-		if x, ok := x.Type.(*Content_FunctionCall); ok {
-			return x.FunctionCall
+		if x, ok := x.Type.(*Content_Document); ok {
+			return x.Document
 		}
 	}
 	return nil
 }
 
-func (x *Content) GetFunctionResult() *FunctionResultContent {
+func (x *Content) GetVideo() *VideoContent {
 	if x != nil {
-		if x, ok := x.Type.(*Content_FunctionResult); ok {
-			return x.FunctionResult
-		}
-	}
-	return nil
-}
-
-func (x *Content) GetApprovalRequest() *ApprovalRequestContent {
-	if x != nil {
-		if x, ok := x.Type.(*Content_ApprovalRequest); ok {
-			return x.ApprovalRequest
-		}
-	}
-	return nil
-}
-
-func (x *Content) GetApprovalResponse() *ApprovalResponseContent {
-	if x != nil {
-		if x, ok := x.Type.(*Content_ApprovalResponse); ok {
-			return x.ApprovalResponse
+		if x, ok := x.Type.(*Content_Video); ok {
+			return x.Video
 		}
 	}
 	return nil
@@ -535,50 +976,40 @@ type Content_Image struct {
 	Image *ImageContent `protobuf:"bytes,2,opt,name=image,proto3,oneof"`
 }
 
-type Content_Thought struct {
-	Thought *ThoughtContent `protobuf:"bytes,3,opt,name=thought,proto3,oneof"`
+type Content_Audio struct {
+	Audio *AudioContent `protobuf:"bytes,3,opt,name=audio,proto3,oneof"`
 }
 
-type Content_FunctionCall struct {
-	FunctionCall *FunctionCallContent `protobuf:"bytes,4,opt,name=function_call,json=functionCall,proto3,oneof"`
+type Content_Document struct {
+	Document *DocumentContent `protobuf:"bytes,4,opt,name=document,proto3,oneof"`
 }
 
-type Content_FunctionResult struct {
-	FunctionResult *FunctionResultContent `protobuf:"bytes,5,opt,name=function_result,json=functionResult,proto3,oneof"`
-}
-
-type Content_ApprovalRequest struct {
-	ApprovalRequest *ApprovalRequestContent `protobuf:"bytes,6,opt,name=approval_request,json=approvalRequest,proto3,oneof"`
-}
-
-type Content_ApprovalResponse struct {
-	ApprovalResponse *ApprovalResponseContent `protobuf:"bytes,7,opt,name=approval_response,json=approvalResponse,proto3,oneof"`
+type Content_Video struct {
+	Video *VideoContent `protobuf:"bytes,5,opt,name=video,proto3,oneof"`
 }
 
 func (*Content_Text) isContent_Type() {}
 
 func (*Content_Image) isContent_Type() {}
 
-func (*Content_Thought) isContent_Type() {}
+func (*Content_Audio) isContent_Type() {}
 
-func (*Content_FunctionCall) isContent_Type() {}
+func (*Content_Document) isContent_Type() {}
 
-func (*Content_FunctionResult) isContent_Type() {}
-
-func (*Content_ApprovalRequest) isContent_Type() {}
-
-func (*Content_ApprovalResponse) isContent_Type() {}
+func (*Content_Video) isContent_Type() {}
 
 type TextContent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Text  string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	// Citations for model-generated text.
+	Annotations   []*Annotation `protobuf:"bytes,2,rep,name=annotations,proto3" json:"annotations,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TextContent) Reset() {
 	*x = TextContent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[3]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -590,7 +1021,7 @@ func (x *TextContent) String() string {
 func (*TextContent) ProtoMessage() {}
 
 func (x *TextContent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[3]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -603,7 +1034,7 @@ func (x *TextContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextContent.ProtoReflect.Descriptor instead.
 func (*TextContent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{3}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *TextContent) GetText() string {
@@ -613,23 +1044,573 @@ func (x *TextContent) GetText() string {
 	return ""
 }
 
+func (x *TextContent) GetAnnotations() []*Annotation {
+	if x != nil {
+		return x.Annotations
+	}
+	return nil
+}
+
+// Annotation attributes the segment [start_index, end_index) of a text, in
+// bytes. Exactly one field of type is set; its name is the annotation type.
+type Annotation struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	StartIndex int32                  `protobuf:"varint,1,opt,name=start_index,json=startIndex,proto3" json:"start_index,omitempty"`
+	EndIndex   int32                  `protobuf:"varint,2,opt,name=end_index,json=endIndex,proto3" json:"end_index,omitempty"`
+	// Types that are valid to be assigned to Type:
+	//
+	//	*Annotation_UrlCitation
+	//	*Annotation_FileCitation
+	//	*Annotation_PlaceCitation
+	//	*Annotation_SpeechMetadata
+	//	*Annotation_WordInfo
+	Type          isAnnotation_Type `protobuf_oneof:"type"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Annotation) Reset() {
+	*x = Annotation{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Annotation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Annotation) ProtoMessage() {}
+
+func (x *Annotation) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Annotation.ProtoReflect.Descriptor instead.
+func (*Annotation) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *Annotation) GetStartIndex() int32 {
+	if x != nil {
+		return x.StartIndex
+	}
+	return 0
+}
+
+func (x *Annotation) GetEndIndex() int32 {
+	if x != nil {
+		return x.EndIndex
+	}
+	return 0
+}
+
+func (x *Annotation) GetType() isAnnotation_Type {
+	if x != nil {
+		return x.Type
+	}
+	return nil
+}
+
+func (x *Annotation) GetUrlCitation() *UrlCitation {
+	if x != nil {
+		if x, ok := x.Type.(*Annotation_UrlCitation); ok {
+			return x.UrlCitation
+		}
+	}
+	return nil
+}
+
+func (x *Annotation) GetFileCitation() *FileCitation {
+	if x != nil {
+		if x, ok := x.Type.(*Annotation_FileCitation); ok {
+			return x.FileCitation
+		}
+	}
+	return nil
+}
+
+func (x *Annotation) GetPlaceCitation() *PlaceCitation {
+	if x != nil {
+		if x, ok := x.Type.(*Annotation_PlaceCitation); ok {
+			return x.PlaceCitation
+		}
+	}
+	return nil
+}
+
+func (x *Annotation) GetSpeechMetadata() *SpeechAnnotation {
+	if x != nil {
+		if x, ok := x.Type.(*Annotation_SpeechMetadata); ok {
+			return x.SpeechMetadata
+		}
+	}
+	return nil
+}
+
+func (x *Annotation) GetWordInfo() *WordInfo {
+	if x != nil {
+		if x, ok := x.Type.(*Annotation_WordInfo); ok {
+			return x.WordInfo
+		}
+	}
+	return nil
+}
+
+type isAnnotation_Type interface {
+	isAnnotation_Type()
+}
+
+type Annotation_UrlCitation struct {
+	UrlCitation *UrlCitation `protobuf:"bytes,3,opt,name=url_citation,json=urlCitation,proto3,oneof"`
+}
+
+type Annotation_FileCitation struct {
+	FileCitation *FileCitation `protobuf:"bytes,4,opt,name=file_citation,json=fileCitation,proto3,oneof"`
+}
+
+type Annotation_PlaceCitation struct {
+	PlaceCitation *PlaceCitation `protobuf:"bytes,5,opt,name=place_citation,json=placeCitation,proto3,oneof"`
+}
+
+type Annotation_SpeechMetadata struct {
+	SpeechMetadata *SpeechAnnotation `protobuf:"bytes,6,opt,name=speech_metadata,json=speechMetadata,proto3,oneof"`
+}
+
+type Annotation_WordInfo struct {
+	WordInfo *WordInfo `protobuf:"bytes,7,opt,name=word_info,json=wordInfo,proto3,oneof"`
+}
+
+func (*Annotation_UrlCitation) isAnnotation_Type() {}
+
+func (*Annotation_FileCitation) isAnnotation_Type() {}
+
+func (*Annotation_PlaceCitation) isAnnotation_Type() {}
+
+func (*Annotation_SpeechMetadata) isAnnotation_Type() {}
+
+func (*Annotation_WordInfo) isAnnotation_Type() {}
+
+type UrlCitation struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UrlCitation) Reset() {
+	*x = UrlCitation{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UrlCitation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UrlCitation) ProtoMessage() {}
+
+func (x *UrlCitation) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UrlCitation.ProtoReflect.Descriptor instead.
+func (*UrlCitation) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *UrlCitation) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *UrlCitation) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+type FileCitation struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	DocumentUri string                 `protobuf:"bytes,1,opt,name=document_uri,json=documentUri,proto3" json:"document_uri,omitempty"`
+	FileName    string                 `protobuf:"bytes,2,opt,name=file_name,json=fileName,proto3" json:"file_name,omitempty"`
+	// Source attributed for the segment.
+	Source string `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
+	// User-provided metadata about the retrieved context.
+	CustomMetadata *structpb.Struct `protobuf:"bytes,4,opt,name=custom_metadata,json=customMetadata,proto3" json:"custom_metadata,omitempty"`
+	// Page of the cited document, if applicable.
+	PageNumber int32 `protobuf:"varint,5,opt,name=page_number,json=pageNumber,proto3" json:"page_number,omitempty"`
+	// Media ID of a cited image, if applicable.
+	MediaId       string `protobuf:"bytes,6,opt,name=media_id,json=mediaId,proto3" json:"media_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileCitation) Reset() {
+	*x = FileCitation{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileCitation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileCitation) ProtoMessage() {}
+
+func (x *FileCitation) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileCitation.ProtoReflect.Descriptor instead.
+func (*FileCitation) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *FileCitation) GetDocumentUri() string {
+	if x != nil {
+		return x.DocumentUri
+	}
+	return ""
+}
+
+func (x *FileCitation) GetFileName() string {
+	if x != nil {
+		return x.FileName
+	}
+	return ""
+}
+
+func (x *FileCitation) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *FileCitation) GetCustomMetadata() *structpb.Struct {
+	if x != nil {
+		return x.CustomMetadata
+	}
+	return nil
+}
+
+func (x *FileCitation) GetPageNumber() int32 {
+	if x != nil {
+		return x.PageNumber
+	}
+	return 0
+}
+
+func (x *FileCitation) GetMediaId() string {
+	if x != nil {
+		return x.MediaId
+	}
+	return ""
+}
+
+type PlaceCitation struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ID of the place, in places/{place_id} format.
+	PlaceId        string           `protobuf:"bytes,1,opt,name=place_id,json=placeId,proto3" json:"place_id,omitempty"`
+	Name           string           `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Url            string           `protobuf:"bytes,3,opt,name=url,proto3" json:"url,omitempty"`
+	ReviewSnippets []*ReviewSnippet `protobuf:"bytes,4,rep,name=review_snippets,json=reviewSnippets,proto3" json:"review_snippets,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PlaceCitation) Reset() {
+	*x = PlaceCitation{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlaceCitation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlaceCitation) ProtoMessage() {}
+
+func (x *PlaceCitation) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlaceCitation.ProtoReflect.Descriptor instead.
+func (*PlaceCitation) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *PlaceCitation) GetPlaceId() string {
+	if x != nil {
+		return x.PlaceId
+	}
+	return ""
+}
+
+func (x *PlaceCitation) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PlaceCitation) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *PlaceCitation) GetReviewSnippets() []*ReviewSnippet {
+	if x != nil {
+		return x.ReviewSnippets
+	}
+	return nil
+}
+
+type ReviewSnippet struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Title         string                 `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
+	Url           string                 `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
+	ReviewId      string                 `protobuf:"bytes,3,opt,name=review_id,json=reviewId,proto3" json:"review_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReviewSnippet) Reset() {
+	*x = ReviewSnippet{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReviewSnippet) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReviewSnippet) ProtoMessage() {}
+
+func (x *ReviewSnippet) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReviewSnippet.ProtoReflect.Descriptor instead.
+func (*ReviewSnippet) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ReviewSnippet) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *ReviewSnippet) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *ReviewSnippet) GetReviewId() string {
+	if x != nil {
+		return x.ReviewId
+	}
+	return ""
+}
+
+type SpeechAnnotation struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Speaker of the segment.
+	Speaker string `protobuf:"bytes,1,opt,name=speaker,proto3" json:"speaker,omitempty"`
+	// Style instruction for speech synthesis.
+	Style         string `protobuf:"bytes,2,opt,name=style,proto3" json:"style,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SpeechAnnotation) Reset() {
+	*x = SpeechAnnotation{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SpeechAnnotation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SpeechAnnotation) ProtoMessage() {}
+
+func (x *SpeechAnnotation) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SpeechAnnotation.ProtoReflect.Descriptor instead.
+func (*SpeechAnnotation) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *SpeechAnnotation) GetSpeaker() string {
+	if x != nil {
+		return x.Speaker
+	}
+	return ""
+}
+
+func (x *SpeechAnnotation) GetStyle() string {
+	if x != nil {
+		return x.Style
+	}
+	return ""
+}
+
+// WordInfo is one transcribed word.
+type WordInfo struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Text  string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	// Offsets from the start of the audio, for example "10.5s".
+	StartOffset string `protobuf:"bytes,2,opt,name=start_offset,json=startOffset,proto3" json:"start_offset,omitempty"`
+	EndOffset   string `protobuf:"bytes,3,opt,name=end_offset,json=endOffset,proto3" json:"end_offset,omitempty"`
+	// Speaker label, for example "spk_1".
+	Speaker       string `protobuf:"bytes,4,opt,name=speaker,proto3" json:"speaker,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WordInfo) Reset() {
+	*x = WordInfo{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WordInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WordInfo) ProtoMessage() {}
+
+func (x *WordInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WordInfo.ProtoReflect.Descriptor instead.
+func (*WordInfo) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *WordInfo) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *WordInfo) GetStartOffset() string {
+	if x != nil {
+		return x.StartOffset
+	}
+	return ""
+}
+
+func (x *WordInfo) GetEndOffset() string {
+	if x != nil {
+		return x.EndOffset
+	}
+	return ""
+}
+
+func (x *WordInfo) GetSpeaker() string {
+	if x != nil {
+		return x.Speaker
+	}
+	return ""
+}
+
 // ImageContent is an image, inline or by URI.
 type ImageContent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// For example "image/png".
-	MimeType string `protobuf:"bytes,1,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
 	// Types that are valid to be assigned to Source:
 	//
 	//	*ImageContent_Data
 	//	*ImageContent_Uri
-	Source        isImageContent_Source `protobuf_oneof:"source"`
+	Source isImageContent_Source `protobuf_oneof:"source"`
+	// For example "image/png".
+	MimeType      string          `protobuf:"bytes,3,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	Resolution    MediaResolution `protobuf:"varint,4,opt,name=resolution,proto3,enum=ax.v1alpha1.MediaResolution" json:"resolution,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ImageContent) Reset() {
 	*x = ImageContent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[4]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -641,7 +1622,7 @@ func (x *ImageContent) String() string {
 func (*ImageContent) ProtoMessage() {}
 
 func (x *ImageContent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[4]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -654,14 +1635,7 @@ func (x *ImageContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageContent.ProtoReflect.Descriptor instead.
 func (*ImageContent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *ImageContent) GetMimeType() string {
-	if x != nil {
-		return x.MimeType
-	}
-	return ""
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ImageContent) GetSource() isImageContent_Source {
@@ -689,50 +1663,67 @@ func (x *ImageContent) GetUri() string {
 	return ""
 }
 
+func (x *ImageContent) GetMimeType() string {
+	if x != nil {
+		return x.MimeType
+	}
+	return ""
+}
+
+func (x *ImageContent) GetResolution() MediaResolution {
+	if x != nil {
+		return x.Resolution
+	}
+	return MediaResolution_MEDIA_RESOLUTION_UNSPECIFIED
+}
+
 type isImageContent_Source interface {
 	isImageContent_Source()
 }
 
 type ImageContent_Data struct {
-	Data []byte `protobuf:"bytes,2,opt,name=data,proto3,oneof"`
+	Data []byte `protobuf:"bytes,1,opt,name=data,proto3,oneof"`
 }
 
 type ImageContent_Uri struct {
-	Uri string `protobuf:"bytes,3,opt,name=uri,proto3,oneof"`
+	Uri string `protobuf:"bytes,2,opt,name=uri,proto3,oneof"`
 }
 
 func (*ImageContent_Data) isImageContent_Source() {}
 
 func (*ImageContent_Uri) isImageContent_Source() {}
 
-// ThoughtContent is the model's reasoning, as returned when thinking
-// summaries are enabled.
-type ThoughtContent struct {
+// AudioContent is audio, inline or by URI.
+type AudioContent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Readable summary of the thought.
-	Summary string `protobuf:"bytes,1,opt,name=summary,proto3" json:"summary,omitempty"`
-	// Opaque signature the model uses to continue its reasoning in a later
-	// interaction. Clients pass it back unchanged.
-	Signature     string `protobuf:"bytes,2,opt,name=signature,proto3" json:"signature,omitempty"`
+	// Types that are valid to be assigned to Source:
+	//
+	//	*AudioContent_Data
+	//	*AudioContent_Uri
+	Source isAudioContent_Source `protobuf_oneof:"source"`
+	// For example "audio/wav".
+	MimeType      string `protobuf:"bytes,3,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	Channels      int32  `protobuf:"varint,4,opt,name=channels,proto3" json:"channels,omitempty"`
+	SampleRate    int32  `protobuf:"varint,5,opt,name=sample_rate,json=sampleRate,proto3" json:"sample_rate,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ThoughtContent) Reset() {
-	*x = ThoughtContent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[5]
+func (x *AudioContent) Reset() {
+	*x = AudioContent{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ThoughtContent) String() string {
+func (x *AudioContent) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ThoughtContent) ProtoMessage() {}
+func (*AudioContent) ProtoMessage() {}
 
-func (x *ThoughtContent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[5]
+func (x *AudioContent) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -743,53 +1734,104 @@ func (x *ThoughtContent) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ThoughtContent.ProtoReflect.Descriptor instead.
-func (*ThoughtContent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{5}
+// Deprecated: Use AudioContent.ProtoReflect.Descriptor instead.
+func (*AudioContent) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{18}
 }
 
-func (x *ThoughtContent) GetSummary() string {
+func (x *AudioContent) GetSource() isAudioContent_Source {
 	if x != nil {
-		return x.Summary
+		return x.Source
+	}
+	return nil
+}
+
+func (x *AudioContent) GetData() []byte {
+	if x != nil {
+		if x, ok := x.Source.(*AudioContent_Data); ok {
+			return x.Data
+		}
+	}
+	return nil
+}
+
+func (x *AudioContent) GetUri() string {
+	if x != nil {
+		if x, ok := x.Source.(*AudioContent_Uri); ok {
+			return x.Uri
+		}
 	}
 	return ""
 }
 
-func (x *ThoughtContent) GetSignature() string {
+func (x *AudioContent) GetMimeType() string {
 	if x != nil {
-		return x.Signature
+		return x.MimeType
 	}
 	return ""
 }
 
-// FunctionCallContent is a call the agent makes. In outputs it is a call to a
-// client tool (one of the request's tools), which the client runs and
-// answers with a FunctionResultContent.
-type FunctionCallContent struct {
+func (x *AudioContent) GetChannels() int32 {
+	if x != nil {
+		return x.Channels
+	}
+	return 0
+}
+
+func (x *AudioContent) GetSampleRate() int32 {
+	if x != nil {
+		return x.SampleRate
+	}
+	return 0
+}
+
+type isAudioContent_Source interface {
+	isAudioContent_Source()
+}
+
+type AudioContent_Data struct {
+	Data []byte `protobuf:"bytes,1,opt,name=data,proto3,oneof"`
+}
+
+type AudioContent_Uri struct {
+	Uri string `protobuf:"bytes,2,opt,name=uri,proto3,oneof"`
+}
+
+func (*AudioContent_Data) isAudioContent_Source() {}
+
+func (*AudioContent_Uri) isAudioContent_Source() {}
+
+// DocumentContent is a document, inline or by URI.
+type DocumentContent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// ID that the matching FunctionResultContent refers to.
-	Id            string           `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string           `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Arguments     *structpb.Struct `protobuf:"bytes,3,opt,name=arguments,proto3" json:"arguments,omitempty"`
+	// Types that are valid to be assigned to Source:
+	//
+	//	*DocumentContent_Data
+	//	*DocumentContent_Uri
+	Source isDocumentContent_Source `protobuf_oneof:"source"`
+	// For example "application/pdf".
+	MimeType string `protobuf:"bytes,3,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	// Resolution of rendered page images.
+	Resolution    MediaResolution `protobuf:"varint,4,opt,name=resolution,proto3,enum=ax.v1alpha1.MediaResolution" json:"resolution,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *FunctionCallContent) Reset() {
-	*x = FunctionCallContent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[6]
+func (x *DocumentContent) Reset() {
+	*x = DocumentContent{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *FunctionCallContent) String() string {
+func (x *DocumentContent) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*FunctionCallContent) ProtoMessage() {}
+func (*DocumentContent) ProtoMessage() {}
 
-func (x *FunctionCallContent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[6]
+func (x *DocumentContent) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -800,231 +1842,174 @@ func (x *FunctionCallContent) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FunctionCallContent.ProtoReflect.Descriptor instead.
-func (*FunctionCallContent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{6}
+// Deprecated: Use DocumentContent.ProtoReflect.Descriptor instead.
+func (*DocumentContent) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{19}
 }
 
-func (x *FunctionCallContent) GetId() string {
+func (x *DocumentContent) GetSource() isDocumentContent_Source {
 	if x != nil {
-		return x.Id
+		return x.Source
+	}
+	return nil
+}
+
+func (x *DocumentContent) GetData() []byte {
+	if x != nil {
+		if x, ok := x.Source.(*DocumentContent_Data); ok {
+			return x.Data
+		}
+	}
+	return nil
+}
+
+func (x *DocumentContent) GetUri() string {
+	if x != nil {
+		if x, ok := x.Source.(*DocumentContent_Uri); ok {
+			return x.Uri
+		}
 	}
 	return ""
 }
 
-func (x *FunctionCallContent) GetName() string {
+func (x *DocumentContent) GetMimeType() string {
+	if x != nil {
+		return x.MimeType
+	}
+	return ""
+}
+
+func (x *DocumentContent) GetResolution() MediaResolution {
+	if x != nil {
+		return x.Resolution
+	}
+	return MediaResolution_MEDIA_RESOLUTION_UNSPECIFIED
+}
+
+type isDocumentContent_Source interface {
+	isDocumentContent_Source()
+}
+
+type DocumentContent_Data struct {
+	Data []byte `protobuf:"bytes,1,opt,name=data,proto3,oneof"`
+}
+
+type DocumentContent_Uri struct {
+	Uri string `protobuf:"bytes,2,opt,name=uri,proto3,oneof"`
+}
+
+func (*DocumentContent_Data) isDocumentContent_Source() {}
+
+func (*DocumentContent_Uri) isDocumentContent_Source() {}
+
+// VideoContent is a video, inline or by URI.
+type VideoContent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Source:
+	//
+	//	*VideoContent_Data
+	//	*VideoContent_Uri
+	Source isVideoContent_Source `protobuf_oneof:"source"`
+	// For example "video/mp4".
+	MimeType   string          `protobuf:"bytes,3,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	Resolution MediaResolution `protobuf:"varint,4,opt,name=resolution,proto3,enum=ax.v1alpha1.MediaResolution" json:"resolution,omitempty"`
+	// Name the model can use to refer to the video.
+	Name          string `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VideoContent) Reset() {
+	*x = VideoContent{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VideoContent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VideoContent) ProtoMessage() {}
+
+func (x *VideoContent) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VideoContent.ProtoReflect.Descriptor instead.
+func (*VideoContent) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *VideoContent) GetSource() isVideoContent_Source {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
+func (x *VideoContent) GetData() []byte {
+	if x != nil {
+		if x, ok := x.Source.(*VideoContent_Data); ok {
+			return x.Data
+		}
+	}
+	return nil
+}
+
+func (x *VideoContent) GetUri() string {
+	if x != nil {
+		if x, ok := x.Source.(*VideoContent_Uri); ok {
+			return x.Uri
+		}
+	}
+	return ""
+}
+
+func (x *VideoContent) GetMimeType() string {
+	if x != nil {
+		return x.MimeType
+	}
+	return ""
+}
+
+func (x *VideoContent) GetResolution() MediaResolution {
+	if x != nil {
+		return x.Resolution
+	}
+	return MediaResolution_MEDIA_RESOLUTION_UNSPECIFIED
+}
+
+func (x *VideoContent) GetName() string {
 	if x != nil {
 		return x.Name
 	}
 	return ""
 }
 
-func (x *FunctionCallContent) GetArguments() *structpb.Struct {
-	if x != nil {
-		return x.Arguments
-	}
-	return nil
+type isVideoContent_Source interface {
+	isVideoContent_Source()
 }
 
-// FunctionResultContent is the result of a FunctionCallContent.
-type FunctionResultContent struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// ID of the FunctionCallContent this answers.
-	CallId string          `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
-	Name   string          `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Result *structpb.Value `protobuf:"bytes,3,opt,name=result,proto3" json:"result,omitempty"`
-	// Set when the call failed; result then describes the failure.
-	IsError       bool `protobuf:"varint,4,opt,name=is_error,json=isError,proto3" json:"is_error,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+type VideoContent_Data struct {
+	Data []byte `protobuf:"bytes,1,opt,name=data,proto3,oneof"`
 }
 
-func (x *FunctionResultContent) Reset() {
-	*x = FunctionResultContent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
+type VideoContent_Uri struct {
+	Uri string `protobuf:"bytes,2,opt,name=uri,proto3,oneof"`
 }
 
-func (x *FunctionResultContent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
+func (*VideoContent_Data) isVideoContent_Source() {}
 
-func (*FunctionResultContent) ProtoMessage() {}
-
-func (x *FunctionResultContent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use FunctionResultContent.ProtoReflect.Descriptor instead.
-func (*FunctionResultContent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *FunctionResultContent) GetCallId() string {
-	if x != nil {
-		return x.CallId
-	}
-	return ""
-}
-
-func (x *FunctionResultContent) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *FunctionResultContent) GetResult() *structpb.Value {
-	if x != nil {
-		return x.Result
-	}
-	return nil
-}
-
-func (x *FunctionResultContent) GetIsError() bool {
-	if x != nil {
-		return x.IsError
-	}
-	return false
-}
-
-// ApprovalRequestContent asks a person to approve a call the agent wants to
-// make to one of its own tools. The agent makes the call only if it is
-// approved.
-type ApprovalRequestContent struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// ID that the matching ApprovalResponseContent refers to.
-	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// The call waiting for approval.
-	FunctionCall *FunctionCallContent `protobuf:"bytes,2,opt,name=function_call,json=functionCall,proto3" json:"function_call,omitempty"`
-	// Why the agent wants to make the call.
-	Reason        string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ApprovalRequestContent) Reset() {
-	*x = ApprovalRequestContent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ApprovalRequestContent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ApprovalRequestContent) ProtoMessage() {}
-
-func (x *ApprovalRequestContent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ApprovalRequestContent.ProtoReflect.Descriptor instead.
-func (*ApprovalRequestContent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *ApprovalRequestContent) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *ApprovalRequestContent) GetFunctionCall() *FunctionCallContent {
-	if x != nil {
-		return x.FunctionCall
-	}
-	return nil
-}
-
-func (x *ApprovalRequestContent) GetReason() string {
-	if x != nil {
-		return x.Reason
-	}
-	return ""
-}
-
-// ApprovalResponseContent approves or rejects an ApprovalRequestContent.
-type ApprovalResponseContent struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// ID of the ApprovalRequestContent this answers.
-	RequestId string `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	Approved  bool   `protobuf:"varint,2,opt,name=approved,proto3" json:"approved,omitempty"`
-	// Optional note for the agent, for example why the call was rejected.
-	Message       string `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ApprovalResponseContent) Reset() {
-	*x = ApprovalResponseContent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ApprovalResponseContent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ApprovalResponseContent) ProtoMessage() {}
-
-func (x *ApprovalResponseContent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ApprovalResponseContent.ProtoReflect.Descriptor instead.
-func (*ApprovalResponseContent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *ApprovalResponseContent) GetRequestId() string {
-	if x != nil {
-		return x.RequestId
-	}
-	return ""
-}
-
-func (x *ApprovalResponseContent) GetApproved() bool {
-	if x != nil {
-		return x.Approved
-	}
-	return false
-}
-
-func (x *ApprovalResponseContent) GetMessage() string {
-	if x != nil {
-		return x.Message
-	}
-	return ""
-}
+func (*VideoContent_Uri) isVideoContent_Source() {}
 
 // Tool is a tool the client offers the agent for one interaction, on top of
 // the agent's own tools.
@@ -1040,7 +2025,7 @@ type Tool struct {
 
 func (x *Tool) Reset() {
 	*x = Tool{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1052,7 +2037,7 @@ func (x *Tool) String() string {
 func (*Tool) ProtoMessage() {}
 
 func (x *Tool) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1065,7 +2050,7 @@ func (x *Tool) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Tool.ProtoReflect.Descriptor instead.
 func (*Tool) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{10}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *Tool) GetType() isTool_Type {
@@ -1108,7 +2093,7 @@ type FunctionDeclaration struct {
 
 func (x *FunctionDeclaration) Reset() {
 	*x = FunctionDeclaration{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[11]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1120,7 +2105,7 @@ func (x *FunctionDeclaration) String() string {
 func (*FunctionDeclaration) ProtoMessage() {}
 
 func (x *FunctionDeclaration) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[11]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1133,7 +2118,7 @@ func (x *FunctionDeclaration) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FunctionDeclaration.ProtoReflect.Descriptor instead.
 func (*FunctionDeclaration) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{11}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *FunctionDeclaration) GetName() string {
@@ -1157,24 +2142,19 @@ func (x *FunctionDeclaration) GetParameters() *structpb.Struct {
 	return nil
 }
 
-// GenerationConfig overrides the generation settings of the agent's model
-// for one interaction. Unset fields keep the agent's spec.model.parameters.
+// GenerationConfig overrides how the agent's model thinks for one
+// interaction.
 type GenerationConfig struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
-	Temperature       *float32               `protobuf:"fixed32,1,opt,name=temperature,proto3,oneof" json:"temperature,omitempty"`
-	TopP              *float32               `protobuf:"fixed32,2,opt,name=top_p,json=topP,proto3,oneof" json:"top_p,omitempty"`
-	Seed              *int32                 `protobuf:"varint,3,opt,name=seed,proto3,oneof" json:"seed,omitempty"`
-	StopSequences     []string               `protobuf:"bytes,4,rep,name=stop_sequences,json=stopSequences,proto3" json:"stop_sequences,omitempty"`
-	MaxOutputTokens   *int32                 `protobuf:"varint,5,opt,name=max_output_tokens,json=maxOutputTokens,proto3,oneof" json:"max_output_tokens,omitempty"`
-	ThinkingLevel     ThinkingLevel          `protobuf:"varint,6,opt,name=thinking_level,json=thinkingLevel,proto3,enum=ax.v1alpha1.ThinkingLevel" json:"thinking_level,omitempty"`
-	ThinkingSummaries ThinkingSummaries      `protobuf:"varint,7,opt,name=thinking_summaries,json=thinkingSummaries,proto3,enum=ax.v1alpha1.ThinkingSummaries" json:"thinking_summaries,omitempty"`
+	ThinkingLevel     ThinkingLevel          `protobuf:"varint,1,opt,name=thinking_level,json=thinkingLevel,proto3,enum=ax.v1alpha1.ThinkingLevel" json:"thinking_level,omitempty"`
+	ThinkingSummaries ThinkingSummaries      `protobuf:"varint,2,opt,name=thinking_summaries,json=thinkingSummaries,proto3,enum=ax.v1alpha1.ThinkingSummaries" json:"thinking_summaries,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
 
 func (x *GenerationConfig) Reset() {
 	*x = GenerationConfig{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[12]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1186,7 +2166,7 @@ func (x *GenerationConfig) String() string {
 func (*GenerationConfig) ProtoMessage() {}
 
 func (x *GenerationConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[12]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1199,42 +2179,7 @@ func (x *GenerationConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GenerationConfig.ProtoReflect.Descriptor instead.
 func (*GenerationConfig) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{12}
-}
-
-func (x *GenerationConfig) GetTemperature() float32 {
-	if x != nil && x.Temperature != nil {
-		return *x.Temperature
-	}
-	return 0
-}
-
-func (x *GenerationConfig) GetTopP() float32 {
-	if x != nil && x.TopP != nil {
-		return *x.TopP
-	}
-	return 0
-}
-
-func (x *GenerationConfig) GetSeed() int32 {
-	if x != nil && x.Seed != nil {
-		return *x.Seed
-	}
-	return 0
-}
-
-func (x *GenerationConfig) GetStopSequences() []string {
-	if x != nil {
-		return x.StopSequences
-	}
-	return nil
-}
-
-func (x *GenerationConfig) GetMaxOutputTokens() int32 {
-	if x != nil && x.MaxOutputTokens != nil {
-		return *x.MaxOutputTokens
-	}
-	return 0
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GenerationConfig) GetThinkingLevel() ThinkingLevel {
@@ -1251,21 +2196,21 @@ func (x *GenerationConfig) GetThinkingSummaries() ThinkingSummaries {
 	return ThinkingSummaries_THINKING_SUMMARIES_UNSPECIFIED
 }
 
-// InteractionEvent is one event of a streamed interaction. Contents are
-// streamed by index into Interaction.outputs: content_start opens one,
-// content_delta adds to it, and content_stop closes it.
+// InteractionEvent is one event of a streamed interaction. Steps are streamed
+// by index into Interaction.steps: step_start opens one, step_delta adds to
+// it, and step_stop closes it.
 type InteractionEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// ID of the event, unique within the interaction.
 	EventId string `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
 	// Types that are valid to be assigned to Type:
 	//
-	//	*InteractionEvent_InteractionStart
+	//	*InteractionEvent_InteractionCreated
 	//	*InteractionEvent_StatusUpdate
-	//	*InteractionEvent_ContentStart
-	//	*InteractionEvent_ContentDelta
-	//	*InteractionEvent_ContentStop
-	//	*InteractionEvent_InteractionComplete
+	//	*InteractionEvent_StepStart
+	//	*InteractionEvent_StepDelta
+	//	*InteractionEvent_StepStop
+	//	*InteractionEvent_InteractionCompleted
 	//	*InteractionEvent_Error
 	Type          isInteractionEvent_Type `protobuf_oneof:"type"`
 	unknownFields protoimpl.UnknownFields
@@ -1274,7 +2219,7 @@ type InteractionEvent struct {
 
 func (x *InteractionEvent) Reset() {
 	*x = InteractionEvent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[13]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1286,7 +2231,7 @@ func (x *InteractionEvent) String() string {
 func (*InteractionEvent) ProtoMessage() {}
 
 func (x *InteractionEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[13]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1299,7 +2244,7 @@ func (x *InteractionEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InteractionEvent.ProtoReflect.Descriptor instead.
 func (*InteractionEvent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{13}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *InteractionEvent) GetEventId() string {
@@ -1316,10 +2261,10 @@ func (x *InteractionEvent) GetType() isInteractionEvent_Type {
 	return nil
 }
 
-func (x *InteractionEvent) GetInteractionStart() *Interaction {
+func (x *InteractionEvent) GetInteractionCreated() *Interaction {
 	if x != nil {
-		if x, ok := x.Type.(*InteractionEvent_InteractionStart); ok {
-			return x.InteractionStart
+		if x, ok := x.Type.(*InteractionEvent_InteractionCreated); ok {
+			return x.InteractionCreated
 		}
 	}
 	return nil
@@ -1334,37 +2279,37 @@ func (x *InteractionEvent) GetStatusUpdate() *InteractionStatusUpdate {
 	return nil
 }
 
-func (x *InteractionEvent) GetContentStart() *ContentStart {
+func (x *InteractionEvent) GetStepStart() *StepStart {
 	if x != nil {
-		if x, ok := x.Type.(*InteractionEvent_ContentStart); ok {
-			return x.ContentStart
+		if x, ok := x.Type.(*InteractionEvent_StepStart); ok {
+			return x.StepStart
 		}
 	}
 	return nil
 }
 
-func (x *InteractionEvent) GetContentDelta() *ContentDelta {
+func (x *InteractionEvent) GetStepDelta() *StepDelta {
 	if x != nil {
-		if x, ok := x.Type.(*InteractionEvent_ContentDelta); ok {
-			return x.ContentDelta
+		if x, ok := x.Type.(*InteractionEvent_StepDelta); ok {
+			return x.StepDelta
 		}
 	}
 	return nil
 }
 
-func (x *InteractionEvent) GetContentStop() *ContentStop {
+func (x *InteractionEvent) GetStepStop() *StepStop {
 	if x != nil {
-		if x, ok := x.Type.(*InteractionEvent_ContentStop); ok {
-			return x.ContentStop
+		if x, ok := x.Type.(*InteractionEvent_StepStop); ok {
+			return x.StepStop
 		}
 	}
 	return nil
 }
 
-func (x *InteractionEvent) GetInteractionComplete() *Interaction {
+func (x *InteractionEvent) GetInteractionCompleted() *Interaction {
 	if x != nil {
-		if x, ok := x.Type.(*InteractionEvent_InteractionComplete); ok {
-			return x.InteractionComplete
+		if x, ok := x.Type.(*InteractionEvent_InteractionCompleted); ok {
+			return x.InteractionCompleted
 		}
 	}
 	return nil
@@ -1383,47 +2328,47 @@ type isInteractionEvent_Type interface {
 	isInteractionEvent_Type()
 }
 
-type InteractionEvent_InteractionStart struct {
-	// The interaction was created. Its outputs are empty.
-	InteractionStart *Interaction `protobuf:"bytes,2,opt,name=interaction_start,json=interactionStart,proto3,oneof"`
+type InteractionEvent_InteractionCreated struct {
+	// The interaction was created. Its steps are empty.
+	InteractionCreated *Interaction `protobuf:"bytes,2,opt,name=interaction_created,json=interactionCreated,proto3,oneof"`
 }
 
 type InteractionEvent_StatusUpdate struct {
 	StatusUpdate *InteractionStatusUpdate `protobuf:"bytes,3,opt,name=status_update,json=statusUpdate,proto3,oneof"`
 }
 
-type InteractionEvent_ContentStart struct {
-	ContentStart *ContentStart `protobuf:"bytes,4,opt,name=content_start,json=contentStart,proto3,oneof"`
+type InteractionEvent_StepStart struct {
+	StepStart *StepStart `protobuf:"bytes,4,opt,name=step_start,json=stepStart,proto3,oneof"`
 }
 
-type InteractionEvent_ContentDelta struct {
-	ContentDelta *ContentDelta `protobuf:"bytes,5,opt,name=content_delta,json=contentDelta,proto3,oneof"`
+type InteractionEvent_StepDelta struct {
+	StepDelta *StepDelta `protobuf:"bytes,5,opt,name=step_delta,json=stepDelta,proto3,oneof"`
 }
 
-type InteractionEvent_ContentStop struct {
-	ContentStop *ContentStop `protobuf:"bytes,6,opt,name=content_stop,json=contentStop,proto3,oneof"`
+type InteractionEvent_StepStop struct {
+	StepStop *StepStop `protobuf:"bytes,6,opt,name=step_stop,json=stepStop,proto3,oneof"`
 }
 
-type InteractionEvent_InteractionComplete struct {
-	// The interaction stopped; it holds every output.
-	InteractionComplete *Interaction `protobuf:"bytes,7,opt,name=interaction_complete,json=interactionComplete,proto3,oneof"`
+type InteractionEvent_InteractionCompleted struct {
+	// The interaction stopped; it holds every step.
+	InteractionCompleted *Interaction `protobuf:"bytes,7,opt,name=interaction_completed,json=interactionCompleted,proto3,oneof"`
 }
 
 type InteractionEvent_Error struct {
 	Error *InteractionError `protobuf:"bytes,8,opt,name=error,proto3,oneof"`
 }
 
-func (*InteractionEvent_InteractionStart) isInteractionEvent_Type() {}
+func (*InteractionEvent_InteractionCreated) isInteractionEvent_Type() {}
 
 func (*InteractionEvent_StatusUpdate) isInteractionEvent_Type() {}
 
-func (*InteractionEvent_ContentStart) isInteractionEvent_Type() {}
+func (*InteractionEvent_StepStart) isInteractionEvent_Type() {}
 
-func (*InteractionEvent_ContentDelta) isInteractionEvent_Type() {}
+func (*InteractionEvent_StepDelta) isInteractionEvent_Type() {}
 
-func (*InteractionEvent_ContentStop) isInteractionEvent_Type() {}
+func (*InteractionEvent_StepStop) isInteractionEvent_Type() {}
 
-func (*InteractionEvent_InteractionComplete) isInteractionEvent_Type() {}
+func (*InteractionEvent_InteractionCompleted) isInteractionEvent_Type() {}
 
 func (*InteractionEvent_Error) isInteractionEvent_Type() {}
 
@@ -1437,7 +2382,7 @@ type InteractionStatusUpdate struct {
 
 func (x *InteractionStatusUpdate) Reset() {
 	*x = InteractionStatusUpdate{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[14]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1449,7 +2394,7 @@ func (x *InteractionStatusUpdate) String() string {
 func (*InteractionStatusUpdate) ProtoMessage() {}
 
 func (x *InteractionStatusUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[14]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1462,7 +2407,7 @@ func (x *InteractionStatusUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InteractionStatusUpdate.ProtoReflect.Descriptor instead.
 func (*InteractionStatusUpdate) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{14}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *InteractionStatusUpdate) GetInteractionId() string {
@@ -1479,30 +2424,31 @@ func (x *InteractionStatusUpdate) GetStatus() InteractionStatus {
 	return InteractionStatus_INTERACTION_STATUS_UNSPECIFIED
 }
 
-type ContentStart struct {
+type StepStart struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Index int32                  `protobuf:"varint,1,opt,name=index,proto3" json:"index,omitempty"`
-	// The content's type, and any part of it known when it starts.
-	Content       *Content `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
+	// The step's type, and any part of it known when it starts, for example a
+	// function call's id and name.
+	Step          *Step `protobuf:"bytes,2,opt,name=step,proto3" json:"step,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ContentStart) Reset() {
-	*x = ContentStart{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[15]
+func (x *StepStart) Reset() {
+	*x = StepStart{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ContentStart) String() string {
+func (x *StepStart) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ContentStart) ProtoMessage() {}
+func (*StepStart) ProtoMessage() {}
 
-func (x *ContentStart) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[15]
+func (x *StepStart) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1513,50 +2459,61 @@ func (x *ContentStart) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ContentStart.ProtoReflect.Descriptor instead.
-func (*ContentStart) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{15}
+// Deprecated: Use StepStart.ProtoReflect.Descriptor instead.
+func (*StepStart) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{26}
 }
 
-func (x *ContentStart) GetIndex() int32 {
+func (x *StepStart) GetIndex() int32 {
 	if x != nil {
 		return x.Index
 	}
 	return 0
 }
 
-func (x *ContentStart) GetContent() *Content {
+func (x *StepStart) GetStep() *Step {
 	if x != nil {
-		return x.Content
+		return x.Step
 	}
 	return nil
 }
 
-// ContentDelta adds to the content at index. Text and thought summaries are
-// appended; a thought signature, and every other content type, arrive whole.
-type ContentDelta struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Index         int32                  `protobuf:"varint,1,opt,name=index,proto3" json:"index,omitempty"`
-	Delta         *Content               `protobuf:"bytes,2,opt,name=delta,proto3" json:"delta,omitempty"`
+// StepDelta adds to the step at index. Exactly one field of delta is set.
+type StepDelta struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Index int32                  `protobuf:"varint,1,opt,name=index,proto3" json:"index,omitempty"`
+	// Types that are valid to be assigned to Delta:
+	//
+	//	*StepDelta_Text
+	//	*StepDelta_TextAnnotationDelta
+	//	*StepDelta_Image
+	//	*StepDelta_Audio
+	//	*StepDelta_Document
+	//	*StepDelta_Video
+	//	*StepDelta_ThoughtSummary
+	//	*StepDelta_ThoughtSignature
+	//	*StepDelta_ArgumentsDelta
+	//	*StepDelta_FunctionResult
+	Delta         isStepDelta_Delta `protobuf_oneof:"delta"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ContentDelta) Reset() {
-	*x = ContentDelta{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[16]
+func (x *StepDelta) Reset() {
+	*x = StepDelta{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ContentDelta) String() string {
+func (x *StepDelta) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ContentDelta) ProtoMessage() {}
+func (*StepDelta) ProtoMessage() {}
 
-func (x *ContentDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[16]
+func (x *StepDelta) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1567,47 +2524,208 @@ func (x *ContentDelta) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ContentDelta.ProtoReflect.Descriptor instead.
-func (*ContentDelta) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{16}
+// Deprecated: Use StepDelta.ProtoReflect.Descriptor instead.
+func (*StepDelta) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{27}
 }
 
-func (x *ContentDelta) GetIndex() int32 {
+func (x *StepDelta) GetIndex() int32 {
 	if x != nil {
 		return x.Index
 	}
 	return 0
 }
 
-func (x *ContentDelta) GetDelta() *Content {
+func (x *StepDelta) GetDelta() isStepDelta_Delta {
 	if x != nil {
 		return x.Delta
 	}
 	return nil
 }
 
-type ContentStop struct {
+func (x *StepDelta) GetText() *TextDelta {
+	if x != nil {
+		if x, ok := x.Delta.(*StepDelta_Text); ok {
+			return x.Text
+		}
+	}
+	return nil
+}
+
+func (x *StepDelta) GetTextAnnotationDelta() *TextAnnotationDelta {
+	if x != nil {
+		if x, ok := x.Delta.(*StepDelta_TextAnnotationDelta); ok {
+			return x.TextAnnotationDelta
+		}
+	}
+	return nil
+}
+
+func (x *StepDelta) GetImage() *ImageContent {
+	if x != nil {
+		if x, ok := x.Delta.(*StepDelta_Image); ok {
+			return x.Image
+		}
+	}
+	return nil
+}
+
+func (x *StepDelta) GetAudio() *AudioContent {
+	if x != nil {
+		if x, ok := x.Delta.(*StepDelta_Audio); ok {
+			return x.Audio
+		}
+	}
+	return nil
+}
+
+func (x *StepDelta) GetDocument() *DocumentContent {
+	if x != nil {
+		if x, ok := x.Delta.(*StepDelta_Document); ok {
+			return x.Document
+		}
+	}
+	return nil
+}
+
+func (x *StepDelta) GetVideo() *VideoContent {
+	if x != nil {
+		if x, ok := x.Delta.(*StepDelta_Video); ok {
+			return x.Video
+		}
+	}
+	return nil
+}
+
+func (x *StepDelta) GetThoughtSummary() *ThoughtSummaryDelta {
+	if x != nil {
+		if x, ok := x.Delta.(*StepDelta_ThoughtSummary); ok {
+			return x.ThoughtSummary
+		}
+	}
+	return nil
+}
+
+func (x *StepDelta) GetThoughtSignature() *ThoughtSignatureDelta {
+	if x != nil {
+		if x, ok := x.Delta.(*StepDelta_ThoughtSignature); ok {
+			return x.ThoughtSignature
+		}
+	}
+	return nil
+}
+
+func (x *StepDelta) GetArgumentsDelta() *ArgumentsDelta {
+	if x != nil {
+		if x, ok := x.Delta.(*StepDelta_ArgumentsDelta); ok {
+			return x.ArgumentsDelta
+		}
+	}
+	return nil
+}
+
+func (x *StepDelta) GetFunctionResult() *FunctionResultStep {
+	if x != nil {
+		if x, ok := x.Delta.(*StepDelta_FunctionResult); ok {
+			return x.FunctionResult
+		}
+	}
+	return nil
+}
+
+type isStepDelta_Delta interface {
+	isStepDelta_Delta()
+}
+
+type StepDelta_Text struct {
+	// Text appended to a model_output step.
+	Text *TextDelta `protobuf:"bytes,2,opt,name=text,proto3,oneof"`
+}
+
+type StepDelta_TextAnnotationDelta struct {
+	// Annotations of the text.
+	TextAnnotationDelta *TextAnnotationDelta `protobuf:"bytes,3,opt,name=text_annotation_delta,json=textAnnotationDelta,proto3,oneof"`
+}
+
+type StepDelta_Image struct {
+	// Media added whole to a model_output step.
+	Image *ImageContent `protobuf:"bytes,4,opt,name=image,proto3,oneof"`
+}
+
+type StepDelta_Audio struct {
+	Audio *AudioContent `protobuf:"bytes,5,opt,name=audio,proto3,oneof"`
+}
+
+type StepDelta_Document struct {
+	Document *DocumentContent `protobuf:"bytes,6,opt,name=document,proto3,oneof"`
+}
+
+type StepDelta_Video struct {
+	Video *VideoContent `protobuf:"bytes,7,opt,name=video,proto3,oneof"`
+}
+
+type StepDelta_ThoughtSummary struct {
+	// Summary content added to a thought step.
+	ThoughtSummary *ThoughtSummaryDelta `protobuf:"bytes,8,opt,name=thought_summary,json=thoughtSummary,proto3,oneof"`
+}
+
+type StepDelta_ThoughtSignature struct {
+	// Signature of a thought step.
+	ThoughtSignature *ThoughtSignatureDelta `protobuf:"bytes,9,opt,name=thought_signature,json=thoughtSignature,proto3,oneof"`
+}
+
+type StepDelta_ArgumentsDelta struct {
+	// Part of the JSON arguments of a function_call step.
+	ArgumentsDelta *ArgumentsDelta `protobuf:"bytes,10,opt,name=arguments_delta,json=argumentsDelta,proto3,oneof"`
+}
+
+type StepDelta_FunctionResult struct {
+	// Result of a function_result step.
+	FunctionResult *FunctionResultStep `protobuf:"bytes,11,opt,name=function_result,json=functionResult,proto3,oneof"`
+}
+
+func (*StepDelta_Text) isStepDelta_Delta() {}
+
+func (*StepDelta_TextAnnotationDelta) isStepDelta_Delta() {}
+
+func (*StepDelta_Image) isStepDelta_Delta() {}
+
+func (*StepDelta_Audio) isStepDelta_Delta() {}
+
+func (*StepDelta_Document) isStepDelta_Delta() {}
+
+func (*StepDelta_Video) isStepDelta_Delta() {}
+
+func (*StepDelta_ThoughtSummary) isStepDelta_Delta() {}
+
+func (*StepDelta_ThoughtSignature) isStepDelta_Delta() {}
+
+func (*StepDelta_ArgumentsDelta) isStepDelta_Delta() {}
+
+func (*StepDelta_FunctionResult) isStepDelta_Delta() {}
+
+type TextDelta struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Index         int32                  `protobuf:"varint,1,opt,name=index,proto3" json:"index,omitempty"`
+	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ContentStop) Reset() {
-	*x = ContentStop{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[17]
+func (x *TextDelta) Reset() {
+	*x = TextDelta{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ContentStop) String() string {
+func (x *TextDelta) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ContentStop) ProtoMessage() {}
+func (*TextDelta) ProtoMessage() {}
 
-func (x *ContentStop) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[17]
+func (x *TextDelta) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1618,12 +2736,233 @@ func (x *ContentStop) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ContentStop.ProtoReflect.Descriptor instead.
-func (*ContentStop) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{17}
+// Deprecated: Use TextDelta.ProtoReflect.Descriptor instead.
+func (*TextDelta) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{28}
 }
 
-func (x *ContentStop) GetIndex() int32 {
+func (x *TextDelta) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+type TextAnnotationDelta struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Annotations   []*Annotation          `protobuf:"bytes,1,rep,name=annotations,proto3" json:"annotations,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TextAnnotationDelta) Reset() {
+	*x = TextAnnotationDelta{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TextAnnotationDelta) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TextAnnotationDelta) ProtoMessage() {}
+
+func (x *TextAnnotationDelta) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TextAnnotationDelta.ProtoReflect.Descriptor instead.
+func (*TextAnnotationDelta) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *TextAnnotationDelta) GetAnnotations() []*Annotation {
+	if x != nil {
+		return x.Annotations
+	}
+	return nil
+}
+
+type ThoughtSummaryDelta struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Content       *Content               `protobuf:"bytes,1,opt,name=content,proto3" json:"content,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ThoughtSummaryDelta) Reset() {
+	*x = ThoughtSummaryDelta{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ThoughtSummaryDelta) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ThoughtSummaryDelta) ProtoMessage() {}
+
+func (x *ThoughtSummaryDelta) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ThoughtSummaryDelta.ProtoReflect.Descriptor instead.
+func (*ThoughtSummaryDelta) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *ThoughtSummaryDelta) GetContent() *Content {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
+type ThoughtSignatureDelta struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Signature     string                 `protobuf:"bytes,1,opt,name=signature,proto3" json:"signature,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ThoughtSignatureDelta) Reset() {
+	*x = ThoughtSignatureDelta{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ThoughtSignatureDelta) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ThoughtSignatureDelta) ProtoMessage() {}
+
+func (x *ThoughtSignatureDelta) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ThoughtSignatureDelta.ProtoReflect.Descriptor instead.
+func (*ThoughtSignatureDelta) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *ThoughtSignatureDelta) GetSignature() string {
+	if x != nil {
+		return x.Signature
+	}
+	return ""
+}
+
+type ArgumentsDelta struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A fragment of the arguments' JSON, appended to the previous fragments.
+	Arguments     string `protobuf:"bytes,1,opt,name=arguments,proto3" json:"arguments,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ArgumentsDelta) Reset() {
+	*x = ArgumentsDelta{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ArgumentsDelta) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ArgumentsDelta) ProtoMessage() {}
+
+func (x *ArgumentsDelta) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ArgumentsDelta.ProtoReflect.Descriptor instead.
+func (*ArgumentsDelta) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *ArgumentsDelta) GetArguments() string {
+	if x != nil {
+		return x.Arguments
+	}
+	return ""
+}
+
+type StepStop struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Index         int32                  `protobuf:"varint,1,opt,name=index,proto3" json:"index,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StepStop) Reset() {
+	*x = StepStop{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StepStop) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StepStop) ProtoMessage() {}
+
+func (x *StepStop) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StepStop.ProtoReflect.Descriptor instead.
+func (*StepStop) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *StepStop) GetIndex() int32 {
 	if x != nil {
 		return x.Index
 	}
@@ -1636,15 +2975,10 @@ type CreateInteractionRequest struct {
 	// Name of the agent to interact with.
 	// +k8s:required
 	Agent string `protobuf:"bytes,2,opt,name=agent,proto3" json:"agent,omitempty"`
-	// Input for the agent: text, images, and the answers to the function calls
-	// and approval requests of the interaction this one continues.
-	Input []*Content `protobuf:"bytes,3,rep,name=input,proto3" json:"input,omitempty"`
-	// Goal for this interaction and the ones that continue it, instead of the
-	// agent's spec.goal.
-	Goal *Goal `protobuf:"bytes,4,opt,name=goal,proto3" json:"goal,omitempty"`
-	// ID of an interaction of the same agent to continue. The agent sees the
-	// whole conversation up to it.
-	PreviousInteractionId string `protobuf:"bytes,5,opt,name=previous_interaction_id,json=previousInteractionId,proto3" json:"previous_interaction_id,omitempty"`
+	// Input for the agent: user_input steps, and to answer an interaction that
+	// requires action, the conversation so far followed by a function_result
+	// step for each of its function_call steps.
+	Inputs []*Step `protobuf:"bytes,3,rep,name=inputs,proto3" json:"inputs,omitempty"`
 	// Model to use instead of the agent's spec.model.model, with the same
 	// provider and secret key, for example "gemini-3.8-pro".
 	Model            string            `protobuf:"bytes,6,opt,name=model,proto3" json:"model,omitempty"`
@@ -1653,9 +2987,6 @@ type CreateInteractionRequest struct {
 	SystemInstruction string `protobuf:"bytes,8,opt,name=system_instruction,json=systemInstruction,proto3" json:"system_instruction,omitempty"`
 	// Client tools offered to the agent for this interaction.
 	Tools []*Tool `protobuf:"bytes,9,rep,name=tools,proto3" json:"tools,omitempty"`
-	// Names of the agent's own tools whose calls need approval in this
-	// interaction, or "*" for every tool.
-	RequireApproval []string `protobuf:"bytes,10,rep,name=require_approval,json=requireApproval,proto3" json:"require_approval,omitempty"`
 	// Return as soon as the interaction is accepted, in progress, instead of
 	// when it stops.
 	Background    bool `protobuf:"varint,11,opt,name=background,proto3" json:"background,omitempty"`
@@ -1665,7 +2996,7 @@ type CreateInteractionRequest struct {
 
 func (x *CreateInteractionRequest) Reset() {
 	*x = CreateInteractionRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[18]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1677,7 +3008,7 @@ func (x *CreateInteractionRequest) String() string {
 func (*CreateInteractionRequest) ProtoMessage() {}
 
 func (x *CreateInteractionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[18]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1690,7 +3021,7 @@ func (x *CreateInteractionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateInteractionRequest.ProtoReflect.Descriptor instead.
 func (*CreateInteractionRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{18}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *CreateInteractionRequest) GetAtespace() string {
@@ -1707,25 +3038,11 @@ func (x *CreateInteractionRequest) GetAgent() string {
 	return ""
 }
 
-func (x *CreateInteractionRequest) GetInput() []*Content {
+func (x *CreateInteractionRequest) GetInputs() []*Step {
 	if x != nil {
-		return x.Input
+		return x.Inputs
 	}
 	return nil
-}
-
-func (x *CreateInteractionRequest) GetGoal() *Goal {
-	if x != nil {
-		return x.Goal
-	}
-	return nil
-}
-
-func (x *CreateInteractionRequest) GetPreviousInteractionId() string {
-	if x != nil {
-		return x.PreviousInteractionId
-	}
-	return ""
 }
 
 func (x *CreateInteractionRequest) GetModel() string {
@@ -1756,13 +3073,6 @@ func (x *CreateInteractionRequest) GetTools() []*Tool {
 	return nil
 }
 
-func (x *CreateInteractionRequest) GetRequireApproval() []string {
-	if x != nil {
-		return x.RequireApproval
-	}
-	return nil
-}
-
 func (x *CreateInteractionRequest) GetBackground() bool {
 	if x != nil {
 		return x.Background
@@ -1780,7 +3090,7 @@ type StreamInteractionRequest struct {
 
 func (x *StreamInteractionRequest) Reset() {
 	*x = StreamInteractionRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[19]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1792,7 +3102,7 @@ func (x *StreamInteractionRequest) String() string {
 func (*StreamInteractionRequest) ProtoMessage() {}
 
 func (x *StreamInteractionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[19]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1805,7 +3115,7 @@ func (x *StreamInteractionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamInteractionRequest.ProtoReflect.Descriptor instead.
 func (*StreamInteractionRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{19}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *StreamInteractionRequest) GetRequest() *CreateInteractionRequest {
@@ -1828,7 +3138,7 @@ type GetInteractionRequest struct {
 
 func (x *GetInteractionRequest) Reset() {
 	*x = GetInteractionRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[20]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1840,7 +3150,7 @@ func (x *GetInteractionRequest) String() string {
 func (*GetInteractionRequest) ProtoMessage() {}
 
 func (x *GetInteractionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[20]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1853,7 +3163,7 @@ func (x *GetInteractionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInteractionRequest.ProtoReflect.Descriptor instead.
 func (*GetInteractionRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{20}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GetInteractionRequest) GetAtespace() string {
@@ -1890,7 +3200,7 @@ type CancelInteractionRequest struct {
 
 func (x *CancelInteractionRequest) Reset() {
 	*x = CancelInteractionRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[21]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1902,7 +3212,7 @@ func (x *CancelInteractionRequest) String() string {
 func (*CancelInteractionRequest) ProtoMessage() {}
 
 func (x *CancelInteractionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[21]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1915,7 +3225,7 @@ func (x *CancelInteractionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelInteractionRequest.ProtoReflect.Descriptor instead.
 func (*CancelInteractionRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{21}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *CancelInteractionRequest) GetAtespace() string {
@@ -1943,63 +3253,131 @@ var File_pkg_apis_v1alpha1_agent_service_proto protoreflect.FileDescriptor
 
 const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\n" +
-	"%pkg/apis/v1alpha1/agent_service.proto\x12\vax.v1alpha1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpkg/apis/v1alpha1/task.proto\"\x87\x04\n" +
+	"%pkg/apis/v1alpha1/agent_service.proto\x12\vax.v1alpha1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xcb\x03\n" +
 	"\vInteraction\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\batespace\x18\x02 \x01(\tR\batespace\x12\x14\n" +
 	"\x05agent\x18\x03 \x01(\tR\x05agent\x12\x14\n" +
 	"\x05model\x18\x04 \x01(\tR\x05model\x126\n" +
-	"\x06status\x18\x05 \x01(\x0e2\x1e.ax.v1alpha1.InteractionStatusR\x06status\x126\n" +
-	"\x17previous_interaction_id\x18\x06 \x01(\tR\x15previousInteractionId\x12%\n" +
-	"\x04goal\x18\a \x01(\v2\x11.ax.v1alpha1.GoalR\x04goal\x12*\n" +
-	"\x05input\x18\b \x03(\v2\x14.ax.v1alpha1.ContentR\x05input\x12.\n" +
-	"\aoutputs\x18\t \x03(\v2\x14.ax.v1alpha1.ContentR\aoutputs\x123\n" +
+	"\x06status\x18\x05 \x01(\x0e2\x1e.ax.v1alpha1.InteractionStatusR\x06status\x12)\n" +
+	"\x06inputs\x18\b \x03(\v2\x11.ax.v1alpha1.StepR\x06inputs\x12'\n" +
+	"\x05steps\x18\t \x03(\v2\x11.ax.v1alpha1.StepR\x05steps\x123\n" +
 	"\x05error\x18\n" +
 	" \x01(\v2\x1d.ax.v1alpha1.InteractionErrorR\x05error\x12;\n" +
 	"\vcreate_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\"@\n" +
+	"updateTimeJ\x04\b\x06\x10\aJ\x04\b\a\x10\bR\x17previous_interaction_idR\x04goal\"@\n" +
 	"\x10InteractionError\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"\xec\x03\n" +
-	"\aContent\x12.\n" +
-	"\x04text\x18\x01 \x01(\v2\x18.ax.v1alpha1.TextContentH\x00R\x04text\x121\n" +
-	"\x05image\x18\x02 \x01(\v2\x19.ax.v1alpha1.ImageContentH\x00R\x05image\x127\n" +
-	"\athought\x18\x03 \x01(\v2\x1b.ax.v1alpha1.ThoughtContentH\x00R\athought\x12G\n" +
-	"\rfunction_call\x18\x04 \x01(\v2 .ax.v1alpha1.FunctionCallContentH\x00R\ffunctionCall\x12M\n" +
-	"\x0ffunction_result\x18\x05 \x01(\v2\".ax.v1alpha1.FunctionResultContentH\x00R\x0efunctionResult\x12P\n" +
-	"\x10approval_request\x18\x06 \x01(\v2#.ax.v1alpha1.ApprovalRequestContentH\x00R\x0fapprovalRequest\x12S\n" +
-	"\x11approval_response\x18\a \x01(\v2$.ax.v1alpha1.ApprovalResponseContentH\x00R\x10approvalResponseB\x06\n" +
-	"\x04type\"!\n" +
-	"\vTextContent\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\"_\n" +
-	"\fImageContent\x12\x1b\n" +
-	"\tmime_type\x18\x01 \x01(\tR\bmimeType\x12\x14\n" +
-	"\x04data\x18\x02 \x01(\fH\x00R\x04data\x12\x12\n" +
-	"\x03uri\x18\x03 \x01(\tH\x00R\x03uriB\b\n" +
-	"\x06source\"H\n" +
-	"\x0eThoughtContent\x12\x18\n" +
-	"\asummary\x18\x01 \x01(\tR\asummary\x12\x1c\n" +
-	"\tsignature\x18\x02 \x01(\tR\tsignature\"p\n" +
-	"\x13FunctionCallContent\x12\x0e\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\xd6\x02\n" +
+	"\x04Step\x12;\n" +
+	"\n" +
+	"user_input\x18\x01 \x01(\v2\x1a.ax.v1alpha1.UserInputStepH\x00R\tuserInput\x12A\n" +
+	"\fmodel_output\x18\x02 \x01(\v2\x1c.ax.v1alpha1.ModelOutputStepH\x00R\vmodelOutput\x124\n" +
+	"\athought\x18\x03 \x01(\v2\x18.ax.v1alpha1.ThoughtStepH\x00R\athought\x12D\n" +
+	"\rfunction_call\x18\x04 \x01(\v2\x1d.ax.v1alpha1.FunctionCallStepH\x00R\ffunctionCall\x12J\n" +
+	"\x0ffunction_result\x18\x05 \x01(\v2\x1f.ax.v1alpha1.FunctionResultStepH\x00R\x0efunctionResultB\x06\n" +
+	"\x04type\"?\n" +
+	"\rUserInputStep\x12.\n" +
+	"\acontent\x18\x01 \x03(\v2\x14.ax.v1alpha1.ContentR\acontent\"A\n" +
+	"\x0fModelOutputStep\x12.\n" +
+	"\acontent\x18\x01 \x03(\v2\x14.ax.v1alpha1.ContentR\acontent\"[\n" +
+	"\vThoughtStep\x12\x1c\n" +
+	"\tsignature\x18\x01 \x01(\tR\tsignature\x12.\n" +
+	"\asummary\x18\x02 \x03(\v2\x14.ax.v1alpha1.ContentR\asummary\"m\n" +
+	"\x10FunctionCallStep\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x125\n" +
-	"\targuments\x18\x03 \x01(\v2\x17.google.protobuf.StructR\targuments\"\x8f\x01\n" +
-	"\x15FunctionResultContent\x12\x17\n" +
+	"\targuments\x18\x03 \x01(\v2\x17.google.protobuf.StructR\targuments\"\x8c\x01\n" +
+	"\x12FunctionResultStep\x12\x17\n" +
 	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12.\n" +
 	"\x06result\x18\x03 \x01(\v2\x16.google.protobuf.ValueR\x06result\x12\x19\n" +
-	"\bis_error\x18\x04 \x01(\bR\aisError\"\x87\x01\n" +
-	"\x16ApprovalRequestContent\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12E\n" +
-	"\rfunction_call\x18\x02 \x01(\v2 .ax.v1alpha1.FunctionCallContentR\ffunctionCall\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\"n\n" +
-	"\x17ApprovalResponseContent\x12\x1d\n" +
+	"\bis_error\x18\x04 \x01(\bR\aisError\"\x96\x02\n" +
+	"\aContent\x12.\n" +
+	"\x04text\x18\x01 \x01(\v2\x18.ax.v1alpha1.TextContentH\x00R\x04text\x121\n" +
+	"\x05image\x18\x02 \x01(\v2\x19.ax.v1alpha1.ImageContentH\x00R\x05image\x121\n" +
+	"\x05audio\x18\x03 \x01(\v2\x19.ax.v1alpha1.AudioContentH\x00R\x05audio\x12:\n" +
+	"\bdocument\x18\x04 \x01(\v2\x1c.ax.v1alpha1.DocumentContentH\x00R\bdocument\x121\n" +
+	"\x05video\x18\x05 \x01(\v2\x19.ax.v1alpha1.VideoContentH\x00R\x05videoB\x06\n" +
+	"\x04type\"\\\n" +
+	"\vTextContent\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x129\n" +
+	"\vannotations\x18\x02 \x03(\v2\x17.ax.v1alpha1.AnnotationR\vannotations\"\x98\x03\n" +
 	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1a\n" +
-	"\bapproved\x18\x02 \x01(\bR\bapproved\x12\x18\n" +
-	"\amessage\x18\x03 \x01(\tR\amessage\"N\n" +
+	"Annotation\x12\x1f\n" +
+	"\vstart_index\x18\x01 \x01(\x05R\n" +
+	"startIndex\x12\x1b\n" +
+	"\tend_index\x18\x02 \x01(\x05R\bendIndex\x12=\n" +
+	"\furl_citation\x18\x03 \x01(\v2\x18.ax.v1alpha1.UrlCitationH\x00R\vurlCitation\x12@\n" +
+	"\rfile_citation\x18\x04 \x01(\v2\x19.ax.v1alpha1.FileCitationH\x00R\ffileCitation\x12C\n" +
+	"\x0eplace_citation\x18\x05 \x01(\v2\x1a.ax.v1alpha1.PlaceCitationH\x00R\rplaceCitation\x12H\n" +
+	"\x0fspeech_metadata\x18\x06 \x01(\v2\x1d.ax.v1alpha1.SpeechAnnotationH\x00R\x0espeechMetadata\x124\n" +
+	"\tword_info\x18\a \x01(\v2\x15.ax.v1alpha1.WordInfoH\x00R\bwordInfoB\x06\n" +
+	"\x04type\"5\n" +
+	"\vUrlCitation\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\x12\x14\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\"\xe4\x01\n" +
+	"\fFileCitation\x12!\n" +
+	"\fdocument_uri\x18\x01 \x01(\tR\vdocumentUri\x12\x1b\n" +
+	"\tfile_name\x18\x02 \x01(\tR\bfileName\x12\x16\n" +
+	"\x06source\x18\x03 \x01(\tR\x06source\x12@\n" +
+	"\x0fcustom_metadata\x18\x04 \x01(\v2\x17.google.protobuf.StructR\x0ecustomMetadata\x12\x1f\n" +
+	"\vpage_number\x18\x05 \x01(\x05R\n" +
+	"pageNumber\x12\x19\n" +
+	"\bmedia_id\x18\x06 \x01(\tR\amediaId\"\x95\x01\n" +
+	"\rPlaceCitation\x12\x19\n" +
+	"\bplace_id\x18\x01 \x01(\tR\aplaceId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x10\n" +
+	"\x03url\x18\x03 \x01(\tR\x03url\x12C\n" +
+	"\x0freview_snippets\x18\x04 \x03(\v2\x1a.ax.v1alpha1.ReviewSnippetR\x0ereviewSnippets\"T\n" +
+	"\rReviewSnippet\x12\x14\n" +
+	"\x05title\x18\x01 \x01(\tR\x05title\x12\x10\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\x12\x1b\n" +
+	"\treview_id\x18\x03 \x01(\tR\breviewId\"B\n" +
+	"\x10SpeechAnnotation\x12\x18\n" +
+	"\aspeaker\x18\x01 \x01(\tR\aspeaker\x12\x14\n" +
+	"\x05style\x18\x02 \x01(\tR\x05style\"z\n" +
+	"\bWordInfo\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12!\n" +
+	"\fstart_offset\x18\x02 \x01(\tR\vstartOffset\x12\x1d\n" +
+	"\n" +
+	"end_offset\x18\x03 \x01(\tR\tendOffset\x12\x18\n" +
+	"\aspeaker\x18\x04 \x01(\tR\aspeaker\"\x9d\x01\n" +
+	"\fImageContent\x12\x14\n" +
+	"\x04data\x18\x01 \x01(\fH\x00R\x04data\x12\x12\n" +
+	"\x03uri\x18\x02 \x01(\tH\x00R\x03uri\x12\x1b\n" +
+	"\tmime_type\x18\x03 \x01(\tR\bmimeType\x12<\n" +
+	"\n" +
+	"resolution\x18\x04 \x01(\x0e2\x1c.ax.v1alpha1.MediaResolutionR\n" +
+	"resolutionB\b\n" +
+	"\x06source\"\x9c\x01\n" +
+	"\fAudioContent\x12\x14\n" +
+	"\x04data\x18\x01 \x01(\fH\x00R\x04data\x12\x12\n" +
+	"\x03uri\x18\x02 \x01(\tH\x00R\x03uri\x12\x1b\n" +
+	"\tmime_type\x18\x03 \x01(\tR\bmimeType\x12\x1a\n" +
+	"\bchannels\x18\x04 \x01(\x05R\bchannels\x12\x1f\n" +
+	"\vsample_rate\x18\x05 \x01(\x05R\n" +
+	"sampleRateB\b\n" +
+	"\x06source\"\xa0\x01\n" +
+	"\x0fDocumentContent\x12\x14\n" +
+	"\x04data\x18\x01 \x01(\fH\x00R\x04data\x12\x12\n" +
+	"\x03uri\x18\x02 \x01(\tH\x00R\x03uri\x12\x1b\n" +
+	"\tmime_type\x18\x03 \x01(\tR\bmimeType\x12<\n" +
+	"\n" +
+	"resolution\x18\x04 \x01(\x0e2\x1c.ax.v1alpha1.MediaResolutionR\n" +
+	"resolutionB\b\n" +
+	"\x06source\"\xb1\x01\n" +
+	"\fVideoContent\x12\x14\n" +
+	"\x04data\x18\x01 \x01(\fH\x00R\x04data\x12\x12\n" +
+	"\x03uri\x18\x02 \x01(\tH\x00R\x03uri\x12\x1b\n" +
+	"\tmime_type\x18\x03 \x01(\tR\bmimeType\x12<\n" +
+	"\n" +
+	"resolution\x18\x04 \x01(\x0e2\x1c.ax.v1alpha1.MediaResolutionR\n" +
+	"resolution\x12\x12\n" +
+	"\x04name\x18\x05 \x01(\tR\x04nameB\b\n" +
+	"\x06source\"N\n" +
 	"\x04Tool\x12>\n" +
 	"\bfunction\x18\x01 \x01(\v2 .ax.v1alpha1.FunctionDeclarationH\x00R\bfunctionB\x06\n" +
 	"\x04type\"\x84\x01\n" +
@@ -2008,55 +3386,66 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x127\n" +
 	"\n" +
 	"parameters\x18\x03 \x01(\v2\x17.google.protobuf.StructR\n" +
-	"parameters\"\x8f\x03\n" +
-	"\x10GenerationConfig\x12%\n" +
-	"\vtemperature\x18\x01 \x01(\x02H\x00R\vtemperature\x88\x01\x01\x12\x18\n" +
-	"\x05top_p\x18\x02 \x01(\x02H\x01R\x04topP\x88\x01\x01\x12\x17\n" +
-	"\x04seed\x18\x03 \x01(\x05H\x02R\x04seed\x88\x01\x01\x12%\n" +
-	"\x0estop_sequences\x18\x04 \x03(\tR\rstopSequences\x12/\n" +
-	"\x11max_output_tokens\x18\x05 \x01(\x05H\x03R\x0fmaxOutputTokens\x88\x01\x01\x12A\n" +
-	"\x0ethinking_level\x18\x06 \x01(\x0e2\x1a.ax.v1alpha1.ThinkingLevelR\rthinkingLevel\x12M\n" +
-	"\x12thinking_summaries\x18\a \x01(\x0e2\x1e.ax.v1alpha1.ThinkingSummariesR\x11thinkingSummariesB\x0e\n" +
-	"\f_temperatureB\b\n" +
-	"\x06_top_pB\a\n" +
-	"\x05_seedB\x14\n" +
-	"\x12_max_output_tokens\"\x94\x04\n" +
+	"parameters\"\xa4\x01\n" +
+	"\x10GenerationConfig\x12A\n" +
+	"\x0ethinking_level\x18\x01 \x01(\x0e2\x1a.ax.v1alpha1.ThinkingLevelR\rthinkingLevel\x12M\n" +
+	"\x12thinking_summaries\x18\x02 \x01(\x0e2\x1e.ax.v1alpha1.ThinkingSummariesR\x11thinkingSummaries\"\xff\x03\n" +
 	"\x10InteractionEvent\x12\x19\n" +
-	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12G\n" +
-	"\x11interaction_start\x18\x02 \x01(\v2\x18.ax.v1alpha1.InteractionH\x00R\x10interactionStart\x12K\n" +
-	"\rstatus_update\x18\x03 \x01(\v2$.ax.v1alpha1.InteractionStatusUpdateH\x00R\fstatusUpdate\x12@\n" +
-	"\rcontent_start\x18\x04 \x01(\v2\x19.ax.v1alpha1.ContentStartH\x00R\fcontentStart\x12@\n" +
-	"\rcontent_delta\x18\x05 \x01(\v2\x19.ax.v1alpha1.ContentDeltaH\x00R\fcontentDelta\x12=\n" +
-	"\fcontent_stop\x18\x06 \x01(\v2\x18.ax.v1alpha1.ContentStopH\x00R\vcontentStop\x12M\n" +
-	"\x14interaction_complete\x18\a \x01(\v2\x18.ax.v1alpha1.InteractionH\x00R\x13interactionComplete\x125\n" +
+	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12K\n" +
+	"\x13interaction_created\x18\x02 \x01(\v2\x18.ax.v1alpha1.InteractionH\x00R\x12interactionCreated\x12K\n" +
+	"\rstatus_update\x18\x03 \x01(\v2$.ax.v1alpha1.InteractionStatusUpdateH\x00R\fstatusUpdate\x127\n" +
+	"\n" +
+	"step_start\x18\x04 \x01(\v2\x16.ax.v1alpha1.StepStartH\x00R\tstepStart\x127\n" +
+	"\n" +
+	"step_delta\x18\x05 \x01(\v2\x16.ax.v1alpha1.StepDeltaH\x00R\tstepDelta\x124\n" +
+	"\tstep_stop\x18\x06 \x01(\v2\x15.ax.v1alpha1.StepStopH\x00R\bstepStop\x12O\n" +
+	"\x15interaction_completed\x18\a \x01(\v2\x18.ax.v1alpha1.InteractionH\x00R\x14interactionCompleted\x125\n" +
 	"\x05error\x18\b \x01(\v2\x1d.ax.v1alpha1.InteractionErrorH\x00R\x05errorB\x06\n" +
 	"\x04type\"x\n" +
 	"\x17InteractionStatusUpdate\x12%\n" +
 	"\x0einteraction_id\x18\x01 \x01(\tR\rinteractionId\x126\n" +
-	"\x06status\x18\x02 \x01(\x0e2\x1e.ax.v1alpha1.InteractionStatusR\x06status\"T\n" +
-	"\fContentStart\x12\x14\n" +
-	"\x05index\x18\x01 \x01(\x05R\x05index\x12.\n" +
-	"\acontent\x18\x02 \x01(\v2\x14.ax.v1alpha1.ContentR\acontent\"P\n" +
-	"\fContentDelta\x12\x14\n" +
-	"\x05index\x18\x01 \x01(\x05R\x05index\x12*\n" +
-	"\x05delta\x18\x02 \x01(\v2\x14.ax.v1alpha1.ContentR\x05delta\"#\n" +
-	"\vContentStop\x12\x14\n" +
-	"\x05index\x18\x01 \x01(\x05R\x05index\"\xdc\x03\n" +
+	"\x06status\x18\x02 \x01(\x0e2\x1e.ax.v1alpha1.InteractionStatusR\x06status\"H\n" +
+	"\tStepStart\x12\x14\n" +
+	"\x05index\x18\x01 \x01(\x05R\x05index\x12%\n" +
+	"\x04step\x18\x02 \x01(\v2\x11.ax.v1alpha1.StepR\x04step\"\xb9\x05\n" +
+	"\tStepDelta\x12\x14\n" +
+	"\x05index\x18\x01 \x01(\x05R\x05index\x12,\n" +
+	"\x04text\x18\x02 \x01(\v2\x16.ax.v1alpha1.TextDeltaH\x00R\x04text\x12V\n" +
+	"\x15text_annotation_delta\x18\x03 \x01(\v2 .ax.v1alpha1.TextAnnotationDeltaH\x00R\x13textAnnotationDelta\x121\n" +
+	"\x05image\x18\x04 \x01(\v2\x19.ax.v1alpha1.ImageContentH\x00R\x05image\x121\n" +
+	"\x05audio\x18\x05 \x01(\v2\x19.ax.v1alpha1.AudioContentH\x00R\x05audio\x12:\n" +
+	"\bdocument\x18\x06 \x01(\v2\x1c.ax.v1alpha1.DocumentContentH\x00R\bdocument\x121\n" +
+	"\x05video\x18\a \x01(\v2\x19.ax.v1alpha1.VideoContentH\x00R\x05video\x12K\n" +
+	"\x0fthought_summary\x18\b \x01(\v2 .ax.v1alpha1.ThoughtSummaryDeltaH\x00R\x0ethoughtSummary\x12Q\n" +
+	"\x11thought_signature\x18\t \x01(\v2\".ax.v1alpha1.ThoughtSignatureDeltaH\x00R\x10thoughtSignature\x12F\n" +
+	"\x0farguments_delta\x18\n" +
+	" \x01(\v2\x1b.ax.v1alpha1.ArgumentsDeltaH\x00R\x0eargumentsDelta\x12J\n" +
+	"\x0ffunction_result\x18\v \x01(\v2\x1f.ax.v1alpha1.FunctionResultStepH\x00R\x0efunctionResultB\a\n" +
+	"\x05delta\"\x1f\n" +
+	"\tTextDelta\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"P\n" +
+	"\x13TextAnnotationDelta\x129\n" +
+	"\vannotations\x18\x01 \x03(\v2\x17.ax.v1alpha1.AnnotationR\vannotations\"E\n" +
+	"\x13ThoughtSummaryDelta\x12.\n" +
+	"\acontent\x18\x01 \x01(\v2\x14.ax.v1alpha1.ContentR\acontent\"5\n" +
+	"\x15ThoughtSignatureDelta\x12\x1c\n" +
+	"\tsignature\x18\x01 \x01(\tR\tsignature\".\n" +
+	"\x0eArgumentsDelta\x12\x1c\n" +
+	"\targuments\x18\x01 \x01(\tR\targuments\" \n" +
+	"\bStepStop\x12\x14\n" +
+	"\x05index\x18\x01 \x01(\x05R\x05index\"\x94\x03\n" +
 	"\x18CreateInteractionRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x14\n" +
-	"\x05agent\x18\x02 \x01(\tR\x05agent\x12*\n" +
-	"\x05input\x18\x03 \x03(\v2\x14.ax.v1alpha1.ContentR\x05input\x12%\n" +
-	"\x04goal\x18\x04 \x01(\v2\x11.ax.v1alpha1.GoalR\x04goal\x126\n" +
-	"\x17previous_interaction_id\x18\x05 \x01(\tR\x15previousInteractionId\x12\x14\n" +
+	"\x05agent\x18\x02 \x01(\tR\x05agent\x12)\n" +
+	"\x06inputs\x18\x03 \x03(\v2\x11.ax.v1alpha1.StepR\x06inputs\x12\x14\n" +
 	"\x05model\x18\x06 \x01(\tR\x05model\x12J\n" +
 	"\x11generation_config\x18\a \x01(\v2\x1d.ax.v1alpha1.GenerationConfigR\x10generationConfig\x12-\n" +
 	"\x12system_instruction\x18\b \x01(\tR\x11systemInstruction\x12'\n" +
-	"\x05tools\x18\t \x03(\v2\x11.ax.v1alpha1.ToolR\x05tools\x12)\n" +
-	"\x10require_approval\x18\n" +
-	" \x03(\tR\x0frequireApproval\x12\x1e\n" +
+	"\x05tools\x18\t \x03(\v2\x11.ax.v1alpha1.ToolR\x05tools\x12\x1e\n" +
 	"\n" +
 	"background\x18\v \x01(\bR\n" +
-	"background\"[\n" +
+	"backgroundJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06J\x04\b\n" +
+	"\x10\vR\x04goalR\x17previous_interaction_idR\x10require_approval\"[\n" +
 	"\x18StreamInteractionRequest\x12?\n" +
 	"\arequest\x18\x01 \x01(\v2%.ax.v1alpha1.CreateInteractionRequestR\arequest\"Y\n" +
 	"\x15GetInteractionRequest\x12\x1a\n" +
@@ -2066,20 +3455,28 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x18CancelInteractionRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x14\n" +
 	"\x05agent\x18\x02 \x01(\tR\x05agent\x12\x0e\n" +
-	"\x02id\x18\x03 \x01(\tR\x02id*\xe6\x01\n" +
+	"\x02id\x18\x03 \x01(\tR\x02id*\x89\x02\n" +
 	"\x11InteractionStatus\x12\"\n" +
 	"\x1eINTERACTION_STATUS_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eINTERACTION_STATUS_IN_PROGRESS\x10\x01\x12&\n" +
 	"\"INTERACTION_STATUS_REQUIRES_ACTION\x10\x02\x12 \n" +
 	"\x1cINTERACTION_STATUS_COMPLETED\x10\x03\x12\x1d\n" +
 	"\x19INTERACTION_STATUS_FAILED\x10\x04\x12 \n" +
-	"\x1cINTERACTION_STATUS_CANCELLED\x10\x05*\x97\x01\n" +
+	"\x1cINTERACTION_STATUS_CANCELLED\x10\x05\x12!\n" +
+	"\x1dINTERACTION_STATUS_INCOMPLETE\x10\x06*\xa6\x01\n" +
+	"\x0fMediaResolution\x12 \n" +
+	"\x1cMEDIA_RESOLUTION_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14MEDIA_RESOLUTION_LOW\x10\x01\x12\x1b\n" +
+	"\x17MEDIA_RESOLUTION_MEDIUM\x10\x02\x12\x19\n" +
+	"\x15MEDIA_RESOLUTION_HIGH\x10\x03\x12\x1f\n" +
+	"\x1bMEDIA_RESOLUTION_ULTRA_HIGH\x10\x04*\xb1\x01\n" +
 	"\rThinkingLevel\x12\x1e\n" +
 	"\x1aTHINKING_LEVEL_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16THINKING_LEVEL_MINIMAL\x10\x01\x12\x16\n" +
 	"\x12THINKING_LEVEL_LOW\x10\x02\x12\x19\n" +
 	"\x15THINKING_LEVEL_MEDIUM\x10\x03\x12\x17\n" +
-	"\x13THINKING_LEVEL_HIGH\x10\x04*q\n" +
+	"\x13THINKING_LEVEL_HIGH\x10\x04\x12\x18\n" +
+	"\x14THINKING_LEVEL_XHIGH\x10\x05*q\n" +
 	"\x11ThinkingSummaries\x12\"\n" +
 	"\x1eTHINKING_SUMMARIES_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17THINKING_SUMMARIES_AUTO\x10\x01\x12\x1b\n" +
@@ -2102,89 +3499,130 @@ func file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP() []byte {
 	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescData
 }
 
-var file_pkg_apis_v1alpha1_agent_service_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_pkg_apis_v1alpha1_agent_service_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_pkg_apis_v1alpha1_agent_service_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_pkg_apis_v1alpha1_agent_service_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
 var file_pkg_apis_v1alpha1_agent_service_proto_goTypes = []any{
 	(InteractionStatus)(0),           // 0: ax.v1alpha1.InteractionStatus
-	(ThinkingLevel)(0),               // 1: ax.v1alpha1.ThinkingLevel
-	(ThinkingSummaries)(0),           // 2: ax.v1alpha1.ThinkingSummaries
-	(*Interaction)(nil),              // 3: ax.v1alpha1.Interaction
-	(*InteractionError)(nil),         // 4: ax.v1alpha1.InteractionError
-	(*Content)(nil),                  // 5: ax.v1alpha1.Content
-	(*TextContent)(nil),              // 6: ax.v1alpha1.TextContent
-	(*ImageContent)(nil),             // 7: ax.v1alpha1.ImageContent
-	(*ThoughtContent)(nil),           // 8: ax.v1alpha1.ThoughtContent
-	(*FunctionCallContent)(nil),      // 9: ax.v1alpha1.FunctionCallContent
-	(*FunctionResultContent)(nil),    // 10: ax.v1alpha1.FunctionResultContent
-	(*ApprovalRequestContent)(nil),   // 11: ax.v1alpha1.ApprovalRequestContent
-	(*ApprovalResponseContent)(nil),  // 12: ax.v1alpha1.ApprovalResponseContent
-	(*Tool)(nil),                     // 13: ax.v1alpha1.Tool
-	(*FunctionDeclaration)(nil),      // 14: ax.v1alpha1.FunctionDeclaration
-	(*GenerationConfig)(nil),         // 15: ax.v1alpha1.GenerationConfig
-	(*InteractionEvent)(nil),         // 16: ax.v1alpha1.InteractionEvent
-	(*InteractionStatusUpdate)(nil),  // 17: ax.v1alpha1.InteractionStatusUpdate
-	(*ContentStart)(nil),             // 18: ax.v1alpha1.ContentStart
-	(*ContentDelta)(nil),             // 19: ax.v1alpha1.ContentDelta
-	(*ContentStop)(nil),              // 20: ax.v1alpha1.ContentStop
-	(*CreateInteractionRequest)(nil), // 21: ax.v1alpha1.CreateInteractionRequest
-	(*StreamInteractionRequest)(nil), // 22: ax.v1alpha1.StreamInteractionRequest
-	(*GetInteractionRequest)(nil),    // 23: ax.v1alpha1.GetInteractionRequest
-	(*CancelInteractionRequest)(nil), // 24: ax.v1alpha1.CancelInteractionRequest
-	(*Goal)(nil),                     // 25: ax.v1alpha1.Goal
-	(*timestamppb.Timestamp)(nil),    // 26: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),          // 27: google.protobuf.Struct
-	(*structpb.Value)(nil),           // 28: google.protobuf.Value
+	(MediaResolution)(0),             // 1: ax.v1alpha1.MediaResolution
+	(ThinkingLevel)(0),               // 2: ax.v1alpha1.ThinkingLevel
+	(ThinkingSummaries)(0),           // 3: ax.v1alpha1.ThinkingSummaries
+	(*Interaction)(nil),              // 4: ax.v1alpha1.Interaction
+	(*InteractionError)(nil),         // 5: ax.v1alpha1.InteractionError
+	(*Step)(nil),                     // 6: ax.v1alpha1.Step
+	(*UserInputStep)(nil),            // 7: ax.v1alpha1.UserInputStep
+	(*ModelOutputStep)(nil),          // 8: ax.v1alpha1.ModelOutputStep
+	(*ThoughtStep)(nil),              // 9: ax.v1alpha1.ThoughtStep
+	(*FunctionCallStep)(nil),         // 10: ax.v1alpha1.FunctionCallStep
+	(*FunctionResultStep)(nil),       // 11: ax.v1alpha1.FunctionResultStep
+	(*Content)(nil),                  // 12: ax.v1alpha1.Content
+	(*TextContent)(nil),              // 13: ax.v1alpha1.TextContent
+	(*Annotation)(nil),               // 14: ax.v1alpha1.Annotation
+	(*UrlCitation)(nil),              // 15: ax.v1alpha1.UrlCitation
+	(*FileCitation)(nil),             // 16: ax.v1alpha1.FileCitation
+	(*PlaceCitation)(nil),            // 17: ax.v1alpha1.PlaceCitation
+	(*ReviewSnippet)(nil),            // 18: ax.v1alpha1.ReviewSnippet
+	(*SpeechAnnotation)(nil),         // 19: ax.v1alpha1.SpeechAnnotation
+	(*WordInfo)(nil),                 // 20: ax.v1alpha1.WordInfo
+	(*ImageContent)(nil),             // 21: ax.v1alpha1.ImageContent
+	(*AudioContent)(nil),             // 22: ax.v1alpha1.AudioContent
+	(*DocumentContent)(nil),          // 23: ax.v1alpha1.DocumentContent
+	(*VideoContent)(nil),             // 24: ax.v1alpha1.VideoContent
+	(*Tool)(nil),                     // 25: ax.v1alpha1.Tool
+	(*FunctionDeclaration)(nil),      // 26: ax.v1alpha1.FunctionDeclaration
+	(*GenerationConfig)(nil),         // 27: ax.v1alpha1.GenerationConfig
+	(*InteractionEvent)(nil),         // 28: ax.v1alpha1.InteractionEvent
+	(*InteractionStatusUpdate)(nil),  // 29: ax.v1alpha1.InteractionStatusUpdate
+	(*StepStart)(nil),                // 30: ax.v1alpha1.StepStart
+	(*StepDelta)(nil),                // 31: ax.v1alpha1.StepDelta
+	(*TextDelta)(nil),                // 32: ax.v1alpha1.TextDelta
+	(*TextAnnotationDelta)(nil),      // 33: ax.v1alpha1.TextAnnotationDelta
+	(*ThoughtSummaryDelta)(nil),      // 34: ax.v1alpha1.ThoughtSummaryDelta
+	(*ThoughtSignatureDelta)(nil),    // 35: ax.v1alpha1.ThoughtSignatureDelta
+	(*ArgumentsDelta)(nil),           // 36: ax.v1alpha1.ArgumentsDelta
+	(*StepStop)(nil),                 // 37: ax.v1alpha1.StepStop
+	(*CreateInteractionRequest)(nil), // 38: ax.v1alpha1.CreateInteractionRequest
+	(*StreamInteractionRequest)(nil), // 39: ax.v1alpha1.StreamInteractionRequest
+	(*GetInteractionRequest)(nil),    // 40: ax.v1alpha1.GetInteractionRequest
+	(*CancelInteractionRequest)(nil), // 41: ax.v1alpha1.CancelInteractionRequest
+	(*timestamppb.Timestamp)(nil),    // 42: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),          // 43: google.protobuf.Struct
+	(*structpb.Value)(nil),           // 44: google.protobuf.Value
 }
 var file_pkg_apis_v1alpha1_agent_service_proto_depIdxs = []int32{
 	0,  // 0: ax.v1alpha1.Interaction.status:type_name -> ax.v1alpha1.InteractionStatus
-	25, // 1: ax.v1alpha1.Interaction.goal:type_name -> ax.v1alpha1.Goal
-	5,  // 2: ax.v1alpha1.Interaction.input:type_name -> ax.v1alpha1.Content
-	5,  // 3: ax.v1alpha1.Interaction.outputs:type_name -> ax.v1alpha1.Content
-	4,  // 4: ax.v1alpha1.Interaction.error:type_name -> ax.v1alpha1.InteractionError
-	26, // 5: ax.v1alpha1.Interaction.create_time:type_name -> google.protobuf.Timestamp
-	26, // 6: ax.v1alpha1.Interaction.update_time:type_name -> google.protobuf.Timestamp
-	6,  // 7: ax.v1alpha1.Content.text:type_name -> ax.v1alpha1.TextContent
-	7,  // 8: ax.v1alpha1.Content.image:type_name -> ax.v1alpha1.ImageContent
-	8,  // 9: ax.v1alpha1.Content.thought:type_name -> ax.v1alpha1.ThoughtContent
-	9,  // 10: ax.v1alpha1.Content.function_call:type_name -> ax.v1alpha1.FunctionCallContent
-	10, // 11: ax.v1alpha1.Content.function_result:type_name -> ax.v1alpha1.FunctionResultContent
-	11, // 12: ax.v1alpha1.Content.approval_request:type_name -> ax.v1alpha1.ApprovalRequestContent
-	12, // 13: ax.v1alpha1.Content.approval_response:type_name -> ax.v1alpha1.ApprovalResponseContent
-	27, // 14: ax.v1alpha1.FunctionCallContent.arguments:type_name -> google.protobuf.Struct
-	28, // 15: ax.v1alpha1.FunctionResultContent.result:type_name -> google.protobuf.Value
-	9,  // 16: ax.v1alpha1.ApprovalRequestContent.function_call:type_name -> ax.v1alpha1.FunctionCallContent
-	14, // 17: ax.v1alpha1.Tool.function:type_name -> ax.v1alpha1.FunctionDeclaration
-	27, // 18: ax.v1alpha1.FunctionDeclaration.parameters:type_name -> google.protobuf.Struct
-	1,  // 19: ax.v1alpha1.GenerationConfig.thinking_level:type_name -> ax.v1alpha1.ThinkingLevel
-	2,  // 20: ax.v1alpha1.GenerationConfig.thinking_summaries:type_name -> ax.v1alpha1.ThinkingSummaries
-	3,  // 21: ax.v1alpha1.InteractionEvent.interaction_start:type_name -> ax.v1alpha1.Interaction
-	17, // 22: ax.v1alpha1.InteractionEvent.status_update:type_name -> ax.v1alpha1.InteractionStatusUpdate
-	18, // 23: ax.v1alpha1.InteractionEvent.content_start:type_name -> ax.v1alpha1.ContentStart
-	19, // 24: ax.v1alpha1.InteractionEvent.content_delta:type_name -> ax.v1alpha1.ContentDelta
-	20, // 25: ax.v1alpha1.InteractionEvent.content_stop:type_name -> ax.v1alpha1.ContentStop
-	3,  // 26: ax.v1alpha1.InteractionEvent.interaction_complete:type_name -> ax.v1alpha1.Interaction
-	4,  // 27: ax.v1alpha1.InteractionEvent.error:type_name -> ax.v1alpha1.InteractionError
-	0,  // 28: ax.v1alpha1.InteractionStatusUpdate.status:type_name -> ax.v1alpha1.InteractionStatus
-	5,  // 29: ax.v1alpha1.ContentStart.content:type_name -> ax.v1alpha1.Content
-	5,  // 30: ax.v1alpha1.ContentDelta.delta:type_name -> ax.v1alpha1.Content
-	5,  // 31: ax.v1alpha1.CreateInteractionRequest.input:type_name -> ax.v1alpha1.Content
-	25, // 32: ax.v1alpha1.CreateInteractionRequest.goal:type_name -> ax.v1alpha1.Goal
-	15, // 33: ax.v1alpha1.CreateInteractionRequest.generation_config:type_name -> ax.v1alpha1.GenerationConfig
-	13, // 34: ax.v1alpha1.CreateInteractionRequest.tools:type_name -> ax.v1alpha1.Tool
-	21, // 35: ax.v1alpha1.StreamInteractionRequest.request:type_name -> ax.v1alpha1.CreateInteractionRequest
-	21, // 36: ax.v1alpha1.AgentService.CreateInteraction:input_type -> ax.v1alpha1.CreateInteractionRequest
-	22, // 37: ax.v1alpha1.AgentService.StreamInteraction:input_type -> ax.v1alpha1.StreamInteractionRequest
-	23, // 38: ax.v1alpha1.AgentService.GetInteraction:input_type -> ax.v1alpha1.GetInteractionRequest
-	24, // 39: ax.v1alpha1.AgentService.CancelInteraction:input_type -> ax.v1alpha1.CancelInteractionRequest
-	3,  // 40: ax.v1alpha1.AgentService.CreateInteraction:output_type -> ax.v1alpha1.Interaction
-	16, // 41: ax.v1alpha1.AgentService.StreamInteraction:output_type -> ax.v1alpha1.InteractionEvent
-	3,  // 42: ax.v1alpha1.AgentService.GetInteraction:output_type -> ax.v1alpha1.Interaction
-	3,  // 43: ax.v1alpha1.AgentService.CancelInteraction:output_type -> ax.v1alpha1.Interaction
-	40, // [40:44] is the sub-list for method output_type
-	36, // [36:40] is the sub-list for method input_type
-	36, // [36:36] is the sub-list for extension type_name
-	36, // [36:36] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	6,  // 1: ax.v1alpha1.Interaction.inputs:type_name -> ax.v1alpha1.Step
+	6,  // 2: ax.v1alpha1.Interaction.steps:type_name -> ax.v1alpha1.Step
+	5,  // 3: ax.v1alpha1.Interaction.error:type_name -> ax.v1alpha1.InteractionError
+	42, // 4: ax.v1alpha1.Interaction.create_time:type_name -> google.protobuf.Timestamp
+	42, // 5: ax.v1alpha1.Interaction.update_time:type_name -> google.protobuf.Timestamp
+	7,  // 6: ax.v1alpha1.Step.user_input:type_name -> ax.v1alpha1.UserInputStep
+	8,  // 7: ax.v1alpha1.Step.model_output:type_name -> ax.v1alpha1.ModelOutputStep
+	9,  // 8: ax.v1alpha1.Step.thought:type_name -> ax.v1alpha1.ThoughtStep
+	10, // 9: ax.v1alpha1.Step.function_call:type_name -> ax.v1alpha1.FunctionCallStep
+	11, // 10: ax.v1alpha1.Step.function_result:type_name -> ax.v1alpha1.FunctionResultStep
+	12, // 11: ax.v1alpha1.UserInputStep.content:type_name -> ax.v1alpha1.Content
+	12, // 12: ax.v1alpha1.ModelOutputStep.content:type_name -> ax.v1alpha1.Content
+	12, // 13: ax.v1alpha1.ThoughtStep.summary:type_name -> ax.v1alpha1.Content
+	43, // 14: ax.v1alpha1.FunctionCallStep.arguments:type_name -> google.protobuf.Struct
+	44, // 15: ax.v1alpha1.FunctionResultStep.result:type_name -> google.protobuf.Value
+	13, // 16: ax.v1alpha1.Content.text:type_name -> ax.v1alpha1.TextContent
+	21, // 17: ax.v1alpha1.Content.image:type_name -> ax.v1alpha1.ImageContent
+	22, // 18: ax.v1alpha1.Content.audio:type_name -> ax.v1alpha1.AudioContent
+	23, // 19: ax.v1alpha1.Content.document:type_name -> ax.v1alpha1.DocumentContent
+	24, // 20: ax.v1alpha1.Content.video:type_name -> ax.v1alpha1.VideoContent
+	14, // 21: ax.v1alpha1.TextContent.annotations:type_name -> ax.v1alpha1.Annotation
+	15, // 22: ax.v1alpha1.Annotation.url_citation:type_name -> ax.v1alpha1.UrlCitation
+	16, // 23: ax.v1alpha1.Annotation.file_citation:type_name -> ax.v1alpha1.FileCitation
+	17, // 24: ax.v1alpha1.Annotation.place_citation:type_name -> ax.v1alpha1.PlaceCitation
+	19, // 25: ax.v1alpha1.Annotation.speech_metadata:type_name -> ax.v1alpha1.SpeechAnnotation
+	20, // 26: ax.v1alpha1.Annotation.word_info:type_name -> ax.v1alpha1.WordInfo
+	43, // 27: ax.v1alpha1.FileCitation.custom_metadata:type_name -> google.protobuf.Struct
+	18, // 28: ax.v1alpha1.PlaceCitation.review_snippets:type_name -> ax.v1alpha1.ReviewSnippet
+	1,  // 29: ax.v1alpha1.ImageContent.resolution:type_name -> ax.v1alpha1.MediaResolution
+	1,  // 30: ax.v1alpha1.DocumentContent.resolution:type_name -> ax.v1alpha1.MediaResolution
+	1,  // 31: ax.v1alpha1.VideoContent.resolution:type_name -> ax.v1alpha1.MediaResolution
+	26, // 32: ax.v1alpha1.Tool.function:type_name -> ax.v1alpha1.FunctionDeclaration
+	43, // 33: ax.v1alpha1.FunctionDeclaration.parameters:type_name -> google.protobuf.Struct
+	2,  // 34: ax.v1alpha1.GenerationConfig.thinking_level:type_name -> ax.v1alpha1.ThinkingLevel
+	3,  // 35: ax.v1alpha1.GenerationConfig.thinking_summaries:type_name -> ax.v1alpha1.ThinkingSummaries
+	4,  // 36: ax.v1alpha1.InteractionEvent.interaction_created:type_name -> ax.v1alpha1.Interaction
+	29, // 37: ax.v1alpha1.InteractionEvent.status_update:type_name -> ax.v1alpha1.InteractionStatusUpdate
+	30, // 38: ax.v1alpha1.InteractionEvent.step_start:type_name -> ax.v1alpha1.StepStart
+	31, // 39: ax.v1alpha1.InteractionEvent.step_delta:type_name -> ax.v1alpha1.StepDelta
+	37, // 40: ax.v1alpha1.InteractionEvent.step_stop:type_name -> ax.v1alpha1.StepStop
+	4,  // 41: ax.v1alpha1.InteractionEvent.interaction_completed:type_name -> ax.v1alpha1.Interaction
+	5,  // 42: ax.v1alpha1.InteractionEvent.error:type_name -> ax.v1alpha1.InteractionError
+	0,  // 43: ax.v1alpha1.InteractionStatusUpdate.status:type_name -> ax.v1alpha1.InteractionStatus
+	6,  // 44: ax.v1alpha1.StepStart.step:type_name -> ax.v1alpha1.Step
+	32, // 45: ax.v1alpha1.StepDelta.text:type_name -> ax.v1alpha1.TextDelta
+	33, // 46: ax.v1alpha1.StepDelta.text_annotation_delta:type_name -> ax.v1alpha1.TextAnnotationDelta
+	21, // 47: ax.v1alpha1.StepDelta.image:type_name -> ax.v1alpha1.ImageContent
+	22, // 48: ax.v1alpha1.StepDelta.audio:type_name -> ax.v1alpha1.AudioContent
+	23, // 49: ax.v1alpha1.StepDelta.document:type_name -> ax.v1alpha1.DocumentContent
+	24, // 50: ax.v1alpha1.StepDelta.video:type_name -> ax.v1alpha1.VideoContent
+	34, // 51: ax.v1alpha1.StepDelta.thought_summary:type_name -> ax.v1alpha1.ThoughtSummaryDelta
+	35, // 52: ax.v1alpha1.StepDelta.thought_signature:type_name -> ax.v1alpha1.ThoughtSignatureDelta
+	36, // 53: ax.v1alpha1.StepDelta.arguments_delta:type_name -> ax.v1alpha1.ArgumentsDelta
+	11, // 54: ax.v1alpha1.StepDelta.function_result:type_name -> ax.v1alpha1.FunctionResultStep
+	14, // 55: ax.v1alpha1.TextAnnotationDelta.annotations:type_name -> ax.v1alpha1.Annotation
+	12, // 56: ax.v1alpha1.ThoughtSummaryDelta.content:type_name -> ax.v1alpha1.Content
+	6,  // 57: ax.v1alpha1.CreateInteractionRequest.inputs:type_name -> ax.v1alpha1.Step
+	27, // 58: ax.v1alpha1.CreateInteractionRequest.generation_config:type_name -> ax.v1alpha1.GenerationConfig
+	25, // 59: ax.v1alpha1.CreateInteractionRequest.tools:type_name -> ax.v1alpha1.Tool
+	38, // 60: ax.v1alpha1.StreamInteractionRequest.request:type_name -> ax.v1alpha1.CreateInteractionRequest
+	38, // 61: ax.v1alpha1.AgentService.CreateInteraction:input_type -> ax.v1alpha1.CreateInteractionRequest
+	39, // 62: ax.v1alpha1.AgentService.StreamInteraction:input_type -> ax.v1alpha1.StreamInteractionRequest
+	40, // 63: ax.v1alpha1.AgentService.GetInteraction:input_type -> ax.v1alpha1.GetInteractionRequest
+	41, // 64: ax.v1alpha1.AgentService.CancelInteraction:input_type -> ax.v1alpha1.CancelInteractionRequest
+	4,  // 65: ax.v1alpha1.AgentService.CreateInteraction:output_type -> ax.v1alpha1.Interaction
+	28, // 66: ax.v1alpha1.AgentService.StreamInteraction:output_type -> ax.v1alpha1.InteractionEvent
+	4,  // 67: ax.v1alpha1.AgentService.GetInteraction:output_type -> ax.v1alpha1.Interaction
+	4,  // 68: ax.v1alpha1.AgentService.CancelInteraction:output_type -> ax.v1alpha1.Interaction
+	65, // [65:69] is the sub-list for method output_type
+	61, // [61:65] is the sub-list for method input_type
+	61, // [61:61] is the sub-list for extension type_name
+	61, // [61:61] is the sub-list for extension extendee
+	0,  // [0:61] is the sub-list for field type_name
 }
 
 func init() { file_pkg_apis_v1alpha1_agent_service_proto_init() }
@@ -2192,40 +3630,74 @@ func file_pkg_apis_v1alpha1_agent_service_proto_init() {
 	if File_pkg_apis_v1alpha1_agent_service_proto != nil {
 		return
 	}
-	file_pkg_apis_v1alpha1_task_proto_init()
 	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[2].OneofWrappers = []any{
+		(*Step_UserInput)(nil),
+		(*Step_ModelOutput)(nil),
+		(*Step_Thought)(nil),
+		(*Step_FunctionCall)(nil),
+		(*Step_FunctionResult)(nil),
+	}
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8].OneofWrappers = []any{
 		(*Content_Text)(nil),
 		(*Content_Image)(nil),
-		(*Content_Thought)(nil),
-		(*Content_FunctionCall)(nil),
-		(*Content_FunctionResult)(nil),
-		(*Content_ApprovalRequest)(nil),
-		(*Content_ApprovalResponse)(nil),
+		(*Content_Audio)(nil),
+		(*Content_Document)(nil),
+		(*Content_Video)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[4].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10].OneofWrappers = []any{
+		(*Annotation_UrlCitation)(nil),
+		(*Annotation_FileCitation)(nil),
+		(*Annotation_PlaceCitation)(nil),
+		(*Annotation_SpeechMetadata)(nil),
+		(*Annotation_WordInfo)(nil),
+	}
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[17].OneofWrappers = []any{
 		(*ImageContent_Data)(nil),
 		(*ImageContent_Uri)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[18].OneofWrappers = []any{
+		(*AudioContent_Data)(nil),
+		(*AudioContent_Uri)(nil),
+	}
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[19].OneofWrappers = []any{
+		(*DocumentContent_Data)(nil),
+		(*DocumentContent_Uri)(nil),
+	}
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[20].OneofWrappers = []any{
+		(*VideoContent_Data)(nil),
+		(*VideoContent_Uri)(nil),
+	}
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[21].OneofWrappers = []any{
 		(*Tool_Function)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[12].OneofWrappers = []any{}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[13].OneofWrappers = []any{
-		(*InteractionEvent_InteractionStart)(nil),
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[24].OneofWrappers = []any{
+		(*InteractionEvent_InteractionCreated)(nil),
 		(*InteractionEvent_StatusUpdate)(nil),
-		(*InteractionEvent_ContentStart)(nil),
-		(*InteractionEvent_ContentDelta)(nil),
-		(*InteractionEvent_ContentStop)(nil),
-		(*InteractionEvent_InteractionComplete)(nil),
+		(*InteractionEvent_StepStart)(nil),
+		(*InteractionEvent_StepDelta)(nil),
+		(*InteractionEvent_StepStop)(nil),
+		(*InteractionEvent_InteractionCompleted)(nil),
 		(*InteractionEvent_Error)(nil),
+	}
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[27].OneofWrappers = []any{
+		(*StepDelta_Text)(nil),
+		(*StepDelta_TextAnnotationDelta)(nil),
+		(*StepDelta_Image)(nil),
+		(*StepDelta_Audio)(nil),
+		(*StepDelta_Document)(nil),
+		(*StepDelta_Video)(nil),
+		(*StepDelta_ThoughtSummary)(nil),
+		(*StepDelta_ThoughtSignature)(nil),
+		(*StepDelta_ArgumentsDelta)(nil),
+		(*StepDelta_FunctionResult)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_apis_v1alpha1_agent_service_proto_rawDesc), len(file_pkg_apis_v1alpha1_agent_service_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   22,
+			NumEnums:      4,
+			NumMessages:   38,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
