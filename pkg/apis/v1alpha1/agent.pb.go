@@ -40,8 +40,10 @@ const (
 // gateway its traffic goes through. metadata.name is the agent's slug, unique
 // within its atespace.
 //
-// An Agent is a replica set: spec.replicas says how many Tasks it should run,
-// one by default. It is only stored for now; it does not start Tasks yet.
+// spec.replicas says how many Tasks the agent should run, one by default.
+// Agents are served by ax-server and stored in its store; AX does not create
+// a Kubernetes ReplicaSet or any other Kubernetes object for them. An Agent is
+// only stored for now; it does not start Tasks yet.
 type Agent struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	ApiVersion string                 `protobuf:"bytes,1,opt,name=api_version,json=apiVersion,proto3" json:"api_version,omitempty"`
@@ -132,8 +134,9 @@ type AgentSpec struct {
 	// agent's atespace. An agent without a gateway has no external network
 	// access.
 	Gateway *GatewayRef `protobuf:"bytes,6,opt,name=gateway,proto3" json:"gateway,omitempty"`
-	// Number of Tasks the agent should run, like a Kubernetes ReplicaSet.
-	// Defaults to 1 when unset; 0 scales the agent down to no Tasks.
+	// Number of Tasks the agent should run. Defaults to 1 when unset; 0 scales
+	// the agent down to no Tasks. These are AX Tasks, not Kubernetes Pods: no
+	// Kubernetes ReplicaSet is created.
 	// +k8s:optional
 	// +k8s:minimum=0
 	Replicas      *int32 `protobuf:"varint,7,opt,name=replicas,proto3,oneof" json:"replicas,omitempty"`

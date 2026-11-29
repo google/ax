@@ -319,6 +319,6 @@ spec:
 - `workspace`, `goal.text`, and `model` are required. `workspace` and `gateway` name a Workspace and a Gateway in the agent's atespace; they need not exist when the Agent is applied. `workspace.path` works as it does on a Task.
 - `model` is configured inline with the same fields as a [Model](#model)'s `spec`; `provider` and `model` are required.
 - `gateway` is optional. An agent without one has no external network access.
-- `replicas` is how many Tasks the agent should run, like a Kubernetes ReplicaSet. It defaults to 1; `0` is allowed.
+- `replicas` is how many Tasks the agent should run. It defaults to 1; `0` is allowed.
 
-An Agent is only stored for now: applying one does not start Tasks.
+Agents are served by ax-server and kept in its store, like the other kinds; AX does not create a Kubernetes ReplicaSet or any other Kubernetes object for them. An Agent is only stored for now: applying one does not start Tasks.
