@@ -59,8 +59,8 @@ const (
 // change its course without waiting for it to stop.
 type AgentServiceClient interface {
 	// Creates an interaction and returns it once it stops: completed,
-	// incomplete, failed, cancelled, or waiting for the client (requires
-	// action). With background set, it returns as soon as the interaction is
+	// incomplete, failed, cancelled, or waiting for the client (requires action
+	// or continuation). With background set, it returns as soon as the interaction is
 	// accepted, in progress.
 	CreateInteraction(ctx context.Context, in *CreateInteractionRequest, opts ...grpc.CallOption) (*Interaction, error)
 	// Creates an interaction like CreateInteraction, streaming its events as the
@@ -149,8 +149,8 @@ func (c *agentServiceClient) CancelInteraction(ctx context.Context, in *CancelIn
 // change its course without waiting for it to stop.
 type AgentServiceServer interface {
 	// Creates an interaction and returns it once it stops: completed,
-	// incomplete, failed, cancelled, or waiting for the client (requires
-	// action). With background set, it returns as soon as the interaction is
+	// incomplete, failed, cancelled, or waiting for the client (requires action
+	// or continuation). With background set, it returns as soon as the interaction is
 	// accepted, in progress.
 	CreateInteraction(context.Context, *CreateInteractionRequest) (*Interaction, error)
 	// Creates an interaction like CreateInteraction, streaming its events as the

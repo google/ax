@@ -54,6 +54,9 @@ const (
 	// The agent stopped with incomplete results, for example at the output
 	// token limit.
 	InteractionStatus_INTERACTION_STATUS_INCOMPLETE InteractionStatus = 6
+	// The agent needs at least one more interaction to finish. The client
+	// creates it with the continuation_token of this one.
+	InteractionStatus_INTERACTION_STATUS_REQUIRES_CONTINUATION InteractionStatus = 7
 )
 
 // Enum value maps for InteractionStatus.
@@ -66,15 +69,17 @@ var (
 		4: "INTERACTION_STATUS_FAILED",
 		5: "INTERACTION_STATUS_CANCELLED",
 		6: "INTERACTION_STATUS_INCOMPLETE",
+		7: "INTERACTION_STATUS_REQUIRES_CONTINUATION",
 	}
 	InteractionStatus_value = map[string]int32{
-		"INTERACTION_STATUS_UNSPECIFIED":     0,
-		"INTERACTION_STATUS_IN_PROGRESS":     1,
-		"INTERACTION_STATUS_REQUIRES_ACTION": 2,
-		"INTERACTION_STATUS_COMPLETED":       3,
-		"INTERACTION_STATUS_FAILED":          4,
-		"INTERACTION_STATUS_CANCELLED":       5,
-		"INTERACTION_STATUS_INCOMPLETE":      6,
+		"INTERACTION_STATUS_UNSPECIFIED":           0,
+		"INTERACTION_STATUS_IN_PROGRESS":           1,
+		"INTERACTION_STATUS_REQUIRES_ACTION":       2,
+		"INTERACTION_STATUS_COMPLETED":             3,
+		"INTERACTION_STATUS_FAILED":                4,
+		"INTERACTION_STATUS_CANCELLED":             5,
+		"INTERACTION_STATUS_INCOMPLETE":            6,
+		"INTERACTION_STATUS_REQUIRES_CONTINUATION": 7,
 	}
 )
 
@@ -289,11 +294,15 @@ type Interaction struct {
 	// StreamInteraction return only the steps the agent produced.
 	Steps []*Step `protobuf:"bytes,9,rep,name=steps,proto3" json:"steps,omitempty"`
 	// Set when status is INTERACTION_STATUS_FAILED.
-	Error         *InteractionError      `protobuf:"bytes,10,opt,name=error,proto3" json:"error,omitempty"`
-	CreateTime    *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Error      *InteractionError      `protobuf:"bytes,10,opt,name=error,proto3" json:"error,omitempty"`
+	CreateTime *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// Opaque token to resume a long output, set when status is
+	// INTERACTION_STATUS_REQUIRES_CONTINUATION or INTERACTION_STATUS_INCOMPLETE
+	// and the output can be resumed.
+	ContinuationToken string `protobuf:"bytes,13,opt,name=continuation_token,json=continuationToken,proto3" json:"continuation_token,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Interaction) Reset() {
@@ -387,6 +396,13 @@ func (x *Interaction) GetUpdateTime() *timestamppb.Timestamp {
 		return x.UpdateTime
 	}
 	return nil
+}
+
+func (x *Interaction) GetContinuationToken() string {
+	if x != nil {
+		return x.ContinuationToken
+	}
+	return ""
 }
 
 type InteractionError struct {
@@ -2586,8 +2602,10 @@ type InteractionStatusUpdate struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	InteractionId string                 `protobuf:"bytes,1,opt,name=interaction_id,json=interactionId,proto3" json:"interaction_id,omitempty"`
 	Status        InteractionStatus      `protobuf:"varint,2,opt,name=status,proto3,enum=ax.v1alpha1.InteractionStatus" json:"status,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// The interaction's continuation_token, if any.
+	ContinuationToken string `protobuf:"bytes,3,opt,name=continuation_token,json=continuationToken,proto3" json:"continuation_token,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *InteractionStatusUpdate) Reset() {
@@ -2632,6 +2650,13 @@ func (x *InteractionStatusUpdate) GetStatus() InteractionStatus {
 		return x.Status
 	}
 	return InteractionStatus_INTERACTION_STATUS_UNSPECIFIED
+}
+
+func (x *InteractionStatusUpdate) GetContinuationToken() string {
+	if x != nil {
+		return x.ContinuationToken
+	}
+	return ""
 }
 
 type StepStart struct {
@@ -3200,9 +3225,12 @@ type CreateInteractionRequest struct {
 	Tools []*Tool `protobuf:"bytes,9,rep,name=tools,proto3" json:"tools,omitempty"`
 	// Return as soon as the interaction is accepted, in progress, instead of
 	// when it stops.
-	Background    bool `protobuf:"varint,11,opt,name=background,proto3" json:"background,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Background bool `protobuf:"varint,11,opt,name=background,proto3" json:"background,omitempty"`
+	// continuation_token of the latest interaction of a long output, passed
+	// back unchanged to resume it.
+	ContinuationToken string `protobuf:"bytes,12,opt,name=continuation_token,json=continuationToken,proto3" json:"continuation_token,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *CreateInteractionRequest) Reset() {
@@ -3289,6 +3317,13 @@ func (x *CreateInteractionRequest) GetBackground() bool {
 		return x.Background
 	}
 	return false
+}
+
+func (x *CreateInteractionRequest) GetContinuationToken() string {
+	if x != nil {
+		return x.ContinuationToken
+	}
+	return ""
 }
 
 type StreamInteractionRequest struct {
@@ -3466,7 +3501,7 @@ var File_pkg_apis_v1alpha1_agent_service_proto protoreflect.FileDescriptor
 
 const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\n" +
-	"%pkg/apis/v1alpha1/agent_service.proto\x12\vax.v1alpha1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xae\x03\n" +
+	"%pkg/apis/v1alpha1/agent_service.proto\x12\vax.v1alpha1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xdd\x03\n" +
 	"\vInteraction\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\batespace\x18\x02 \x01(\tR\batespace\x12\x14\n" +
@@ -3479,7 +3514,8 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\vcreate_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTimeJ\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\b\x10\tR\x17previous_interaction_idR\x04goalR\x06inputs\"@\n" +
+	"updateTime\x12-\n" +
+	"\x12continuation_token\x18\r \x01(\tR\x11continuationTokenJ\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\b\x10\tR\x17previous_interaction_idR\x04goalR\x06inputs\"@\n" +
 	"\x10InteractionError\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\"\xa8\x06\n" +
@@ -3632,10 +3668,11 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\tstep_stop\x18\x06 \x01(\v2\x15.ax.v1alpha1.StepStopH\x00R\bstepStop\x12O\n" +
 	"\x15interaction_completed\x18\a \x01(\v2\x18.ax.v1alpha1.InteractionH\x00R\x14interactionCompleted\x125\n" +
 	"\x05error\x18\b \x01(\v2\x1d.ax.v1alpha1.InteractionErrorH\x00R\x05errorB\x06\n" +
-	"\x04type\"x\n" +
+	"\x04type\"\xa7\x01\n" +
 	"\x17InteractionStatusUpdate\x12%\n" +
 	"\x0einteraction_id\x18\x01 \x01(\tR\rinteractionId\x126\n" +
-	"\x06status\x18\x02 \x01(\x0e2\x1e.ax.v1alpha1.InteractionStatusR\x06status\"H\n" +
+	"\x06status\x18\x02 \x01(\x0e2\x1e.ax.v1alpha1.InteractionStatusR\x06status\x12-\n" +
+	"\x12continuation_token\x18\x03 \x01(\tR\x11continuationToken\"H\n" +
 	"\tStepStart\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\x05R\x05index\x12%\n" +
 	"\x04step\x18\x02 \x01(\v2\x11.ax.v1alpha1.StepR\x04step\"\xb9\x05\n" +
@@ -3664,7 +3701,7 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x0eArgumentsDelta\x12\x1c\n" +
 	"\targuments\x18\x01 \x01(\tR\targuments\" \n" +
 	"\bStepStop\x12\x14\n" +
-	"\x05index\x18\x01 \x01(\x05R\x05index\"\x94\x03\n" +
+	"\x05index\x18\x01 \x01(\x05R\x05index\"\xc3\x03\n" +
 	"\x18CreateInteractionRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x14\n" +
 	"\x05agent\x18\x02 \x01(\tR\x05agent\x12)\n" +
@@ -3675,7 +3712,8 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x05tools\x18\t \x03(\v2\x11.ax.v1alpha1.ToolR\x05tools\x12\x1e\n" +
 	"\n" +
 	"background\x18\v \x01(\bR\n" +
-	"backgroundJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06J\x04\b\n" +
+	"background\x12-\n" +
+	"\x12continuation_token\x18\f \x01(\tR\x11continuationTokenJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06J\x04\b\n" +
 	"\x10\vR\x04goalR\x17previous_interaction_idR\x10require_approval\"[\n" +
 	"\x18StreamInteractionRequest\x12?\n" +
 	"\arequest\x18\x01 \x01(\v2%.ax.v1alpha1.CreateInteractionRequestR\arequest\"Y\n" +
@@ -3686,7 +3724,7 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x18CancelInteractionRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x14\n" +
 	"\x05agent\x18\x02 \x01(\tR\x05agent\x12\x0e\n" +
-	"\x02id\x18\x03 \x01(\tR\x02id*\x89\x02\n" +
+	"\x02id\x18\x03 \x01(\tR\x02id*\xb7\x02\n" +
 	"\x11InteractionStatus\x12\"\n" +
 	"\x1eINTERACTION_STATUS_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eINTERACTION_STATUS_IN_PROGRESS\x10\x01\x12&\n" +
@@ -3694,7 +3732,8 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x1cINTERACTION_STATUS_COMPLETED\x10\x03\x12\x1d\n" +
 	"\x19INTERACTION_STATUS_FAILED\x10\x04\x12 \n" +
 	"\x1cINTERACTION_STATUS_CANCELLED\x10\x05\x12!\n" +
-	"\x1dINTERACTION_STATUS_INCOMPLETE\x10\x06*\xa6\x01\n" +
+	"\x1dINTERACTION_STATUS_INCOMPLETE\x10\x06\x12,\n" +
+	"(INTERACTION_STATUS_REQUIRES_CONTINUATION\x10\a*\xa6\x01\n" +
 	"\x0fMediaResolution\x12 \n" +
 	"\x1cMEDIA_RESOLUTION_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14MEDIA_RESOLUTION_LOW\x10\x01\x12\x1b\n" +

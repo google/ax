@@ -395,6 +395,7 @@ func Validate_CreateInteractionRequest(
 	// field v1alpha1.CreateInteractionRequest.SystemInstruction has no validation
 	// field v1alpha1.CreateInteractionRequest.Tools has no validation
 	// field v1alpha1.CreateInteractionRequest.Background has no validation
+	// field v1alpha1.CreateInteractionRequest.ContinuationToken has no validation
 	return errs
 }
 

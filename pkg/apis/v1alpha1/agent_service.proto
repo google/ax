@@ -37,8 +37,8 @@ option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
 // change its course without waiting for it to stop.
 service AgentService {
   // Creates an interaction and returns it once it stops: completed,
-  // incomplete, failed, cancelled, or waiting for the client (requires
-  // action). With background set, it returns as soon as the interaction is
+  // incomplete, failed, cancelled, or waiting for the client (requires action
+  // or continuation). With background set, it returns as soon as the interaction is
   // accepted, in progress.
   rpc CreateInteraction(CreateInteractionRequest) returns (Interaction);
 
@@ -76,6 +76,10 @@ message Interaction {
   InteractionError error = 10;
   google.protobuf.Timestamp create_time = 11;
   google.protobuf.Timestamp update_time = 12;
+  // Opaque token to resume a long output, set when status is
+  // INTERACTION_STATUS_REQUIRES_CONTINUATION or INTERACTION_STATUS_INCOMPLETE
+  // and the output can be resumed.
+  string continuation_token = 13;
 }
 
 enum InteractionStatus {
@@ -93,6 +97,9 @@ enum InteractionStatus {
   // The agent stopped with incomplete results, for example at the output
   // token limit.
   INTERACTION_STATUS_INCOMPLETE = 6;
+  // The agent needs at least one more interaction to finish. The client
+  // creates it with the continuation_token of this one.
+  INTERACTION_STATUS_REQUIRES_CONTINUATION = 7;
 }
 
 message InteractionError {
@@ -392,6 +399,8 @@ message InteractionEvent {
 message InteractionStatusUpdate {
   string interaction_id = 1;
   InteractionStatus status = 2;
+  // The interaction's continuation_token, if any.
+  string continuation_token = 3;
 }
 
 message StepStart {
@@ -476,6 +485,9 @@ message CreateInteractionRequest {
   // Return as soon as the interaction is accepted, in progress, instead of
   // when it stops.
   bool background = 11;
+  // continuation_token of the latest interaction of a long output, passed
+  // back unchanged to resume it.
+  string continuation_token = 12;
 }
 
 message StreamInteractionRequest {
