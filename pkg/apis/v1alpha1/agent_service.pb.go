@@ -105,161 +105,6 @@ func (InteractionStatus) EnumDescriptor() ([]byte, []int) {
 	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{0}
 }
 
-type CodeExecutionLanguage int32
-
-const (
-	CodeExecutionLanguage_CODE_EXECUTION_LANGUAGE_UNSPECIFIED CodeExecutionLanguage = 0
-	CodeExecutionLanguage_CODE_EXECUTION_LANGUAGE_PYTHON      CodeExecutionLanguage = 1
-	CodeExecutionLanguage_CODE_EXECUTION_LANGUAGE_BASH        CodeExecutionLanguage = 2
-)
-
-// Enum value maps for CodeExecutionLanguage.
-var (
-	CodeExecutionLanguage_name = map[int32]string{
-		0: "CODE_EXECUTION_LANGUAGE_UNSPECIFIED",
-		1: "CODE_EXECUTION_LANGUAGE_PYTHON",
-		2: "CODE_EXECUTION_LANGUAGE_BASH",
-	}
-	CodeExecutionLanguage_value = map[string]int32{
-		"CODE_EXECUTION_LANGUAGE_UNSPECIFIED": 0,
-		"CODE_EXECUTION_LANGUAGE_PYTHON":      1,
-		"CODE_EXECUTION_LANGUAGE_BASH":        2,
-	}
-)
-
-func (x CodeExecutionLanguage) Enum() *CodeExecutionLanguage {
-	p := new(CodeExecutionLanguage)
-	*p = x
-	return p
-}
-
-func (x CodeExecutionLanguage) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (CodeExecutionLanguage) Descriptor() protoreflect.EnumDescriptor {
-	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[1].Descriptor()
-}
-
-func (CodeExecutionLanguage) Type() protoreflect.EnumType {
-	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[1]
-}
-
-func (x CodeExecutionLanguage) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use CodeExecutionLanguage.Descriptor instead.
-func (CodeExecutionLanguage) EnumDescriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{1}
-}
-
-type GoogleSearchType int32
-
-const (
-	GoogleSearchType_GOOGLE_SEARCH_TYPE_UNSPECIFIED GoogleSearchType = 0
-	// Web search; only text results are returned.
-	GoogleSearchType_GOOGLE_SEARCH_TYPE_WEB_SEARCH GoogleSearchType = 1
-	// Image search; image bytes are returned.
-	GoogleSearchType_GOOGLE_SEARCH_TYPE_IMAGE_SEARCH GoogleSearchType = 2
-)
-
-// Enum value maps for GoogleSearchType.
-var (
-	GoogleSearchType_name = map[int32]string{
-		0: "GOOGLE_SEARCH_TYPE_UNSPECIFIED",
-		1: "GOOGLE_SEARCH_TYPE_WEB_SEARCH",
-		2: "GOOGLE_SEARCH_TYPE_IMAGE_SEARCH",
-	}
-	GoogleSearchType_value = map[string]int32{
-		"GOOGLE_SEARCH_TYPE_UNSPECIFIED":  0,
-		"GOOGLE_SEARCH_TYPE_WEB_SEARCH":   1,
-		"GOOGLE_SEARCH_TYPE_IMAGE_SEARCH": 2,
-	}
-)
-
-func (x GoogleSearchType) Enum() *GoogleSearchType {
-	p := new(GoogleSearchType)
-	*p = x
-	return p
-}
-
-func (x GoogleSearchType) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (GoogleSearchType) Descriptor() protoreflect.EnumDescriptor {
-	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[2].Descriptor()
-}
-
-func (GoogleSearchType) Type() protoreflect.EnumType {
-	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[2]
-}
-
-func (x GoogleSearchType) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use GoogleSearchType.Descriptor instead.
-func (GoogleSearchType) EnumDescriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{2}
-}
-
-type UrlContextStatus int32
-
-const (
-	UrlContextStatus_URL_CONTEXT_STATUS_UNSPECIFIED UrlContextStatus = 0
-	UrlContextStatus_URL_CONTEXT_STATUS_SUCCESS     UrlContextStatus = 1
-	UrlContextStatus_URL_CONTEXT_STATUS_ERROR       UrlContextStatus = 2
-	UrlContextStatus_URL_CONTEXT_STATUS_PAYWALL     UrlContextStatus = 3
-	UrlContextStatus_URL_CONTEXT_STATUS_UNSAFE      UrlContextStatus = 4
-)
-
-// Enum value maps for UrlContextStatus.
-var (
-	UrlContextStatus_name = map[int32]string{
-		0: "URL_CONTEXT_STATUS_UNSPECIFIED",
-		1: "URL_CONTEXT_STATUS_SUCCESS",
-		2: "URL_CONTEXT_STATUS_ERROR",
-		3: "URL_CONTEXT_STATUS_PAYWALL",
-		4: "URL_CONTEXT_STATUS_UNSAFE",
-	}
-	UrlContextStatus_value = map[string]int32{
-		"URL_CONTEXT_STATUS_UNSPECIFIED": 0,
-		"URL_CONTEXT_STATUS_SUCCESS":     1,
-		"URL_CONTEXT_STATUS_ERROR":       2,
-		"URL_CONTEXT_STATUS_PAYWALL":     3,
-		"URL_CONTEXT_STATUS_UNSAFE":      4,
-	}
-)
-
-func (x UrlContextStatus) Enum() *UrlContextStatus {
-	p := new(UrlContextStatus)
-	*p = x
-	return p
-}
-
-func (x UrlContextStatus) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (UrlContextStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[3].Descriptor()
-}
-
-func (UrlContextStatus) Type() protoreflect.EnumType {
-	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[3]
-}
-
-func (x UrlContextStatus) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use UrlContextStatus.Descriptor instead.
-func (UrlContextStatus) EnumDescriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{3}
-}
-
 type MediaResolution int32
 
 const (
@@ -299,11 +144,11 @@ func (x MediaResolution) String() string {
 }
 
 func (MediaResolution) Descriptor() protoreflect.EnumDescriptor {
-	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[4].Descriptor()
+	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[1].Descriptor()
 }
 
 func (MediaResolution) Type() protoreflect.EnumType {
-	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[4]
+	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[1]
 }
 
 func (x MediaResolution) Number() protoreflect.EnumNumber {
@@ -312,7 +157,7 @@ func (x MediaResolution) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MediaResolution.Descriptor instead.
 func (MediaResolution) EnumDescriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{4}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{1}
 }
 
 type ThinkingLevel int32
@@ -358,11 +203,11 @@ func (x ThinkingLevel) String() string {
 }
 
 func (ThinkingLevel) Descriptor() protoreflect.EnumDescriptor {
-	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[5].Descriptor()
+	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[2].Descriptor()
 }
 
 func (ThinkingLevel) Type() protoreflect.EnumType {
-	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[5]
+	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[2]
 }
 
 func (x ThinkingLevel) Number() protoreflect.EnumNumber {
@@ -371,7 +216,7 @@ func (x ThinkingLevel) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ThinkingLevel.Descriptor instead.
 func (ThinkingLevel) EnumDescriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{5}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{2}
 }
 
 type ThinkingSummaries int32
@@ -410,11 +255,11 @@ func (x ThinkingSummaries) String() string {
 }
 
 func (ThinkingSummaries) Descriptor() protoreflect.EnumDescriptor {
-	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[6].Descriptor()
+	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[3].Descriptor()
 }
 
 func (ThinkingSummaries) Type() protoreflect.EnumType {
-	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[6]
+	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[3]
 }
 
 func (x ThinkingSummaries) Number() protoreflect.EnumNumber {
@@ -423,7 +268,7 @@ func (x ThinkingSummaries) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ThinkingSummaries.Descriptor instead.
 func (ThinkingSummaries) EnumDescriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{6}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{3}
 }
 
 // Interaction is one exchange with an agent.
@@ -608,22 +453,8 @@ type Step struct {
 	//	*Step_Thought
 	//	*Step_FunctionCall
 	//	*Step_FunctionResult
-	//	*Step_CodeExecutionCall
-	//	*Step_CodeExecutionResult
-	//	*Step_FileSearchCall
-	//	*Step_FileSearchResult
-	//	*Step_GoogleMapsCall
-	//	*Step_GoogleMapsResult
-	//	*Step_GoogleSearchCall
-	//	*Step_GoogleSearchResult
 	//	*Step_McpServerToolCall
 	//	*Step_McpServerToolResult
-	//	*Step_ProcessingCall
-	//	*Step_ProcessingResult
-	//	*Step_ToolSearchCall
-	//	*Step_ToolSearchResult
-	//	*Step_UrlContextCall
-	//	*Step_UrlContextResult
 	Type          isStep_Type `protobuf_oneof:"type"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -711,78 +542,6 @@ func (x *Step) GetFunctionResult() *FunctionResultStep {
 	return nil
 }
 
-func (x *Step) GetCodeExecutionCall() *CodeExecutionCallStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_CodeExecutionCall); ok {
-			return x.CodeExecutionCall
-		}
-	}
-	return nil
-}
-
-func (x *Step) GetCodeExecutionResult() *CodeExecutionResultStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_CodeExecutionResult); ok {
-			return x.CodeExecutionResult
-		}
-	}
-	return nil
-}
-
-func (x *Step) GetFileSearchCall() *FileSearchCallStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_FileSearchCall); ok {
-			return x.FileSearchCall
-		}
-	}
-	return nil
-}
-
-func (x *Step) GetFileSearchResult() *FileSearchResultStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_FileSearchResult); ok {
-			return x.FileSearchResult
-		}
-	}
-	return nil
-}
-
-func (x *Step) GetGoogleMapsCall() *GoogleMapsCallStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_GoogleMapsCall); ok {
-			return x.GoogleMapsCall
-		}
-	}
-	return nil
-}
-
-func (x *Step) GetGoogleMapsResult() *GoogleMapsResultStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_GoogleMapsResult); ok {
-			return x.GoogleMapsResult
-		}
-	}
-	return nil
-}
-
-func (x *Step) GetGoogleSearchCall() *GoogleSearchCallStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_GoogleSearchCall); ok {
-			return x.GoogleSearchCall
-		}
-	}
-	return nil
-}
-
-func (x *Step) GetGoogleSearchResult() *GoogleSearchResultStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_GoogleSearchResult); ok {
-			return x.GoogleSearchResult
-		}
-	}
-	return nil
-}
-
 func (x *Step) GetMcpServerToolCall() *McpServerToolCallStep {
 	if x != nil {
 		if x, ok := x.Type.(*Step_McpServerToolCall); ok {
@@ -796,60 +555,6 @@ func (x *Step) GetMcpServerToolResult() *McpServerToolResultStep {
 	if x != nil {
 		if x, ok := x.Type.(*Step_McpServerToolResult); ok {
 			return x.McpServerToolResult
-		}
-	}
-	return nil
-}
-
-func (x *Step) GetProcessingCall() *ProcessingCallStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_ProcessingCall); ok {
-			return x.ProcessingCall
-		}
-	}
-	return nil
-}
-
-func (x *Step) GetProcessingResult() *ProcessingResultStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_ProcessingResult); ok {
-			return x.ProcessingResult
-		}
-	}
-	return nil
-}
-
-func (x *Step) GetToolSearchCall() *ToolSearchCallStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_ToolSearchCall); ok {
-			return x.ToolSearchCall
-		}
-	}
-	return nil
-}
-
-func (x *Step) GetToolSearchResult() *ToolSearchResultStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_ToolSearchResult); ok {
-			return x.ToolSearchResult
-		}
-	}
-	return nil
-}
-
-func (x *Step) GetUrlContextCall() *UrlContextCallStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_UrlContextCall); ok {
-			return x.UrlContextCall
-		}
-	}
-	return nil
-}
-
-func (x *Step) GetUrlContextResult() *UrlContextResultStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_UrlContextResult); ok {
-			return x.UrlContextResult
 		}
 	}
 	return nil
@@ -879,68 +584,12 @@ type Step_FunctionResult struct {
 	FunctionResult *FunctionResultStep `protobuf:"bytes,5,opt,name=function_result,json=functionResult,proto3,oneof"`
 }
 
-type Step_CodeExecutionCall struct {
-	CodeExecutionCall *CodeExecutionCallStep `protobuf:"bytes,6,opt,name=code_execution_call,json=codeExecutionCall,proto3,oneof"`
-}
-
-type Step_CodeExecutionResult struct {
-	CodeExecutionResult *CodeExecutionResultStep `protobuf:"bytes,7,opt,name=code_execution_result,json=codeExecutionResult,proto3,oneof"`
-}
-
-type Step_FileSearchCall struct {
-	FileSearchCall *FileSearchCallStep `protobuf:"bytes,8,opt,name=file_search_call,json=fileSearchCall,proto3,oneof"`
-}
-
-type Step_FileSearchResult struct {
-	FileSearchResult *FileSearchResultStep `protobuf:"bytes,9,opt,name=file_search_result,json=fileSearchResult,proto3,oneof"`
-}
-
-type Step_GoogleMapsCall struct {
-	GoogleMapsCall *GoogleMapsCallStep `protobuf:"bytes,10,opt,name=google_maps_call,json=googleMapsCall,proto3,oneof"`
-}
-
-type Step_GoogleMapsResult struct {
-	GoogleMapsResult *GoogleMapsResultStep `protobuf:"bytes,11,opt,name=google_maps_result,json=googleMapsResult,proto3,oneof"`
-}
-
-type Step_GoogleSearchCall struct {
-	GoogleSearchCall *GoogleSearchCallStep `protobuf:"bytes,12,opt,name=google_search_call,json=googleSearchCall,proto3,oneof"`
-}
-
-type Step_GoogleSearchResult struct {
-	GoogleSearchResult *GoogleSearchResultStep `protobuf:"bytes,13,opt,name=google_search_result,json=googleSearchResult,proto3,oneof"`
-}
-
 type Step_McpServerToolCall struct {
 	McpServerToolCall *McpServerToolCallStep `protobuf:"bytes,14,opt,name=mcp_server_tool_call,json=mcpServerToolCall,proto3,oneof"`
 }
 
 type Step_McpServerToolResult struct {
 	McpServerToolResult *McpServerToolResultStep `protobuf:"bytes,15,opt,name=mcp_server_tool_result,json=mcpServerToolResult,proto3,oneof"`
-}
-
-type Step_ProcessingCall struct {
-	ProcessingCall *ProcessingCallStep `protobuf:"bytes,16,opt,name=processing_call,json=processingCall,proto3,oneof"`
-}
-
-type Step_ProcessingResult struct {
-	ProcessingResult *ProcessingResultStep `protobuf:"bytes,17,opt,name=processing_result,json=processingResult,proto3,oneof"`
-}
-
-type Step_ToolSearchCall struct {
-	ToolSearchCall *ToolSearchCallStep `protobuf:"bytes,18,opt,name=tool_search_call,json=toolSearchCall,proto3,oneof"`
-}
-
-type Step_ToolSearchResult struct {
-	ToolSearchResult *ToolSearchResultStep `protobuf:"bytes,19,opt,name=tool_search_result,json=toolSearchResult,proto3,oneof"`
-}
-
-type Step_UrlContextCall struct {
-	UrlContextCall *UrlContextCallStep `protobuf:"bytes,20,opt,name=url_context_call,json=urlContextCall,proto3,oneof"`
-}
-
-type Step_UrlContextResult struct {
-	UrlContextResult *UrlContextResultStep `protobuf:"bytes,21,opt,name=url_context_result,json=urlContextResult,proto3,oneof"`
 }
 
 func (*Step_UserInput) isStep_Type() {}
@@ -953,37 +602,9 @@ func (*Step_FunctionCall) isStep_Type() {}
 
 func (*Step_FunctionResult) isStep_Type() {}
 
-func (*Step_CodeExecutionCall) isStep_Type() {}
-
-func (*Step_CodeExecutionResult) isStep_Type() {}
-
-func (*Step_FileSearchCall) isStep_Type() {}
-
-func (*Step_FileSearchResult) isStep_Type() {}
-
-func (*Step_GoogleMapsCall) isStep_Type() {}
-
-func (*Step_GoogleMapsResult) isStep_Type() {}
-
-func (*Step_GoogleSearchCall) isStep_Type() {}
-
-func (*Step_GoogleSearchResult) isStep_Type() {}
-
 func (*Step_McpServerToolCall) isStep_Type() {}
 
 func (*Step_McpServerToolResult) isStep_Type() {}
-
-func (*Step_ProcessingCall) isStep_Type() {}
-
-func (*Step_ProcessingResult) isStep_Type() {}
-
-func (*Step_ToolSearchCall) isStep_Type() {}
-
-func (*Step_ToolSearchResult) isStep_Type() {}
-
-func (*Step_UrlContextCall) isStep_Type() {}
-
-func (*Step_UrlContextResult) isStep_Type() {}
 
 // UserInputStep is input from the user.
 type UserInputStep struct {
@@ -1270,800 +891,8 @@ func (x *FunctionResultStep) GetIsError() bool {
 	return false
 }
 
-type CodeExecutionCallStep struct {
-	state         protoimpl.MessageState      `protogen:"open.v1"`
-	Id            string                      `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Arguments     *CodeExecutionCallArguments `protobuf:"bytes,2,opt,name=arguments,proto3" json:"arguments,omitempty"`
-	Signature     string                      `protobuf:"bytes,3,opt,name=signature,proto3" json:"signature,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CodeExecutionCallStep) Reset() {
-	*x = CodeExecutionCallStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CodeExecutionCallStep) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CodeExecutionCallStep) ProtoMessage() {}
-
-func (x *CodeExecutionCallStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CodeExecutionCallStep.ProtoReflect.Descriptor instead.
-func (*CodeExecutionCallStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *CodeExecutionCallStep) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *CodeExecutionCallStep) GetArguments() *CodeExecutionCallArguments {
-	if x != nil {
-		return x.Arguments
-	}
-	return nil
-}
-
-func (x *CodeExecutionCallStep) GetSignature() string {
-	if x != nil {
-		return x.Signature
-	}
-	return ""
-}
-
-type CodeExecutionCallArguments struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Language      CodeExecutionLanguage  `protobuf:"varint,1,opt,name=language,proto3,enum=ax.v1alpha1.CodeExecutionLanguage" json:"language,omitempty"`
-	Code          string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CodeExecutionCallArguments) Reset() {
-	*x = CodeExecutionCallArguments{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CodeExecutionCallArguments) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CodeExecutionCallArguments) ProtoMessage() {}
-
-func (x *CodeExecutionCallArguments) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CodeExecutionCallArguments.ProtoReflect.Descriptor instead.
-func (*CodeExecutionCallArguments) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *CodeExecutionCallArguments) GetLanguage() CodeExecutionLanguage {
-	if x != nil {
-		return x.Language
-	}
-	return CodeExecutionLanguage_CODE_EXECUTION_LANGUAGE_UNSPECIFIED
-}
-
-func (x *CodeExecutionCallArguments) GetCode() string {
-	if x != nil {
-		return x.Code
-	}
-	return ""
-}
-
-type CodeExecutionResultStep struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	CallId string                 `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
-	// Output of the code: a string, or a list of Content in its JSON form.
-	Result        *structpb.Value `protobuf:"bytes,2,opt,name=result,proto3" json:"result,omitempty"`
-	IsError       bool            `protobuf:"varint,3,opt,name=is_error,json=isError,proto3" json:"is_error,omitempty"`
-	Signature     string          `protobuf:"bytes,4,opt,name=signature,proto3" json:"signature,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CodeExecutionResultStep) Reset() {
-	*x = CodeExecutionResultStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CodeExecutionResultStep) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CodeExecutionResultStep) ProtoMessage() {}
-
-func (x *CodeExecutionResultStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CodeExecutionResultStep.ProtoReflect.Descriptor instead.
-func (*CodeExecutionResultStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{10}
-}
-
-func (x *CodeExecutionResultStep) GetCallId() string {
-	if x != nil {
-		return x.CallId
-	}
-	return ""
-}
-
-func (x *CodeExecutionResultStep) GetResult() *structpb.Value {
-	if x != nil {
-		return x.Result
-	}
-	return nil
-}
-
-func (x *CodeExecutionResultStep) GetIsError() bool {
-	if x != nil {
-		return x.IsError
-	}
-	return false
-}
-
-func (x *CodeExecutionResultStep) GetSignature() string {
-	if x != nil {
-		return x.Signature
-	}
-	return ""
-}
-
-type FileSearchCallStep struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Signature     string                 `protobuf:"bytes,2,opt,name=signature,proto3" json:"signature,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *FileSearchCallStep) Reset() {
-	*x = FileSearchCallStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[11]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *FileSearchCallStep) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*FileSearchCallStep) ProtoMessage() {}
-
-func (x *FileSearchCallStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[11]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use FileSearchCallStep.ProtoReflect.Descriptor instead.
-func (*FileSearchCallStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{11}
-}
-
-func (x *FileSearchCallStep) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *FileSearchCallStep) GetSignature() string {
-	if x != nil {
-		return x.Signature
-	}
-	return ""
-}
-
-type FileSearchResultStep struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CallId        string                 `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
-	Signature     string                 `protobuf:"bytes,2,opt,name=signature,proto3" json:"signature,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *FileSearchResultStep) Reset() {
-	*x = FileSearchResultStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[12]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *FileSearchResultStep) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*FileSearchResultStep) ProtoMessage() {}
-
-func (x *FileSearchResultStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[12]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use FileSearchResultStep.ProtoReflect.Descriptor instead.
-func (*FileSearchResultStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{12}
-}
-
-func (x *FileSearchResultStep) GetCallId() string {
-	if x != nil {
-		return x.CallId
-	}
-	return ""
-}
-
-func (x *FileSearchResultStep) GetSignature() string {
-	if x != nil {
-		return x.Signature
-	}
-	return ""
-}
-
-type GoogleMapsCallStep struct {
-	state         protoimpl.MessageState   `protogen:"open.v1"`
-	Id            string                   `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Arguments     *GoogleMapsCallArguments `protobuf:"bytes,2,opt,name=arguments,proto3" json:"arguments,omitempty"`
-	Signature     string                   `protobuf:"bytes,3,opt,name=signature,proto3" json:"signature,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GoogleMapsCallStep) Reset() {
-	*x = GoogleMapsCallStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[13]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GoogleMapsCallStep) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GoogleMapsCallStep) ProtoMessage() {}
-
-func (x *GoogleMapsCallStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[13]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GoogleMapsCallStep.ProtoReflect.Descriptor instead.
-func (*GoogleMapsCallStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{13}
-}
-
-func (x *GoogleMapsCallStep) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *GoogleMapsCallStep) GetArguments() *GoogleMapsCallArguments {
-	if x != nil {
-		return x.Arguments
-	}
-	return nil
-}
-
-func (x *GoogleMapsCallStep) GetSignature() string {
-	if x != nil {
-		return x.Signature
-	}
-	return ""
-}
-
-type GoogleMapsCallArguments struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Queries       []string               `protobuf:"bytes,1,rep,name=queries,proto3" json:"queries,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GoogleMapsCallArguments) Reset() {
-	*x = GoogleMapsCallArguments{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[14]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GoogleMapsCallArguments) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GoogleMapsCallArguments) ProtoMessage() {}
-
-func (x *GoogleMapsCallArguments) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[14]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GoogleMapsCallArguments.ProtoReflect.Descriptor instead.
-func (*GoogleMapsCallArguments) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{14}
-}
-
-func (x *GoogleMapsCallArguments) GetQueries() []string {
-	if x != nil {
-		return x.Queries
-	}
-	return nil
-}
-
-type GoogleMapsResultStep struct {
-	state         protoimpl.MessageState  `protogen:"open.v1"`
-	CallId        string                  `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
-	Result        []*GoogleMapsResultItem `protobuf:"bytes,2,rep,name=result,proto3" json:"result,omitempty"`
-	Signature     string                  `protobuf:"bytes,3,opt,name=signature,proto3" json:"signature,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GoogleMapsResultStep) Reset() {
-	*x = GoogleMapsResultStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[15]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GoogleMapsResultStep) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GoogleMapsResultStep) ProtoMessage() {}
-
-func (x *GoogleMapsResultStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[15]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GoogleMapsResultStep.ProtoReflect.Descriptor instead.
-func (*GoogleMapsResultStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{15}
-}
-
-func (x *GoogleMapsResultStep) GetCallId() string {
-	if x != nil {
-		return x.CallId
-	}
-	return ""
-}
-
-func (x *GoogleMapsResultStep) GetResult() []*GoogleMapsResultItem {
-	if x != nil {
-		return x.Result
-	}
-	return nil
-}
-
-func (x *GoogleMapsResultStep) GetSignature() string {
-	if x != nil {
-		return x.Signature
-	}
-	return ""
-}
-
-type GoogleMapsResultItem struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	Places             []*GoogleMapsPlace     `protobuf:"bytes,1,rep,name=places,proto3" json:"places,omitempty"`
-	WidgetContextToken string                 `protobuf:"bytes,2,opt,name=widget_context_token,json=widgetContextToken,proto3" json:"widget_context_token,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
-}
-
-func (x *GoogleMapsResultItem) Reset() {
-	*x = GoogleMapsResultItem{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[16]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GoogleMapsResultItem) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GoogleMapsResultItem) ProtoMessage() {}
-
-func (x *GoogleMapsResultItem) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[16]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GoogleMapsResultItem.ProtoReflect.Descriptor instead.
-func (*GoogleMapsResultItem) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{16}
-}
-
-func (x *GoogleMapsResultItem) GetPlaces() []*GoogleMapsPlace {
-	if x != nil {
-		return x.Places
-	}
-	return nil
-}
-
-func (x *GoogleMapsResultItem) GetWidgetContextToken() string {
-	if x != nil {
-		return x.WidgetContextToken
-	}
-	return ""
-}
-
-type GoogleMapsPlace struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	PlaceId        string                 `protobuf:"bytes,1,opt,name=place_id,json=placeId,proto3" json:"place_id,omitempty"`
-	Name           string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Url            string                 `protobuf:"bytes,3,opt,name=url,proto3" json:"url,omitempty"`
-	ReviewSnippets []*ReviewSnippet       `protobuf:"bytes,4,rep,name=review_snippets,json=reviewSnippets,proto3" json:"review_snippets,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *GoogleMapsPlace) Reset() {
-	*x = GoogleMapsPlace{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[17]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GoogleMapsPlace) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GoogleMapsPlace) ProtoMessage() {}
-
-func (x *GoogleMapsPlace) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[17]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GoogleMapsPlace.ProtoReflect.Descriptor instead.
-func (*GoogleMapsPlace) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{17}
-}
-
-func (x *GoogleMapsPlace) GetPlaceId() string {
-	if x != nil {
-		return x.PlaceId
-	}
-	return ""
-}
-
-func (x *GoogleMapsPlace) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *GoogleMapsPlace) GetUrl() string {
-	if x != nil {
-		return x.Url
-	}
-	return ""
-}
-
-func (x *GoogleMapsPlace) GetReviewSnippets() []*ReviewSnippet {
-	if x != nil {
-		return x.ReviewSnippets
-	}
-	return nil
-}
-
-type GoogleSearchCallStep struct {
-	state         protoimpl.MessageState     `protogen:"open.v1"`
-	Id            string                     `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Arguments     *GoogleSearchCallArguments `protobuf:"bytes,2,opt,name=arguments,proto3" json:"arguments,omitempty"`
-	SearchType    GoogleSearchType           `protobuf:"varint,3,opt,name=search_type,json=searchType,proto3,enum=ax.v1alpha1.GoogleSearchType" json:"search_type,omitempty"`
-	Signature     string                     `protobuf:"bytes,4,opt,name=signature,proto3" json:"signature,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GoogleSearchCallStep) Reset() {
-	*x = GoogleSearchCallStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[18]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GoogleSearchCallStep) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GoogleSearchCallStep) ProtoMessage() {}
-
-func (x *GoogleSearchCallStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[18]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GoogleSearchCallStep.ProtoReflect.Descriptor instead.
-func (*GoogleSearchCallStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{18}
-}
-
-func (x *GoogleSearchCallStep) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *GoogleSearchCallStep) GetArguments() *GoogleSearchCallArguments {
-	if x != nil {
-		return x.Arguments
-	}
-	return nil
-}
-
-func (x *GoogleSearchCallStep) GetSearchType() GoogleSearchType {
-	if x != nil {
-		return x.SearchType
-	}
-	return GoogleSearchType_GOOGLE_SEARCH_TYPE_UNSPECIFIED
-}
-
-func (x *GoogleSearchCallStep) GetSignature() string {
-	if x != nil {
-		return x.Signature
-	}
-	return ""
-}
-
-type GoogleSearchCallArguments struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Queries       []string               `protobuf:"bytes,1,rep,name=queries,proto3" json:"queries,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GoogleSearchCallArguments) Reset() {
-	*x = GoogleSearchCallArguments{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[19]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GoogleSearchCallArguments) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GoogleSearchCallArguments) ProtoMessage() {}
-
-func (x *GoogleSearchCallArguments) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[19]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GoogleSearchCallArguments.ProtoReflect.Descriptor instead.
-func (*GoogleSearchCallArguments) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{19}
-}
-
-func (x *GoogleSearchCallArguments) GetQueries() []string {
-	if x != nil {
-		return x.Queries
-	}
-	return nil
-}
-
-type GoogleSearchResultStep struct {
-	state         protoimpl.MessageState    `protogen:"open.v1"`
-	CallId        string                    `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
-	Result        []*GoogleSearchResultItem `protobuf:"bytes,2,rep,name=result,proto3" json:"result,omitempty"`
-	IsError       bool                      `protobuf:"varint,3,opt,name=is_error,json=isError,proto3" json:"is_error,omitempty"`
-	Signature     string                    `protobuf:"bytes,4,opt,name=signature,proto3" json:"signature,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GoogleSearchResultStep) Reset() {
-	*x = GoogleSearchResultStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[20]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GoogleSearchResultStep) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GoogleSearchResultStep) ProtoMessage() {}
-
-func (x *GoogleSearchResultStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[20]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GoogleSearchResultStep.ProtoReflect.Descriptor instead.
-func (*GoogleSearchResultStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{20}
-}
-
-func (x *GoogleSearchResultStep) GetCallId() string {
-	if x != nil {
-		return x.CallId
-	}
-	return ""
-}
-
-func (x *GoogleSearchResultStep) GetResult() []*GoogleSearchResultItem {
-	if x != nil {
-		return x.Result
-	}
-	return nil
-}
-
-func (x *GoogleSearchResultStep) GetIsError() bool {
-	if x != nil {
-		return x.IsError
-	}
-	return false
-}
-
-func (x *GoogleSearchResultStep) GetSignature() string {
-	if x != nil {
-		return x.Signature
-	}
-	return ""
-}
-
-type GoogleSearchResultItem struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Web content snippet that can be embedded in a web page or an app webview.
-	SearchSuggestions string `protobuf:"bytes,1,opt,name=search_suggestions,json=searchSuggestions,proto3" json:"search_suggestions,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
-}
-
-func (x *GoogleSearchResultItem) Reset() {
-	*x = GoogleSearchResultItem{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[21]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GoogleSearchResultItem) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GoogleSearchResultItem) ProtoMessage() {}
-
-func (x *GoogleSearchResultItem) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[21]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GoogleSearchResultItem.ProtoReflect.Descriptor instead.
-func (*GoogleSearchResultItem) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{21}
-}
-
-func (x *GoogleSearchResultItem) GetSearchSuggestions() string {
-	if x != nil {
-		return x.SearchSuggestions
-	}
-	return ""
-}
-
+// McpServerToolCallStep is a call to a tool of an MCP server. Its result is
+// the McpServerToolResultStep whose call_id is its id.
 type McpServerToolCallStep struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -2078,7 +907,7 @@ type McpServerToolCallStep struct {
 
 func (x *McpServerToolCallStep) Reset() {
 	*x = McpServerToolCallStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[22]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2090,7 +919,7 @@ func (x *McpServerToolCallStep) String() string {
 func (*McpServerToolCallStep) ProtoMessage() {}
 
 func (x *McpServerToolCallStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[22]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2103,7 +932,7 @@ func (x *McpServerToolCallStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use McpServerToolCallStep.ProtoReflect.Descriptor instead.
 func (*McpServerToolCallStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{22}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *McpServerToolCallStep) GetId() string {
@@ -2148,7 +977,7 @@ type McpServerToolResultStep struct {
 
 func (x *McpServerToolResultStep) Reset() {
 	*x = McpServerToolResultStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[23]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2160,7 +989,7 @@ func (x *McpServerToolResultStep) String() string {
 func (*McpServerToolResultStep) ProtoMessage() {}
 
 func (x *McpServerToolResultStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[23]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2173,7 +1002,7 @@ func (x *McpServerToolResultStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use McpServerToolResultStep.ProtoReflect.Descriptor instead.
 func (*McpServerToolResultStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{23}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *McpServerToolResultStep) GetCallId() string {
@@ -2204,502 +1033,6 @@ func (x *McpServerToolResultStep) GetResult() *structpb.Value {
 	return nil
 }
 
-// ProcessingCallStep is a server-initiated media processing step, for
-// example video understanding.
-type ProcessingCallStep struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Signature     string                 `protobuf:"bytes,2,opt,name=signature,proto3" json:"signature,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ProcessingCallStep) Reset() {
-	*x = ProcessingCallStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[24]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ProcessingCallStep) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ProcessingCallStep) ProtoMessage() {}
-
-func (x *ProcessingCallStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[24]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ProcessingCallStep.ProtoReflect.Descriptor instead.
-func (*ProcessingCallStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{24}
-}
-
-func (x *ProcessingCallStep) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *ProcessingCallStep) GetSignature() string {
-	if x != nil {
-		return x.Signature
-	}
-	return ""
-}
-
-type ProcessingResultStep struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CallId        string                 `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
-	Signature     string                 `protobuf:"bytes,2,opt,name=signature,proto3" json:"signature,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ProcessingResultStep) Reset() {
-	*x = ProcessingResultStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[25]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ProcessingResultStep) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ProcessingResultStep) ProtoMessage() {}
-
-func (x *ProcessingResultStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[25]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ProcessingResultStep.ProtoReflect.Descriptor instead.
-func (*ProcessingResultStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{25}
-}
-
-func (x *ProcessingResultStep) GetCallId() string {
-	if x != nil {
-		return x.CallId
-	}
-	return ""
-}
-
-func (x *ProcessingResultStep) GetSignature() string {
-	if x != nil {
-		return x.Signature
-	}
-	return ""
-}
-
-type ToolSearchCallStep struct {
-	state         protoimpl.MessageState   `protogen:"open.v1"`
-	Id            string                   `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Arguments     *ToolSearchCallArguments `protobuf:"bytes,2,opt,name=arguments,proto3" json:"arguments,omitempty"`
-	Signature     string                   `protobuf:"bytes,3,opt,name=signature,proto3" json:"signature,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ToolSearchCallStep) Reset() {
-	*x = ToolSearchCallStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[26]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ToolSearchCallStep) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ToolSearchCallStep) ProtoMessage() {}
-
-func (x *ToolSearchCallStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[26]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ToolSearchCallStep.ProtoReflect.Descriptor instead.
-func (*ToolSearchCallStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{26}
-}
-
-func (x *ToolSearchCallStep) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *ToolSearchCallStep) GetArguments() *ToolSearchCallArguments {
-	if x != nil {
-		return x.Arguments
-	}
-	return nil
-}
-
-func (x *ToolSearchCallStep) GetSignature() string {
-	if x != nil {
-		return x.Signature
-	}
-	return ""
-}
-
-type ToolSearchCallArguments struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Names of the functions to load.
-	FunctionNames []string `protobuf:"bytes,1,rep,name=function_names,json=functionNames,proto3" json:"function_names,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ToolSearchCallArguments) Reset() {
-	*x = ToolSearchCallArguments{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[27]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ToolSearchCallArguments) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ToolSearchCallArguments) ProtoMessage() {}
-
-func (x *ToolSearchCallArguments) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[27]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ToolSearchCallArguments.ProtoReflect.Descriptor instead.
-func (*ToolSearchCallArguments) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{27}
-}
-
-func (x *ToolSearchCallArguments) GetFunctionNames() []string {
-	if x != nil {
-		return x.FunctionNames
-	}
-	return nil
-}
-
-type ToolSearchResultStep struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	CallId string                 `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
-	// The retrieved function declarations.
-	Result        []*FunctionDeclaration `protobuf:"bytes,2,rep,name=result,proto3" json:"result,omitempty"`
-	Signature     string                 `protobuf:"bytes,3,opt,name=signature,proto3" json:"signature,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ToolSearchResultStep) Reset() {
-	*x = ToolSearchResultStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[28]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ToolSearchResultStep) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ToolSearchResultStep) ProtoMessage() {}
-
-func (x *ToolSearchResultStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[28]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ToolSearchResultStep.ProtoReflect.Descriptor instead.
-func (*ToolSearchResultStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{28}
-}
-
-func (x *ToolSearchResultStep) GetCallId() string {
-	if x != nil {
-		return x.CallId
-	}
-	return ""
-}
-
-func (x *ToolSearchResultStep) GetResult() []*FunctionDeclaration {
-	if x != nil {
-		return x.Result
-	}
-	return nil
-}
-
-func (x *ToolSearchResultStep) GetSignature() string {
-	if x != nil {
-		return x.Signature
-	}
-	return ""
-}
-
-type UrlContextCallStep struct {
-	state         protoimpl.MessageState   `protogen:"open.v1"`
-	Id            string                   `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Arguments     *UrlContextCallArguments `protobuf:"bytes,2,opt,name=arguments,proto3" json:"arguments,omitempty"`
-	Signature     string                   `protobuf:"bytes,3,opt,name=signature,proto3" json:"signature,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *UrlContextCallStep) Reset() {
-	*x = UrlContextCallStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[29]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UrlContextCallStep) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UrlContextCallStep) ProtoMessage() {}
-
-func (x *UrlContextCallStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[29]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use UrlContextCallStep.ProtoReflect.Descriptor instead.
-func (*UrlContextCallStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{29}
-}
-
-func (x *UrlContextCallStep) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *UrlContextCallStep) GetArguments() *UrlContextCallArguments {
-	if x != nil {
-		return x.Arguments
-	}
-	return nil
-}
-
-func (x *UrlContextCallStep) GetSignature() string {
-	if x != nil {
-		return x.Signature
-	}
-	return ""
-}
-
-type UrlContextCallArguments struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Urls          []string               `protobuf:"bytes,1,rep,name=urls,proto3" json:"urls,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *UrlContextCallArguments) Reset() {
-	*x = UrlContextCallArguments{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[30]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UrlContextCallArguments) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UrlContextCallArguments) ProtoMessage() {}
-
-func (x *UrlContextCallArguments) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[30]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use UrlContextCallArguments.ProtoReflect.Descriptor instead.
-func (*UrlContextCallArguments) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{30}
-}
-
-func (x *UrlContextCallArguments) GetUrls() []string {
-	if x != nil {
-		return x.Urls
-	}
-	return nil
-}
-
-type UrlContextResultStep struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CallId        string                 `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
-	Result        []*UrlContextResult    `protobuf:"bytes,2,rep,name=result,proto3" json:"result,omitempty"`
-	IsError       bool                   `protobuf:"varint,3,opt,name=is_error,json=isError,proto3" json:"is_error,omitempty"`
-	Signature     string                 `protobuf:"bytes,4,opt,name=signature,proto3" json:"signature,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *UrlContextResultStep) Reset() {
-	*x = UrlContextResultStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[31]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UrlContextResultStep) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UrlContextResultStep) ProtoMessage() {}
-
-func (x *UrlContextResultStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[31]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use UrlContextResultStep.ProtoReflect.Descriptor instead.
-func (*UrlContextResultStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{31}
-}
-
-func (x *UrlContextResultStep) GetCallId() string {
-	if x != nil {
-		return x.CallId
-	}
-	return ""
-}
-
-func (x *UrlContextResultStep) GetResult() []*UrlContextResult {
-	if x != nil {
-		return x.Result
-	}
-	return nil
-}
-
-func (x *UrlContextResultStep) GetIsError() bool {
-	if x != nil {
-		return x.IsError
-	}
-	return false
-}
-
-func (x *UrlContextResultStep) GetSignature() string {
-	if x != nil {
-		return x.Signature
-	}
-	return ""
-}
-
-type UrlContextResult struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
-	Status        UrlContextStatus       `protobuf:"varint,2,opt,name=status,proto3,enum=ax.v1alpha1.UrlContextStatus" json:"status,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *UrlContextResult) Reset() {
-	*x = UrlContextResult{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[32]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UrlContextResult) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UrlContextResult) ProtoMessage() {}
-
-func (x *UrlContextResult) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[32]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use UrlContextResult.ProtoReflect.Descriptor instead.
-func (*UrlContextResult) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{32}
-}
-
-func (x *UrlContextResult) GetUrl() string {
-	if x != nil {
-		return x.Url
-	}
-	return ""
-}
-
-func (x *UrlContextResult) GetStatus() UrlContextStatus {
-	if x != nil {
-		return x.Status
-	}
-	return UrlContextStatus_URL_CONTEXT_STATUS_UNSPECIFIED
-}
-
 // Content is one item of a step. Exactly one field is set; its name is the
 // content type.
 type Content struct {
@@ -2718,7 +1051,7 @@ type Content struct {
 
 func (x *Content) Reset() {
 	*x = Content{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[33]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2730,7 +1063,7 @@ func (x *Content) String() string {
 func (*Content) ProtoMessage() {}
 
 func (x *Content) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[33]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2743,7 +1076,7 @@ func (x *Content) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Content.ProtoReflect.Descriptor instead.
 func (*Content) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{33}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Content) GetType() isContent_Type {
@@ -2843,7 +1176,7 @@ type TextContent struct {
 
 func (x *TextContent) Reset() {
 	*x = TextContent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[34]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2855,7 +1188,7 @@ func (x *TextContent) String() string {
 func (*TextContent) ProtoMessage() {}
 
 func (x *TextContent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[34]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2868,7 +1201,7 @@ func (x *TextContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextContent.ProtoReflect.Descriptor instead.
 func (*TextContent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{34}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *TextContent) GetText() string {
@@ -2905,7 +1238,7 @@ type Annotation struct {
 
 func (x *Annotation) Reset() {
 	*x = Annotation{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[35]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2917,7 +1250,7 @@ func (x *Annotation) String() string {
 func (*Annotation) ProtoMessage() {}
 
 func (x *Annotation) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[35]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2930,7 +1263,7 @@ func (x *Annotation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Annotation.ProtoReflect.Descriptor instead.
 func (*Annotation) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{35}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Annotation) GetStartIndex() int32 {
@@ -3043,7 +1376,7 @@ type UrlCitation struct {
 
 func (x *UrlCitation) Reset() {
 	*x = UrlCitation{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[36]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3055,7 +1388,7 @@ func (x *UrlCitation) String() string {
 func (*UrlCitation) ProtoMessage() {}
 
 func (x *UrlCitation) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[36]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3068,7 +1401,7 @@ func (x *UrlCitation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UrlCitation.ProtoReflect.Descriptor instead.
 func (*UrlCitation) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{36}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *UrlCitation) GetUrl() string {
@@ -3103,7 +1436,7 @@ type FileCitation struct {
 
 func (x *FileCitation) Reset() {
 	*x = FileCitation{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[37]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3115,7 +1448,7 @@ func (x *FileCitation) String() string {
 func (*FileCitation) ProtoMessage() {}
 
 func (x *FileCitation) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[37]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3128,7 +1461,7 @@ func (x *FileCitation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileCitation.ProtoReflect.Descriptor instead.
 func (*FileCitation) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{37}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *FileCitation) GetDocumentUri() string {
@@ -3186,7 +1519,7 @@ type PlaceCitation struct {
 
 func (x *PlaceCitation) Reset() {
 	*x = PlaceCitation{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[38]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3198,7 +1531,7 @@ func (x *PlaceCitation) String() string {
 func (*PlaceCitation) ProtoMessage() {}
 
 func (x *PlaceCitation) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[38]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3211,7 +1544,7 @@ func (x *PlaceCitation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlaceCitation.ProtoReflect.Descriptor instead.
 func (*PlaceCitation) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{38}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *PlaceCitation) GetPlaceId() string {
@@ -3253,7 +1586,7 @@ type ReviewSnippet struct {
 
 func (x *ReviewSnippet) Reset() {
 	*x = ReviewSnippet{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[39]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3265,7 +1598,7 @@ func (x *ReviewSnippet) String() string {
 func (*ReviewSnippet) ProtoMessage() {}
 
 func (x *ReviewSnippet) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[39]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3278,7 +1611,7 @@ func (x *ReviewSnippet) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewSnippet.ProtoReflect.Descriptor instead.
 func (*ReviewSnippet) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{39}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ReviewSnippet) GetTitle() string {
@@ -3314,7 +1647,7 @@ type SpeechAnnotation struct {
 
 func (x *SpeechAnnotation) Reset() {
 	*x = SpeechAnnotation{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[40]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3326,7 +1659,7 @@ func (x *SpeechAnnotation) String() string {
 func (*SpeechAnnotation) ProtoMessage() {}
 
 func (x *SpeechAnnotation) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[40]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3339,7 +1672,7 @@ func (x *SpeechAnnotation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeechAnnotation.ProtoReflect.Descriptor instead.
 func (*SpeechAnnotation) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{40}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SpeechAnnotation) GetSpeaker() string {
@@ -3371,7 +1704,7 @@ type WordInfo struct {
 
 func (x *WordInfo) Reset() {
 	*x = WordInfo{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[41]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3383,7 +1716,7 @@ func (x *WordInfo) String() string {
 func (*WordInfo) ProtoMessage() {}
 
 func (x *WordInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[41]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3396,7 +1729,7 @@ func (x *WordInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WordInfo.ProtoReflect.Descriptor instead.
 func (*WordInfo) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{41}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *WordInfo) GetText() string {
@@ -3444,7 +1777,7 @@ type ImageContent struct {
 
 func (x *ImageContent) Reset() {
 	*x = ImageContent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[42]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3456,7 +1789,7 @@ func (x *ImageContent) String() string {
 func (*ImageContent) ProtoMessage() {}
 
 func (x *ImageContent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[42]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3469,7 +1802,7 @@ func (x *ImageContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageContent.ProtoReflect.Descriptor instead.
 func (*ImageContent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{42}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ImageContent) GetSource() isImageContent_Source {
@@ -3545,7 +1878,7 @@ type AudioContent struct {
 
 func (x *AudioContent) Reset() {
 	*x = AudioContent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[43]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3557,7 +1890,7 @@ func (x *AudioContent) String() string {
 func (*AudioContent) ProtoMessage() {}
 
 func (x *AudioContent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[43]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3570,7 +1903,7 @@ func (x *AudioContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AudioContent.ProtoReflect.Descriptor instead.
 func (*AudioContent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{43}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *AudioContent) GetSource() isAudioContent_Source {
@@ -3653,7 +1986,7 @@ type DocumentContent struct {
 
 func (x *DocumentContent) Reset() {
 	*x = DocumentContent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[44]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3665,7 +1998,7 @@ func (x *DocumentContent) String() string {
 func (*DocumentContent) ProtoMessage() {}
 
 func (x *DocumentContent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[44]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3678,7 +2011,7 @@ func (x *DocumentContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DocumentContent.ProtoReflect.Descriptor instead.
 func (*DocumentContent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{44}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *DocumentContent) GetSource() isDocumentContent_Source {
@@ -3755,7 +2088,7 @@ type VideoContent struct {
 
 func (x *VideoContent) Reset() {
 	*x = VideoContent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[45]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3767,7 +2100,7 @@ func (x *VideoContent) String() string {
 func (*VideoContent) ProtoMessage() {}
 
 func (x *VideoContent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[45]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3780,7 +2113,7 @@ func (x *VideoContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VideoContent.ProtoReflect.Descriptor instead.
 func (*VideoContent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{45}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *VideoContent) GetSource() isVideoContent_Source {
@@ -3859,7 +2192,7 @@ type Tool struct {
 
 func (x *Tool) Reset() {
 	*x = Tool{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[46]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3871,7 +2204,7 @@ func (x *Tool) String() string {
 func (*Tool) ProtoMessage() {}
 
 func (x *Tool) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[46]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3884,7 +2217,7 @@ func (x *Tool) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Tool.ProtoReflect.Descriptor instead.
 func (*Tool) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{46}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *Tool) GetType() isTool_Type {
@@ -3927,7 +2260,7 @@ type FunctionDeclaration struct {
 
 func (x *FunctionDeclaration) Reset() {
 	*x = FunctionDeclaration{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[47]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3939,7 +2272,7 @@ func (x *FunctionDeclaration) String() string {
 func (*FunctionDeclaration) ProtoMessage() {}
 
 func (x *FunctionDeclaration) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[47]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3952,7 +2285,7 @@ func (x *FunctionDeclaration) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FunctionDeclaration.ProtoReflect.Descriptor instead.
 func (*FunctionDeclaration) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{47}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *FunctionDeclaration) GetName() string {
@@ -3996,7 +2329,7 @@ type GenerationConfig struct {
 
 func (x *GenerationConfig) Reset() {
 	*x = GenerationConfig{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[48]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4008,7 +2341,7 @@ func (x *GenerationConfig) String() string {
 func (*GenerationConfig) ProtoMessage() {}
 
 func (x *GenerationConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[48]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4021,7 +2354,7 @@ func (x *GenerationConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GenerationConfig.ProtoReflect.Descriptor instead.
 func (*GenerationConfig) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{48}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GenerationConfig) GetTemperature() float32 {
@@ -4096,7 +2429,7 @@ type InteractionEvent struct {
 
 func (x *InteractionEvent) Reset() {
 	*x = InteractionEvent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[49]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4108,7 +2441,7 @@ func (x *InteractionEvent) String() string {
 func (*InteractionEvent) ProtoMessage() {}
 
 func (x *InteractionEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[49]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4121,7 +2454,7 @@ func (x *InteractionEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InteractionEvent.ProtoReflect.Descriptor instead.
 func (*InteractionEvent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{49}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *InteractionEvent) GetEventId() string {
@@ -4259,7 +2592,7 @@ type InteractionStatusUpdate struct {
 
 func (x *InteractionStatusUpdate) Reset() {
 	*x = InteractionStatusUpdate{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[50]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4271,7 +2604,7 @@ func (x *InteractionStatusUpdate) String() string {
 func (*InteractionStatusUpdate) ProtoMessage() {}
 
 func (x *InteractionStatusUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[50]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4284,7 +2617,7 @@ func (x *InteractionStatusUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InteractionStatusUpdate.ProtoReflect.Descriptor instead.
 func (*InteractionStatusUpdate) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{50}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *InteractionStatusUpdate) GetInteractionId() string {
@@ -4313,7 +2646,7 @@ type StepStart struct {
 
 func (x *StepStart) Reset() {
 	*x = StepStart{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[51]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4325,7 +2658,7 @@ func (x *StepStart) String() string {
 func (*StepStart) ProtoMessage() {}
 
 func (x *StepStart) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[51]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4338,7 +2671,7 @@ func (x *StepStart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StepStart.ProtoReflect.Descriptor instead.
 func (*StepStart) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{51}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *StepStart) GetIndex() int32 {
@@ -4378,7 +2711,7 @@ type StepDelta struct {
 
 func (x *StepDelta) Reset() {
 	*x = StepDelta{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[52]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4390,7 +2723,7 @@ func (x *StepDelta) String() string {
 func (*StepDelta) ProtoMessage() {}
 
 func (x *StepDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[52]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4403,7 +2736,7 @@ func (x *StepDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StepDelta.ProtoReflect.Descriptor instead.
 func (*StepDelta) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{52}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *StepDelta) GetIndex() int32 {
@@ -4590,7 +2923,7 @@ type TextDelta struct {
 
 func (x *TextDelta) Reset() {
 	*x = TextDelta{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[53]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4602,7 +2935,7 @@ func (x *TextDelta) String() string {
 func (*TextDelta) ProtoMessage() {}
 
 func (x *TextDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[53]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4615,7 +2948,7 @@ func (x *TextDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextDelta.ProtoReflect.Descriptor instead.
 func (*TextDelta) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{53}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *TextDelta) GetText() string {
@@ -4634,7 +2967,7 @@ type TextAnnotationDelta struct {
 
 func (x *TextAnnotationDelta) Reset() {
 	*x = TextAnnotationDelta{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[54]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4646,7 +2979,7 @@ func (x *TextAnnotationDelta) String() string {
 func (*TextAnnotationDelta) ProtoMessage() {}
 
 func (x *TextAnnotationDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[54]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4659,7 +2992,7 @@ func (x *TextAnnotationDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextAnnotationDelta.ProtoReflect.Descriptor instead.
 func (*TextAnnotationDelta) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{54}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *TextAnnotationDelta) GetAnnotations() []*Annotation {
@@ -4678,7 +3011,7 @@ type ThoughtSummaryDelta struct {
 
 func (x *ThoughtSummaryDelta) Reset() {
 	*x = ThoughtSummaryDelta{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[55]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4690,7 +3023,7 @@ func (x *ThoughtSummaryDelta) String() string {
 func (*ThoughtSummaryDelta) ProtoMessage() {}
 
 func (x *ThoughtSummaryDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[55]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4703,7 +3036,7 @@ func (x *ThoughtSummaryDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ThoughtSummaryDelta.ProtoReflect.Descriptor instead.
 func (*ThoughtSummaryDelta) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{55}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ThoughtSummaryDelta) GetContent() *Content {
@@ -4722,7 +3055,7 @@ type ThoughtSignatureDelta struct {
 
 func (x *ThoughtSignatureDelta) Reset() {
 	*x = ThoughtSignatureDelta{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[56]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4734,7 +3067,7 @@ func (x *ThoughtSignatureDelta) String() string {
 func (*ThoughtSignatureDelta) ProtoMessage() {}
 
 func (x *ThoughtSignatureDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[56]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4747,7 +3080,7 @@ func (x *ThoughtSignatureDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ThoughtSignatureDelta.ProtoReflect.Descriptor instead.
 func (*ThoughtSignatureDelta) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{56}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ThoughtSignatureDelta) GetSignature() string {
@@ -4767,7 +3100,7 @@ type ArgumentsDelta struct {
 
 func (x *ArgumentsDelta) Reset() {
 	*x = ArgumentsDelta{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[57]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4779,7 +3112,7 @@ func (x *ArgumentsDelta) String() string {
 func (*ArgumentsDelta) ProtoMessage() {}
 
 func (x *ArgumentsDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[57]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4792,7 +3125,7 @@ func (x *ArgumentsDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArgumentsDelta.ProtoReflect.Descriptor instead.
 func (*ArgumentsDelta) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{57}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ArgumentsDelta) GetArguments() string {
@@ -4811,7 +3144,7 @@ type StepStop struct {
 
 func (x *StepStop) Reset() {
 	*x = StepStop{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[58]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4823,7 +3156,7 @@ func (x *StepStop) String() string {
 func (*StepStop) ProtoMessage() {}
 
 func (x *StepStop) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[58]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4836,7 +3169,7 @@ func (x *StepStop) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StepStop.ProtoReflect.Descriptor instead.
 func (*StepStop) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{58}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *StepStop) GetIndex() int32 {
@@ -4874,7 +3207,7 @@ type CreateInteractionRequest struct {
 
 func (x *CreateInteractionRequest) Reset() {
 	*x = CreateInteractionRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[59]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4886,7 +3219,7 @@ func (x *CreateInteractionRequest) String() string {
 func (*CreateInteractionRequest) ProtoMessage() {}
 
 func (x *CreateInteractionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[59]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4899,7 +3232,7 @@ func (x *CreateInteractionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateInteractionRequest.ProtoReflect.Descriptor instead.
 func (*CreateInteractionRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{59}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *CreateInteractionRequest) GetAtespace() string {
@@ -4968,7 +3301,7 @@ type StreamInteractionRequest struct {
 
 func (x *StreamInteractionRequest) Reset() {
 	*x = StreamInteractionRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[60]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4980,7 +3313,7 @@ func (x *StreamInteractionRequest) String() string {
 func (*StreamInteractionRequest) ProtoMessage() {}
 
 func (x *StreamInteractionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[60]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4993,7 +3326,7 @@ func (x *StreamInteractionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamInteractionRequest.ProtoReflect.Descriptor instead.
 func (*StreamInteractionRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{60}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *StreamInteractionRequest) GetRequest() *CreateInteractionRequest {
@@ -5017,7 +3350,7 @@ type GetInteractionRequest struct {
 
 func (x *GetInteractionRequest) Reset() {
 	*x = GetInteractionRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[61]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5029,7 +3362,7 @@ func (x *GetInteractionRequest) String() string {
 func (*GetInteractionRequest) ProtoMessage() {}
 
 func (x *GetInteractionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[61]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5042,7 +3375,7 @@ func (x *GetInteractionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInteractionRequest.ProtoReflect.Descriptor instead.
 func (*GetInteractionRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{61}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *GetInteractionRequest) GetAtespace() string {
@@ -5080,7 +3413,7 @@ type CancelInteractionRequest struct {
 
 func (x *CancelInteractionRequest) Reset() {
 	*x = CancelInteractionRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[62]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5092,7 +3425,7 @@ func (x *CancelInteractionRequest) String() string {
 func (*CancelInteractionRequest) ProtoMessage() {}
 
 func (x *CancelInteractionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[62]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5105,7 +3438,7 @@ func (x *CancelInteractionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelInteractionRequest.ProtoReflect.Descriptor instead.
 func (*CancelInteractionRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{62}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *CancelInteractionRequest) GetAtespace() string {
@@ -5149,32 +3482,17 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"updateTimeJ\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\b\x10\tR\x17previous_interaction_idR\x04goalR\x06inputs\"@\n" +
 	"\x10InteractionError\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"\x86\r\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\xa8\x06\n" +
 	"\x04Step\x12;\n" +
 	"\n" +
 	"user_input\x18\x01 \x01(\v2\x1a.ax.v1alpha1.UserInputStepH\x00R\tuserInput\x12A\n" +
 	"\fmodel_output\x18\x02 \x01(\v2\x1c.ax.v1alpha1.ModelOutputStepH\x00R\vmodelOutput\x124\n" +
 	"\athought\x18\x03 \x01(\v2\x18.ax.v1alpha1.ThoughtStepH\x00R\athought\x12D\n" +
 	"\rfunction_call\x18\x04 \x01(\v2\x1d.ax.v1alpha1.FunctionCallStepH\x00R\ffunctionCall\x12J\n" +
-	"\x0ffunction_result\x18\x05 \x01(\v2\x1f.ax.v1alpha1.FunctionResultStepH\x00R\x0efunctionResult\x12T\n" +
-	"\x13code_execution_call\x18\x06 \x01(\v2\".ax.v1alpha1.CodeExecutionCallStepH\x00R\x11codeExecutionCall\x12Z\n" +
-	"\x15code_execution_result\x18\a \x01(\v2$.ax.v1alpha1.CodeExecutionResultStepH\x00R\x13codeExecutionResult\x12K\n" +
-	"\x10file_search_call\x18\b \x01(\v2\x1f.ax.v1alpha1.FileSearchCallStepH\x00R\x0efileSearchCall\x12Q\n" +
-	"\x12file_search_result\x18\t \x01(\v2!.ax.v1alpha1.FileSearchResultStepH\x00R\x10fileSearchResult\x12K\n" +
-	"\x10google_maps_call\x18\n" +
-	" \x01(\v2\x1f.ax.v1alpha1.GoogleMapsCallStepH\x00R\x0egoogleMapsCall\x12Q\n" +
-	"\x12google_maps_result\x18\v \x01(\v2!.ax.v1alpha1.GoogleMapsResultStepH\x00R\x10googleMapsResult\x12Q\n" +
-	"\x12google_search_call\x18\f \x01(\v2!.ax.v1alpha1.GoogleSearchCallStepH\x00R\x10googleSearchCall\x12W\n" +
-	"\x14google_search_result\x18\r \x01(\v2#.ax.v1alpha1.GoogleSearchResultStepH\x00R\x12googleSearchResult\x12U\n" +
+	"\x0ffunction_result\x18\x05 \x01(\v2\x1f.ax.v1alpha1.FunctionResultStepH\x00R\x0efunctionResult\x12U\n" +
 	"\x14mcp_server_tool_call\x18\x0e \x01(\v2\".ax.v1alpha1.McpServerToolCallStepH\x00R\x11mcpServerToolCall\x12[\n" +
-	"\x16mcp_server_tool_result\x18\x0f \x01(\v2$.ax.v1alpha1.McpServerToolResultStepH\x00R\x13mcpServerToolResult\x12J\n" +
-	"\x0fprocessing_call\x18\x10 \x01(\v2\x1f.ax.v1alpha1.ProcessingCallStepH\x00R\x0eprocessingCall\x12P\n" +
-	"\x11processing_result\x18\x11 \x01(\v2!.ax.v1alpha1.ProcessingResultStepH\x00R\x10processingResult\x12K\n" +
-	"\x10tool_search_call\x18\x12 \x01(\v2\x1f.ax.v1alpha1.ToolSearchCallStepH\x00R\x0etoolSearchCall\x12Q\n" +
-	"\x12tool_search_result\x18\x13 \x01(\v2!.ax.v1alpha1.ToolSearchResultStepH\x00R\x10toolSearchResult\x12K\n" +
-	"\x10url_context_call\x18\x14 \x01(\v2\x1f.ax.v1alpha1.UrlContextCallStepH\x00R\x0eurlContextCall\x12Q\n" +
-	"\x12url_context_result\x18\x15 \x01(\v2!.ax.v1alpha1.UrlContextResultStepH\x00R\x10urlContextResultB\x06\n" +
-	"\x04type\"?\n" +
+	"\x16mcp_server_tool_result\x18\x0f \x01(\v2$.ax.v1alpha1.McpServerToolResultStepH\x00R\x13mcpServerToolResultB\x06\n" +
+	"\x04typeJ\x04\b\x06\x10\x0eJ\x04\b\x10\x10\x16R\x13code_execution_callR\x15code_execution_resultR\x10file_search_callR\x12file_search_resultR\x10google_maps_callR\x12google_maps_resultR\x12google_search_callR\x14google_search_resultR\x0fprocessing_callR\x11processing_resultR\x10tool_search_callR\x12tool_search_resultR\x10url_context_callR\x12url_context_result\"?\n" +
 	"\rUserInputStep\x12.\n" +
 	"\acontent\x18\x01 \x03(\v2\x14.ax.v1alpha1.ContentR\acontent\"A\n" +
 	"\x0fModelOutputStep\x12.\n" +
@@ -5190,58 +3508,7 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12.\n" +
 	"\x06result\x18\x03 \x01(\v2\x16.google.protobuf.ValueR\x06result\x12\x19\n" +
-	"\bis_error\x18\x04 \x01(\bR\aisError\"\x8c\x01\n" +
-	"\x15CodeExecutionCallStep\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12E\n" +
-	"\targuments\x18\x02 \x01(\v2'.ax.v1alpha1.CodeExecutionCallArgumentsR\targuments\x12\x1c\n" +
-	"\tsignature\x18\x03 \x01(\tR\tsignature\"p\n" +
-	"\x1aCodeExecutionCallArguments\x12>\n" +
-	"\blanguage\x18\x01 \x01(\x0e2\".ax.v1alpha1.CodeExecutionLanguageR\blanguage\x12\x12\n" +
-	"\x04code\x18\x02 \x01(\tR\x04code\"\x9b\x01\n" +
-	"\x17CodeExecutionResultStep\x12\x17\n" +
-	"\acall_id\x18\x01 \x01(\tR\x06callId\x12.\n" +
-	"\x06result\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x06result\x12\x19\n" +
-	"\bis_error\x18\x03 \x01(\bR\aisError\x12\x1c\n" +
-	"\tsignature\x18\x04 \x01(\tR\tsignature\"B\n" +
-	"\x12FileSearchCallStep\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
-	"\tsignature\x18\x02 \x01(\tR\tsignature\"M\n" +
-	"\x14FileSearchResultStep\x12\x17\n" +
-	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x1c\n" +
-	"\tsignature\x18\x02 \x01(\tR\tsignature\"\x86\x01\n" +
-	"\x12GoogleMapsCallStep\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12B\n" +
-	"\targuments\x18\x02 \x01(\v2$.ax.v1alpha1.GoogleMapsCallArgumentsR\targuments\x12\x1c\n" +
-	"\tsignature\x18\x03 \x01(\tR\tsignature\"3\n" +
-	"\x17GoogleMapsCallArguments\x12\x18\n" +
-	"\aqueries\x18\x01 \x03(\tR\aqueries\"\x88\x01\n" +
-	"\x14GoogleMapsResultStep\x12\x17\n" +
-	"\acall_id\x18\x01 \x01(\tR\x06callId\x129\n" +
-	"\x06result\x18\x02 \x03(\v2!.ax.v1alpha1.GoogleMapsResultItemR\x06result\x12\x1c\n" +
-	"\tsignature\x18\x03 \x01(\tR\tsignature\"~\n" +
-	"\x14GoogleMapsResultItem\x124\n" +
-	"\x06places\x18\x01 \x03(\v2\x1c.ax.v1alpha1.GoogleMapsPlaceR\x06places\x120\n" +
-	"\x14widget_context_token\x18\x02 \x01(\tR\x12widgetContextToken\"\x97\x01\n" +
-	"\x0fGoogleMapsPlace\x12\x19\n" +
-	"\bplace_id\x18\x01 \x01(\tR\aplaceId\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x10\n" +
-	"\x03url\x18\x03 \x01(\tR\x03url\x12C\n" +
-	"\x0freview_snippets\x18\x04 \x03(\v2\x1a.ax.v1alpha1.ReviewSnippetR\x0ereviewSnippets\"\xca\x01\n" +
-	"\x14GoogleSearchCallStep\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12D\n" +
-	"\targuments\x18\x02 \x01(\v2&.ax.v1alpha1.GoogleSearchCallArgumentsR\targuments\x12>\n" +
-	"\vsearch_type\x18\x03 \x01(\x0e2\x1d.ax.v1alpha1.GoogleSearchTypeR\n" +
-	"searchType\x12\x1c\n" +
-	"\tsignature\x18\x04 \x01(\tR\tsignature\"5\n" +
-	"\x19GoogleSearchCallArguments\x12\x18\n" +
-	"\aqueries\x18\x01 \x03(\tR\aqueries\"\xa7\x01\n" +
-	"\x16GoogleSearchResultStep\x12\x17\n" +
-	"\acall_id\x18\x01 \x01(\tR\x06callId\x12;\n" +
-	"\x06result\x18\x02 \x03(\v2#.ax.v1alpha1.GoogleSearchResultItemR\x06result\x12\x19\n" +
-	"\bis_error\x18\x03 \x01(\bR\aisError\x12\x1c\n" +
-	"\tsignature\x18\x04 \x01(\tR\tsignature\"G\n" +
-	"\x16GoogleSearchResultItem\x12-\n" +
-	"\x12search_suggestions\x18\x01 \x01(\tR\x11searchSuggestions\"\x93\x01\n" +
+	"\bis_error\x18\x04 \x01(\bR\aisError\"\x93\x01\n" +
 	"\x15McpServerToolCallStep\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1f\n" +
@@ -5253,37 +3520,7 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1f\n" +
 	"\vserver_name\x18\x03 \x01(\tR\n" +
 	"serverName\x12.\n" +
-	"\x06result\x18\x04 \x01(\v2\x16.google.protobuf.ValueR\x06result\"B\n" +
-	"\x12ProcessingCallStep\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
-	"\tsignature\x18\x02 \x01(\tR\tsignature\"M\n" +
-	"\x14ProcessingResultStep\x12\x17\n" +
-	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x1c\n" +
-	"\tsignature\x18\x02 \x01(\tR\tsignature\"\x86\x01\n" +
-	"\x12ToolSearchCallStep\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12B\n" +
-	"\targuments\x18\x02 \x01(\v2$.ax.v1alpha1.ToolSearchCallArgumentsR\targuments\x12\x1c\n" +
-	"\tsignature\x18\x03 \x01(\tR\tsignature\"@\n" +
-	"\x17ToolSearchCallArguments\x12%\n" +
-	"\x0efunction_names\x18\x01 \x03(\tR\rfunctionNames\"\x87\x01\n" +
-	"\x14ToolSearchResultStep\x12\x17\n" +
-	"\acall_id\x18\x01 \x01(\tR\x06callId\x128\n" +
-	"\x06result\x18\x02 \x03(\v2 .ax.v1alpha1.FunctionDeclarationR\x06result\x12\x1c\n" +
-	"\tsignature\x18\x03 \x01(\tR\tsignature\"\x86\x01\n" +
-	"\x12UrlContextCallStep\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12B\n" +
-	"\targuments\x18\x02 \x01(\v2$.ax.v1alpha1.UrlContextCallArgumentsR\targuments\x12\x1c\n" +
-	"\tsignature\x18\x03 \x01(\tR\tsignature\"-\n" +
-	"\x17UrlContextCallArguments\x12\x12\n" +
-	"\x04urls\x18\x01 \x03(\tR\x04urls\"\x9f\x01\n" +
-	"\x14UrlContextResultStep\x12\x17\n" +
-	"\acall_id\x18\x01 \x01(\tR\x06callId\x125\n" +
-	"\x06result\x18\x02 \x03(\v2\x1d.ax.v1alpha1.UrlContextResultR\x06result\x12\x19\n" +
-	"\bis_error\x18\x03 \x01(\bR\aisError\x12\x1c\n" +
-	"\tsignature\x18\x04 \x01(\tR\tsignature\"[\n" +
-	"\x10UrlContextResult\x12\x10\n" +
-	"\x03url\x18\x01 \x01(\tR\x03url\x125\n" +
-	"\x06status\x18\x02 \x01(\x0e2\x1d.ax.v1alpha1.UrlContextStatusR\x06status\"\x96\x02\n" +
+	"\x06result\x18\x04 \x01(\v2\x16.google.protobuf.ValueR\x06result\"\x96\x02\n" +
 	"\aContent\x12.\n" +
 	"\x04text\x18\x01 \x01(\v2\x18.ax.v1alpha1.TextContentH\x00R\x04text\x121\n" +
 	"\x05image\x18\x02 \x01(\v2\x19.ax.v1alpha1.ImageContentH\x00R\x05image\x121\n" +
@@ -5457,21 +3694,7 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x1cINTERACTION_STATUS_COMPLETED\x10\x03\x12\x1d\n" +
 	"\x19INTERACTION_STATUS_FAILED\x10\x04\x12 \n" +
 	"\x1cINTERACTION_STATUS_CANCELLED\x10\x05\x12!\n" +
-	"\x1dINTERACTION_STATUS_INCOMPLETE\x10\x06*\x86\x01\n" +
-	"\x15CodeExecutionLanguage\x12'\n" +
-	"#CODE_EXECUTION_LANGUAGE_UNSPECIFIED\x10\x00\x12\"\n" +
-	"\x1eCODE_EXECUTION_LANGUAGE_PYTHON\x10\x01\x12 \n" +
-	"\x1cCODE_EXECUTION_LANGUAGE_BASH\x10\x02*~\n" +
-	"\x10GoogleSearchType\x12\"\n" +
-	"\x1eGOOGLE_SEARCH_TYPE_UNSPECIFIED\x10\x00\x12!\n" +
-	"\x1dGOOGLE_SEARCH_TYPE_WEB_SEARCH\x10\x01\x12#\n" +
-	"\x1fGOOGLE_SEARCH_TYPE_IMAGE_SEARCH\x10\x02*\xb3\x01\n" +
-	"\x10UrlContextStatus\x12\"\n" +
-	"\x1eURL_CONTEXT_STATUS_UNSPECIFIED\x10\x00\x12\x1e\n" +
-	"\x1aURL_CONTEXT_STATUS_SUCCESS\x10\x01\x12\x1c\n" +
-	"\x18URL_CONTEXT_STATUS_ERROR\x10\x02\x12\x1e\n" +
-	"\x1aURL_CONTEXT_STATUS_PAYWALL\x10\x03\x12\x1d\n" +
-	"\x19URL_CONTEXT_STATUS_UNSAFE\x10\x04*\xa6\x01\n" +
+	"\x1dINTERACTION_STATUS_INCOMPLETE\x10\x06*\xa6\x01\n" +
 	"\x0fMediaResolution\x12 \n" +
 	"\x1cMEDIA_RESOLUTION_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14MEDIA_RESOLUTION_LOW\x10\x01\x12\x1b\n" +
@@ -5507,190 +3730,135 @@ func file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP() []byte {
 	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescData
 }
 
-var file_pkg_apis_v1alpha1_agent_service_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_pkg_apis_v1alpha1_agent_service_proto_msgTypes = make([]protoimpl.MessageInfo, 63)
+var file_pkg_apis_v1alpha1_agent_service_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_pkg_apis_v1alpha1_agent_service_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
 var file_pkg_apis_v1alpha1_agent_service_proto_goTypes = []any{
-	(InteractionStatus)(0),             // 0: ax.v1alpha1.InteractionStatus
-	(CodeExecutionLanguage)(0),         // 1: ax.v1alpha1.CodeExecutionLanguage
-	(GoogleSearchType)(0),              // 2: ax.v1alpha1.GoogleSearchType
-	(UrlContextStatus)(0),              // 3: ax.v1alpha1.UrlContextStatus
-	(MediaResolution)(0),               // 4: ax.v1alpha1.MediaResolution
-	(ThinkingLevel)(0),                 // 5: ax.v1alpha1.ThinkingLevel
-	(ThinkingSummaries)(0),             // 6: ax.v1alpha1.ThinkingSummaries
-	(*Interaction)(nil),                // 7: ax.v1alpha1.Interaction
-	(*InteractionError)(nil),           // 8: ax.v1alpha1.InteractionError
-	(*Step)(nil),                       // 9: ax.v1alpha1.Step
-	(*UserInputStep)(nil),              // 10: ax.v1alpha1.UserInputStep
-	(*ModelOutputStep)(nil),            // 11: ax.v1alpha1.ModelOutputStep
-	(*ThoughtStep)(nil),                // 12: ax.v1alpha1.ThoughtStep
-	(*FunctionCallStep)(nil),           // 13: ax.v1alpha1.FunctionCallStep
-	(*FunctionResultStep)(nil),         // 14: ax.v1alpha1.FunctionResultStep
-	(*CodeExecutionCallStep)(nil),      // 15: ax.v1alpha1.CodeExecutionCallStep
-	(*CodeExecutionCallArguments)(nil), // 16: ax.v1alpha1.CodeExecutionCallArguments
-	(*CodeExecutionResultStep)(nil),    // 17: ax.v1alpha1.CodeExecutionResultStep
-	(*FileSearchCallStep)(nil),         // 18: ax.v1alpha1.FileSearchCallStep
-	(*FileSearchResultStep)(nil),       // 19: ax.v1alpha1.FileSearchResultStep
-	(*GoogleMapsCallStep)(nil),         // 20: ax.v1alpha1.GoogleMapsCallStep
-	(*GoogleMapsCallArguments)(nil),    // 21: ax.v1alpha1.GoogleMapsCallArguments
-	(*GoogleMapsResultStep)(nil),       // 22: ax.v1alpha1.GoogleMapsResultStep
-	(*GoogleMapsResultItem)(nil),       // 23: ax.v1alpha1.GoogleMapsResultItem
-	(*GoogleMapsPlace)(nil),            // 24: ax.v1alpha1.GoogleMapsPlace
-	(*GoogleSearchCallStep)(nil),       // 25: ax.v1alpha1.GoogleSearchCallStep
-	(*GoogleSearchCallArguments)(nil),  // 26: ax.v1alpha1.GoogleSearchCallArguments
-	(*GoogleSearchResultStep)(nil),     // 27: ax.v1alpha1.GoogleSearchResultStep
-	(*GoogleSearchResultItem)(nil),     // 28: ax.v1alpha1.GoogleSearchResultItem
-	(*McpServerToolCallStep)(nil),      // 29: ax.v1alpha1.McpServerToolCallStep
-	(*McpServerToolResultStep)(nil),    // 30: ax.v1alpha1.McpServerToolResultStep
-	(*ProcessingCallStep)(nil),         // 31: ax.v1alpha1.ProcessingCallStep
-	(*ProcessingResultStep)(nil),       // 32: ax.v1alpha1.ProcessingResultStep
-	(*ToolSearchCallStep)(nil),         // 33: ax.v1alpha1.ToolSearchCallStep
-	(*ToolSearchCallArguments)(nil),    // 34: ax.v1alpha1.ToolSearchCallArguments
-	(*ToolSearchResultStep)(nil),       // 35: ax.v1alpha1.ToolSearchResultStep
-	(*UrlContextCallStep)(nil),         // 36: ax.v1alpha1.UrlContextCallStep
-	(*UrlContextCallArguments)(nil),    // 37: ax.v1alpha1.UrlContextCallArguments
-	(*UrlContextResultStep)(nil),       // 38: ax.v1alpha1.UrlContextResultStep
-	(*UrlContextResult)(nil),           // 39: ax.v1alpha1.UrlContextResult
-	(*Content)(nil),                    // 40: ax.v1alpha1.Content
-	(*TextContent)(nil),                // 41: ax.v1alpha1.TextContent
-	(*Annotation)(nil),                 // 42: ax.v1alpha1.Annotation
-	(*UrlCitation)(nil),                // 43: ax.v1alpha1.UrlCitation
-	(*FileCitation)(nil),               // 44: ax.v1alpha1.FileCitation
-	(*PlaceCitation)(nil),              // 45: ax.v1alpha1.PlaceCitation
-	(*ReviewSnippet)(nil),              // 46: ax.v1alpha1.ReviewSnippet
-	(*SpeechAnnotation)(nil),           // 47: ax.v1alpha1.SpeechAnnotation
-	(*WordInfo)(nil),                   // 48: ax.v1alpha1.WordInfo
-	(*ImageContent)(nil),               // 49: ax.v1alpha1.ImageContent
-	(*AudioContent)(nil),               // 50: ax.v1alpha1.AudioContent
-	(*DocumentContent)(nil),            // 51: ax.v1alpha1.DocumentContent
-	(*VideoContent)(nil),               // 52: ax.v1alpha1.VideoContent
-	(*Tool)(nil),                       // 53: ax.v1alpha1.Tool
-	(*FunctionDeclaration)(nil),        // 54: ax.v1alpha1.FunctionDeclaration
-	(*GenerationConfig)(nil),           // 55: ax.v1alpha1.GenerationConfig
-	(*InteractionEvent)(nil),           // 56: ax.v1alpha1.InteractionEvent
-	(*InteractionStatusUpdate)(nil),    // 57: ax.v1alpha1.InteractionStatusUpdate
-	(*StepStart)(nil),                  // 58: ax.v1alpha1.StepStart
-	(*StepDelta)(nil),                  // 59: ax.v1alpha1.StepDelta
-	(*TextDelta)(nil),                  // 60: ax.v1alpha1.TextDelta
-	(*TextAnnotationDelta)(nil),        // 61: ax.v1alpha1.TextAnnotationDelta
-	(*ThoughtSummaryDelta)(nil),        // 62: ax.v1alpha1.ThoughtSummaryDelta
-	(*ThoughtSignatureDelta)(nil),      // 63: ax.v1alpha1.ThoughtSignatureDelta
-	(*ArgumentsDelta)(nil),             // 64: ax.v1alpha1.ArgumentsDelta
-	(*StepStop)(nil),                   // 65: ax.v1alpha1.StepStop
-	(*CreateInteractionRequest)(nil),   // 66: ax.v1alpha1.CreateInteractionRequest
-	(*StreamInteractionRequest)(nil),   // 67: ax.v1alpha1.StreamInteractionRequest
-	(*GetInteractionRequest)(nil),      // 68: ax.v1alpha1.GetInteractionRequest
-	(*CancelInteractionRequest)(nil),   // 69: ax.v1alpha1.CancelInteractionRequest
-	(*timestamppb.Timestamp)(nil),      // 70: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),            // 71: google.protobuf.Struct
-	(*structpb.Value)(nil),             // 72: google.protobuf.Value
+	(InteractionStatus)(0),           // 0: ax.v1alpha1.InteractionStatus
+	(MediaResolution)(0),             // 1: ax.v1alpha1.MediaResolution
+	(ThinkingLevel)(0),               // 2: ax.v1alpha1.ThinkingLevel
+	(ThinkingSummaries)(0),           // 3: ax.v1alpha1.ThinkingSummaries
+	(*Interaction)(nil),              // 4: ax.v1alpha1.Interaction
+	(*InteractionError)(nil),         // 5: ax.v1alpha1.InteractionError
+	(*Step)(nil),                     // 6: ax.v1alpha1.Step
+	(*UserInputStep)(nil),            // 7: ax.v1alpha1.UserInputStep
+	(*ModelOutputStep)(nil),          // 8: ax.v1alpha1.ModelOutputStep
+	(*ThoughtStep)(nil),              // 9: ax.v1alpha1.ThoughtStep
+	(*FunctionCallStep)(nil),         // 10: ax.v1alpha1.FunctionCallStep
+	(*FunctionResultStep)(nil),       // 11: ax.v1alpha1.FunctionResultStep
+	(*McpServerToolCallStep)(nil),    // 12: ax.v1alpha1.McpServerToolCallStep
+	(*McpServerToolResultStep)(nil),  // 13: ax.v1alpha1.McpServerToolResultStep
+	(*Content)(nil),                  // 14: ax.v1alpha1.Content
+	(*TextContent)(nil),              // 15: ax.v1alpha1.TextContent
+	(*Annotation)(nil),               // 16: ax.v1alpha1.Annotation
+	(*UrlCitation)(nil),              // 17: ax.v1alpha1.UrlCitation
+	(*FileCitation)(nil),             // 18: ax.v1alpha1.FileCitation
+	(*PlaceCitation)(nil),            // 19: ax.v1alpha1.PlaceCitation
+	(*ReviewSnippet)(nil),            // 20: ax.v1alpha1.ReviewSnippet
+	(*SpeechAnnotation)(nil),         // 21: ax.v1alpha1.SpeechAnnotation
+	(*WordInfo)(nil),                 // 22: ax.v1alpha1.WordInfo
+	(*ImageContent)(nil),             // 23: ax.v1alpha1.ImageContent
+	(*AudioContent)(nil),             // 24: ax.v1alpha1.AudioContent
+	(*DocumentContent)(nil),          // 25: ax.v1alpha1.DocumentContent
+	(*VideoContent)(nil),             // 26: ax.v1alpha1.VideoContent
+	(*Tool)(nil),                     // 27: ax.v1alpha1.Tool
+	(*FunctionDeclaration)(nil),      // 28: ax.v1alpha1.FunctionDeclaration
+	(*GenerationConfig)(nil),         // 29: ax.v1alpha1.GenerationConfig
+	(*InteractionEvent)(nil),         // 30: ax.v1alpha1.InteractionEvent
+	(*InteractionStatusUpdate)(nil),  // 31: ax.v1alpha1.InteractionStatusUpdate
+	(*StepStart)(nil),                // 32: ax.v1alpha1.StepStart
+	(*StepDelta)(nil),                // 33: ax.v1alpha1.StepDelta
+	(*TextDelta)(nil),                // 34: ax.v1alpha1.TextDelta
+	(*TextAnnotationDelta)(nil),      // 35: ax.v1alpha1.TextAnnotationDelta
+	(*ThoughtSummaryDelta)(nil),      // 36: ax.v1alpha1.ThoughtSummaryDelta
+	(*ThoughtSignatureDelta)(nil),    // 37: ax.v1alpha1.ThoughtSignatureDelta
+	(*ArgumentsDelta)(nil),           // 38: ax.v1alpha1.ArgumentsDelta
+	(*StepStop)(nil),                 // 39: ax.v1alpha1.StepStop
+	(*CreateInteractionRequest)(nil), // 40: ax.v1alpha1.CreateInteractionRequest
+	(*StreamInteractionRequest)(nil), // 41: ax.v1alpha1.StreamInteractionRequest
+	(*GetInteractionRequest)(nil),    // 42: ax.v1alpha1.GetInteractionRequest
+	(*CancelInteractionRequest)(nil), // 43: ax.v1alpha1.CancelInteractionRequest
+	(*timestamppb.Timestamp)(nil),    // 44: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),          // 45: google.protobuf.Struct
+	(*structpb.Value)(nil),           // 46: google.protobuf.Value
 }
 var file_pkg_apis_v1alpha1_agent_service_proto_depIdxs = []int32{
 	0,  // 0: ax.v1alpha1.Interaction.status:type_name -> ax.v1alpha1.InteractionStatus
-	9,  // 1: ax.v1alpha1.Interaction.steps:type_name -> ax.v1alpha1.Step
-	8,  // 2: ax.v1alpha1.Interaction.error:type_name -> ax.v1alpha1.InteractionError
-	70, // 3: ax.v1alpha1.Interaction.create_time:type_name -> google.protobuf.Timestamp
-	70, // 4: ax.v1alpha1.Interaction.update_time:type_name -> google.protobuf.Timestamp
-	10, // 5: ax.v1alpha1.Step.user_input:type_name -> ax.v1alpha1.UserInputStep
-	11, // 6: ax.v1alpha1.Step.model_output:type_name -> ax.v1alpha1.ModelOutputStep
-	12, // 7: ax.v1alpha1.Step.thought:type_name -> ax.v1alpha1.ThoughtStep
-	13, // 8: ax.v1alpha1.Step.function_call:type_name -> ax.v1alpha1.FunctionCallStep
-	14, // 9: ax.v1alpha1.Step.function_result:type_name -> ax.v1alpha1.FunctionResultStep
-	15, // 10: ax.v1alpha1.Step.code_execution_call:type_name -> ax.v1alpha1.CodeExecutionCallStep
-	17, // 11: ax.v1alpha1.Step.code_execution_result:type_name -> ax.v1alpha1.CodeExecutionResultStep
-	18, // 12: ax.v1alpha1.Step.file_search_call:type_name -> ax.v1alpha1.FileSearchCallStep
-	19, // 13: ax.v1alpha1.Step.file_search_result:type_name -> ax.v1alpha1.FileSearchResultStep
-	20, // 14: ax.v1alpha1.Step.google_maps_call:type_name -> ax.v1alpha1.GoogleMapsCallStep
-	22, // 15: ax.v1alpha1.Step.google_maps_result:type_name -> ax.v1alpha1.GoogleMapsResultStep
-	25, // 16: ax.v1alpha1.Step.google_search_call:type_name -> ax.v1alpha1.GoogleSearchCallStep
-	27, // 17: ax.v1alpha1.Step.google_search_result:type_name -> ax.v1alpha1.GoogleSearchResultStep
-	29, // 18: ax.v1alpha1.Step.mcp_server_tool_call:type_name -> ax.v1alpha1.McpServerToolCallStep
-	30, // 19: ax.v1alpha1.Step.mcp_server_tool_result:type_name -> ax.v1alpha1.McpServerToolResultStep
-	31, // 20: ax.v1alpha1.Step.processing_call:type_name -> ax.v1alpha1.ProcessingCallStep
-	32, // 21: ax.v1alpha1.Step.processing_result:type_name -> ax.v1alpha1.ProcessingResultStep
-	33, // 22: ax.v1alpha1.Step.tool_search_call:type_name -> ax.v1alpha1.ToolSearchCallStep
-	35, // 23: ax.v1alpha1.Step.tool_search_result:type_name -> ax.v1alpha1.ToolSearchResultStep
-	36, // 24: ax.v1alpha1.Step.url_context_call:type_name -> ax.v1alpha1.UrlContextCallStep
-	38, // 25: ax.v1alpha1.Step.url_context_result:type_name -> ax.v1alpha1.UrlContextResultStep
-	40, // 26: ax.v1alpha1.UserInputStep.content:type_name -> ax.v1alpha1.Content
-	40, // 27: ax.v1alpha1.ModelOutputStep.content:type_name -> ax.v1alpha1.Content
-	40, // 28: ax.v1alpha1.ThoughtStep.summary:type_name -> ax.v1alpha1.Content
-	71, // 29: ax.v1alpha1.FunctionCallStep.arguments:type_name -> google.protobuf.Struct
-	72, // 30: ax.v1alpha1.FunctionResultStep.result:type_name -> google.protobuf.Value
-	16, // 31: ax.v1alpha1.CodeExecutionCallStep.arguments:type_name -> ax.v1alpha1.CodeExecutionCallArguments
-	1,  // 32: ax.v1alpha1.CodeExecutionCallArguments.language:type_name -> ax.v1alpha1.CodeExecutionLanguage
-	72, // 33: ax.v1alpha1.CodeExecutionResultStep.result:type_name -> google.protobuf.Value
-	21, // 34: ax.v1alpha1.GoogleMapsCallStep.arguments:type_name -> ax.v1alpha1.GoogleMapsCallArguments
-	23, // 35: ax.v1alpha1.GoogleMapsResultStep.result:type_name -> ax.v1alpha1.GoogleMapsResultItem
-	24, // 36: ax.v1alpha1.GoogleMapsResultItem.places:type_name -> ax.v1alpha1.GoogleMapsPlace
-	46, // 37: ax.v1alpha1.GoogleMapsPlace.review_snippets:type_name -> ax.v1alpha1.ReviewSnippet
-	26, // 38: ax.v1alpha1.GoogleSearchCallStep.arguments:type_name -> ax.v1alpha1.GoogleSearchCallArguments
-	2,  // 39: ax.v1alpha1.GoogleSearchCallStep.search_type:type_name -> ax.v1alpha1.GoogleSearchType
-	28, // 40: ax.v1alpha1.GoogleSearchResultStep.result:type_name -> ax.v1alpha1.GoogleSearchResultItem
-	71, // 41: ax.v1alpha1.McpServerToolCallStep.arguments:type_name -> google.protobuf.Struct
-	72, // 42: ax.v1alpha1.McpServerToolResultStep.result:type_name -> google.protobuf.Value
-	34, // 43: ax.v1alpha1.ToolSearchCallStep.arguments:type_name -> ax.v1alpha1.ToolSearchCallArguments
-	54, // 44: ax.v1alpha1.ToolSearchResultStep.result:type_name -> ax.v1alpha1.FunctionDeclaration
-	37, // 45: ax.v1alpha1.UrlContextCallStep.arguments:type_name -> ax.v1alpha1.UrlContextCallArguments
-	39, // 46: ax.v1alpha1.UrlContextResultStep.result:type_name -> ax.v1alpha1.UrlContextResult
-	3,  // 47: ax.v1alpha1.UrlContextResult.status:type_name -> ax.v1alpha1.UrlContextStatus
-	41, // 48: ax.v1alpha1.Content.text:type_name -> ax.v1alpha1.TextContent
-	49, // 49: ax.v1alpha1.Content.image:type_name -> ax.v1alpha1.ImageContent
-	50, // 50: ax.v1alpha1.Content.audio:type_name -> ax.v1alpha1.AudioContent
-	51, // 51: ax.v1alpha1.Content.document:type_name -> ax.v1alpha1.DocumentContent
-	52, // 52: ax.v1alpha1.Content.video:type_name -> ax.v1alpha1.VideoContent
-	42, // 53: ax.v1alpha1.TextContent.annotations:type_name -> ax.v1alpha1.Annotation
-	43, // 54: ax.v1alpha1.Annotation.url_citation:type_name -> ax.v1alpha1.UrlCitation
-	44, // 55: ax.v1alpha1.Annotation.file_citation:type_name -> ax.v1alpha1.FileCitation
-	45, // 56: ax.v1alpha1.Annotation.place_citation:type_name -> ax.v1alpha1.PlaceCitation
-	47, // 57: ax.v1alpha1.Annotation.speech_metadata:type_name -> ax.v1alpha1.SpeechAnnotation
-	48, // 58: ax.v1alpha1.Annotation.word_info:type_name -> ax.v1alpha1.WordInfo
-	71, // 59: ax.v1alpha1.FileCitation.custom_metadata:type_name -> google.protobuf.Struct
-	46, // 60: ax.v1alpha1.PlaceCitation.review_snippets:type_name -> ax.v1alpha1.ReviewSnippet
-	4,  // 61: ax.v1alpha1.ImageContent.resolution:type_name -> ax.v1alpha1.MediaResolution
-	4,  // 62: ax.v1alpha1.DocumentContent.resolution:type_name -> ax.v1alpha1.MediaResolution
-	4,  // 63: ax.v1alpha1.VideoContent.resolution:type_name -> ax.v1alpha1.MediaResolution
-	54, // 64: ax.v1alpha1.Tool.function:type_name -> ax.v1alpha1.FunctionDeclaration
-	71, // 65: ax.v1alpha1.FunctionDeclaration.parameters:type_name -> google.protobuf.Struct
-	5,  // 66: ax.v1alpha1.GenerationConfig.thinking_level:type_name -> ax.v1alpha1.ThinkingLevel
-	6,  // 67: ax.v1alpha1.GenerationConfig.thinking_summaries:type_name -> ax.v1alpha1.ThinkingSummaries
-	7,  // 68: ax.v1alpha1.InteractionEvent.interaction_created:type_name -> ax.v1alpha1.Interaction
-	57, // 69: ax.v1alpha1.InteractionEvent.status_update:type_name -> ax.v1alpha1.InteractionStatusUpdate
-	58, // 70: ax.v1alpha1.InteractionEvent.step_start:type_name -> ax.v1alpha1.StepStart
-	59, // 71: ax.v1alpha1.InteractionEvent.step_delta:type_name -> ax.v1alpha1.StepDelta
-	65, // 72: ax.v1alpha1.InteractionEvent.step_stop:type_name -> ax.v1alpha1.StepStop
-	7,  // 73: ax.v1alpha1.InteractionEvent.interaction_completed:type_name -> ax.v1alpha1.Interaction
-	8,  // 74: ax.v1alpha1.InteractionEvent.error:type_name -> ax.v1alpha1.InteractionError
-	0,  // 75: ax.v1alpha1.InteractionStatusUpdate.status:type_name -> ax.v1alpha1.InteractionStatus
-	9,  // 76: ax.v1alpha1.StepStart.step:type_name -> ax.v1alpha1.Step
-	60, // 77: ax.v1alpha1.StepDelta.text:type_name -> ax.v1alpha1.TextDelta
-	61, // 78: ax.v1alpha1.StepDelta.text_annotation_delta:type_name -> ax.v1alpha1.TextAnnotationDelta
-	49, // 79: ax.v1alpha1.StepDelta.image:type_name -> ax.v1alpha1.ImageContent
-	50, // 80: ax.v1alpha1.StepDelta.audio:type_name -> ax.v1alpha1.AudioContent
-	51, // 81: ax.v1alpha1.StepDelta.document:type_name -> ax.v1alpha1.DocumentContent
-	52, // 82: ax.v1alpha1.StepDelta.video:type_name -> ax.v1alpha1.VideoContent
-	62, // 83: ax.v1alpha1.StepDelta.thought_summary:type_name -> ax.v1alpha1.ThoughtSummaryDelta
-	63, // 84: ax.v1alpha1.StepDelta.thought_signature:type_name -> ax.v1alpha1.ThoughtSignatureDelta
-	64, // 85: ax.v1alpha1.StepDelta.arguments_delta:type_name -> ax.v1alpha1.ArgumentsDelta
-	14, // 86: ax.v1alpha1.StepDelta.function_result:type_name -> ax.v1alpha1.FunctionResultStep
-	42, // 87: ax.v1alpha1.TextAnnotationDelta.annotations:type_name -> ax.v1alpha1.Annotation
-	40, // 88: ax.v1alpha1.ThoughtSummaryDelta.content:type_name -> ax.v1alpha1.Content
-	9,  // 89: ax.v1alpha1.CreateInteractionRequest.inputs:type_name -> ax.v1alpha1.Step
-	55, // 90: ax.v1alpha1.CreateInteractionRequest.generation_config:type_name -> ax.v1alpha1.GenerationConfig
-	53, // 91: ax.v1alpha1.CreateInteractionRequest.tools:type_name -> ax.v1alpha1.Tool
-	66, // 92: ax.v1alpha1.StreamInteractionRequest.request:type_name -> ax.v1alpha1.CreateInteractionRequest
-	66, // 93: ax.v1alpha1.AgentService.CreateInteraction:input_type -> ax.v1alpha1.CreateInteractionRequest
-	67, // 94: ax.v1alpha1.AgentService.StreamInteraction:input_type -> ax.v1alpha1.StreamInteractionRequest
-	68, // 95: ax.v1alpha1.AgentService.GetInteraction:input_type -> ax.v1alpha1.GetInteractionRequest
-	69, // 96: ax.v1alpha1.AgentService.CancelInteraction:input_type -> ax.v1alpha1.CancelInteractionRequest
-	7,  // 97: ax.v1alpha1.AgentService.CreateInteraction:output_type -> ax.v1alpha1.Interaction
-	56, // 98: ax.v1alpha1.AgentService.StreamInteraction:output_type -> ax.v1alpha1.InteractionEvent
-	7,  // 99: ax.v1alpha1.AgentService.GetInteraction:output_type -> ax.v1alpha1.Interaction
-	7,  // 100: ax.v1alpha1.AgentService.CancelInteraction:output_type -> ax.v1alpha1.Interaction
-	97, // [97:101] is the sub-list for method output_type
-	93, // [93:97] is the sub-list for method input_type
-	93, // [93:93] is the sub-list for extension type_name
-	93, // [93:93] is the sub-list for extension extendee
-	0,  // [0:93] is the sub-list for field type_name
+	6,  // 1: ax.v1alpha1.Interaction.steps:type_name -> ax.v1alpha1.Step
+	5,  // 2: ax.v1alpha1.Interaction.error:type_name -> ax.v1alpha1.InteractionError
+	44, // 3: ax.v1alpha1.Interaction.create_time:type_name -> google.protobuf.Timestamp
+	44, // 4: ax.v1alpha1.Interaction.update_time:type_name -> google.protobuf.Timestamp
+	7,  // 5: ax.v1alpha1.Step.user_input:type_name -> ax.v1alpha1.UserInputStep
+	8,  // 6: ax.v1alpha1.Step.model_output:type_name -> ax.v1alpha1.ModelOutputStep
+	9,  // 7: ax.v1alpha1.Step.thought:type_name -> ax.v1alpha1.ThoughtStep
+	10, // 8: ax.v1alpha1.Step.function_call:type_name -> ax.v1alpha1.FunctionCallStep
+	11, // 9: ax.v1alpha1.Step.function_result:type_name -> ax.v1alpha1.FunctionResultStep
+	12, // 10: ax.v1alpha1.Step.mcp_server_tool_call:type_name -> ax.v1alpha1.McpServerToolCallStep
+	13, // 11: ax.v1alpha1.Step.mcp_server_tool_result:type_name -> ax.v1alpha1.McpServerToolResultStep
+	14, // 12: ax.v1alpha1.UserInputStep.content:type_name -> ax.v1alpha1.Content
+	14, // 13: ax.v1alpha1.ModelOutputStep.content:type_name -> ax.v1alpha1.Content
+	14, // 14: ax.v1alpha1.ThoughtStep.summary:type_name -> ax.v1alpha1.Content
+	45, // 15: ax.v1alpha1.FunctionCallStep.arguments:type_name -> google.protobuf.Struct
+	46, // 16: ax.v1alpha1.FunctionResultStep.result:type_name -> google.protobuf.Value
+	45, // 17: ax.v1alpha1.McpServerToolCallStep.arguments:type_name -> google.protobuf.Struct
+	46, // 18: ax.v1alpha1.McpServerToolResultStep.result:type_name -> google.protobuf.Value
+	15, // 19: ax.v1alpha1.Content.text:type_name -> ax.v1alpha1.TextContent
+	23, // 20: ax.v1alpha1.Content.image:type_name -> ax.v1alpha1.ImageContent
+	24, // 21: ax.v1alpha1.Content.audio:type_name -> ax.v1alpha1.AudioContent
+	25, // 22: ax.v1alpha1.Content.document:type_name -> ax.v1alpha1.DocumentContent
+	26, // 23: ax.v1alpha1.Content.video:type_name -> ax.v1alpha1.VideoContent
+	16, // 24: ax.v1alpha1.TextContent.annotations:type_name -> ax.v1alpha1.Annotation
+	17, // 25: ax.v1alpha1.Annotation.url_citation:type_name -> ax.v1alpha1.UrlCitation
+	18, // 26: ax.v1alpha1.Annotation.file_citation:type_name -> ax.v1alpha1.FileCitation
+	19, // 27: ax.v1alpha1.Annotation.place_citation:type_name -> ax.v1alpha1.PlaceCitation
+	21, // 28: ax.v1alpha1.Annotation.speech_metadata:type_name -> ax.v1alpha1.SpeechAnnotation
+	22, // 29: ax.v1alpha1.Annotation.word_info:type_name -> ax.v1alpha1.WordInfo
+	45, // 30: ax.v1alpha1.FileCitation.custom_metadata:type_name -> google.protobuf.Struct
+	20, // 31: ax.v1alpha1.PlaceCitation.review_snippets:type_name -> ax.v1alpha1.ReviewSnippet
+	1,  // 32: ax.v1alpha1.ImageContent.resolution:type_name -> ax.v1alpha1.MediaResolution
+	1,  // 33: ax.v1alpha1.DocumentContent.resolution:type_name -> ax.v1alpha1.MediaResolution
+	1,  // 34: ax.v1alpha1.VideoContent.resolution:type_name -> ax.v1alpha1.MediaResolution
+	28, // 35: ax.v1alpha1.Tool.function:type_name -> ax.v1alpha1.FunctionDeclaration
+	45, // 36: ax.v1alpha1.FunctionDeclaration.parameters:type_name -> google.protobuf.Struct
+	2,  // 37: ax.v1alpha1.GenerationConfig.thinking_level:type_name -> ax.v1alpha1.ThinkingLevel
+	3,  // 38: ax.v1alpha1.GenerationConfig.thinking_summaries:type_name -> ax.v1alpha1.ThinkingSummaries
+	4,  // 39: ax.v1alpha1.InteractionEvent.interaction_created:type_name -> ax.v1alpha1.Interaction
+	31, // 40: ax.v1alpha1.InteractionEvent.status_update:type_name -> ax.v1alpha1.InteractionStatusUpdate
+	32, // 41: ax.v1alpha1.InteractionEvent.step_start:type_name -> ax.v1alpha1.StepStart
+	33, // 42: ax.v1alpha1.InteractionEvent.step_delta:type_name -> ax.v1alpha1.StepDelta
+	39, // 43: ax.v1alpha1.InteractionEvent.step_stop:type_name -> ax.v1alpha1.StepStop
+	4,  // 44: ax.v1alpha1.InteractionEvent.interaction_completed:type_name -> ax.v1alpha1.Interaction
+	5,  // 45: ax.v1alpha1.InteractionEvent.error:type_name -> ax.v1alpha1.InteractionError
+	0,  // 46: ax.v1alpha1.InteractionStatusUpdate.status:type_name -> ax.v1alpha1.InteractionStatus
+	6,  // 47: ax.v1alpha1.StepStart.step:type_name -> ax.v1alpha1.Step
+	34, // 48: ax.v1alpha1.StepDelta.text:type_name -> ax.v1alpha1.TextDelta
+	35, // 49: ax.v1alpha1.StepDelta.text_annotation_delta:type_name -> ax.v1alpha1.TextAnnotationDelta
+	23, // 50: ax.v1alpha1.StepDelta.image:type_name -> ax.v1alpha1.ImageContent
+	24, // 51: ax.v1alpha1.StepDelta.audio:type_name -> ax.v1alpha1.AudioContent
+	25, // 52: ax.v1alpha1.StepDelta.document:type_name -> ax.v1alpha1.DocumentContent
+	26, // 53: ax.v1alpha1.StepDelta.video:type_name -> ax.v1alpha1.VideoContent
+	36, // 54: ax.v1alpha1.StepDelta.thought_summary:type_name -> ax.v1alpha1.ThoughtSummaryDelta
+	37, // 55: ax.v1alpha1.StepDelta.thought_signature:type_name -> ax.v1alpha1.ThoughtSignatureDelta
+	38, // 56: ax.v1alpha1.StepDelta.arguments_delta:type_name -> ax.v1alpha1.ArgumentsDelta
+	11, // 57: ax.v1alpha1.StepDelta.function_result:type_name -> ax.v1alpha1.FunctionResultStep
+	16, // 58: ax.v1alpha1.TextAnnotationDelta.annotations:type_name -> ax.v1alpha1.Annotation
+	14, // 59: ax.v1alpha1.ThoughtSummaryDelta.content:type_name -> ax.v1alpha1.Content
+	6,  // 60: ax.v1alpha1.CreateInteractionRequest.inputs:type_name -> ax.v1alpha1.Step
+	29, // 61: ax.v1alpha1.CreateInteractionRequest.generation_config:type_name -> ax.v1alpha1.GenerationConfig
+	27, // 62: ax.v1alpha1.CreateInteractionRequest.tools:type_name -> ax.v1alpha1.Tool
+	40, // 63: ax.v1alpha1.StreamInteractionRequest.request:type_name -> ax.v1alpha1.CreateInteractionRequest
+	40, // 64: ax.v1alpha1.AgentService.CreateInteraction:input_type -> ax.v1alpha1.CreateInteractionRequest
+	41, // 65: ax.v1alpha1.AgentService.StreamInteraction:input_type -> ax.v1alpha1.StreamInteractionRequest
+	42, // 66: ax.v1alpha1.AgentService.GetInteraction:input_type -> ax.v1alpha1.GetInteractionRequest
+	43, // 67: ax.v1alpha1.AgentService.CancelInteraction:input_type -> ax.v1alpha1.CancelInteractionRequest
+	4,  // 68: ax.v1alpha1.AgentService.CreateInteraction:output_type -> ax.v1alpha1.Interaction
+	30, // 69: ax.v1alpha1.AgentService.StreamInteraction:output_type -> ax.v1alpha1.InteractionEvent
+	4,  // 70: ax.v1alpha1.AgentService.GetInteraction:output_type -> ax.v1alpha1.Interaction
+	4,  // 71: ax.v1alpha1.AgentService.CancelInteraction:output_type -> ax.v1alpha1.Interaction
+	68, // [68:72] is the sub-list for method output_type
+	64, // [64:68] is the sub-list for method input_type
+	64, // [64:64] is the sub-list for extension type_name
+	64, // [64:64] is the sub-list for extension extendee
+	0,  // [0:64] is the sub-list for field type_name
 }
 
 func init() { file_pkg_apis_v1alpha1_agent_service_proto_init() }
@@ -5704,57 +3872,43 @@ func file_pkg_apis_v1alpha1_agent_service_proto_init() {
 		(*Step_Thought)(nil),
 		(*Step_FunctionCall)(nil),
 		(*Step_FunctionResult)(nil),
-		(*Step_CodeExecutionCall)(nil),
-		(*Step_CodeExecutionResult)(nil),
-		(*Step_FileSearchCall)(nil),
-		(*Step_FileSearchResult)(nil),
-		(*Step_GoogleMapsCall)(nil),
-		(*Step_GoogleMapsResult)(nil),
-		(*Step_GoogleSearchCall)(nil),
-		(*Step_GoogleSearchResult)(nil),
 		(*Step_McpServerToolCall)(nil),
 		(*Step_McpServerToolResult)(nil),
-		(*Step_ProcessingCall)(nil),
-		(*Step_ProcessingResult)(nil),
-		(*Step_ToolSearchCall)(nil),
-		(*Step_ToolSearchResult)(nil),
-		(*Step_UrlContextCall)(nil),
-		(*Step_UrlContextResult)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[33].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10].OneofWrappers = []any{
 		(*Content_Text)(nil),
 		(*Content_Image)(nil),
 		(*Content_Audio)(nil),
 		(*Content_Document)(nil),
 		(*Content_Video)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[35].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[12].OneofWrappers = []any{
 		(*Annotation_UrlCitation)(nil),
 		(*Annotation_FileCitation)(nil),
 		(*Annotation_PlaceCitation)(nil),
 		(*Annotation_SpeechMetadata)(nil),
 		(*Annotation_WordInfo)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[42].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[19].OneofWrappers = []any{
 		(*ImageContent_Data)(nil),
 		(*ImageContent_Uri)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[43].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[20].OneofWrappers = []any{
 		(*AudioContent_Data)(nil),
 		(*AudioContent_Uri)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[44].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[21].OneofWrappers = []any{
 		(*DocumentContent_Data)(nil),
 		(*DocumentContent_Uri)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[45].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[22].OneofWrappers = []any{
 		(*VideoContent_Data)(nil),
 		(*VideoContent_Uri)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[46].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[23].OneofWrappers = []any{
 		(*Tool_Function)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[49].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[26].OneofWrappers = []any{
 		(*InteractionEvent_InteractionCreated)(nil),
 		(*InteractionEvent_StatusUpdate)(nil),
 		(*InteractionEvent_StepStart)(nil),
@@ -5763,7 +3917,7 @@ func file_pkg_apis_v1alpha1_agent_service_proto_init() {
 		(*InteractionEvent_InteractionCompleted)(nil),
 		(*InteractionEvent_Error)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[52].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[29].OneofWrappers = []any{
 		(*StepDelta_Text)(nil),
 		(*StepDelta_TextAnnotationDelta)(nil),
 		(*StepDelta_Image)(nil),
@@ -5780,8 +3934,8 @@ func file_pkg_apis_v1alpha1_agent_service_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_apis_v1alpha1_agent_service_proto_rawDesc), len(file_pkg_apis_v1alpha1_agent_service_proto_rawDesc)),
-			NumEnums:      7,
-			NumMessages:   63,
+			NumEnums:      4,
+			NumMessages:   40,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
