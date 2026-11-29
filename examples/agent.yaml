@@ -1,0 +1,90 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# An Agent served by ax-server's built-in default agent over
+# InteractionsService, with the Workspace it works in and the Gateway its
+# traffic goes through. Each interaction is one Gemini model turn.
+#
+# Create the Secret with the Gemini API key first; the Agent and the Gateway
+# read it:
+#
+#   kubectl create secret generic gemini-api-secret \
+#     --from-literal=GEMINI_API_KEY="$GEMINI_API_KEY"
+#   ax apply -f examples/agent.yaml
+#   ax describe agent test-agent
+#
+# Talk to it with grpcurl through the tunnel ax opened (`ax tunnel list`
+# shows its local port):
+#
+#   grpcurl -plaintext -import-path . \
+#     -proto pkg/apis/v1alpha1/interactions_service.proto \
+#     -d '{"atespace":"default","agent":"test-agent","inputs":[{"userInput":{"content":[{"text":{"text":"What is the capital of France?"}}]}}]}' \
+#     localhost:<port> ax.v1alpha1.InteractionsService/CreateInteraction
+#
+# Interactions are stateless: to continue a conversation, send the earlier
+# userInput and modelOutput steps followed by the new userInput.
+# examples/agentclient is a Go client that does this:
+#
+#   go run ./examples/agentclient -agent test-agent
+apiVersion: ax.io/v1alpha1
+kind: Workspace
+metadata:
+  name: test-ws
+  atespace: default
+spec:
+  profile:
+    image: "ghcr.io/google/ax/ax-runner@sha256:0937ebe5ad2d8db6bb25e88ded44d2d65de1b1bd8f0a9a97c6bb3787407d9947"
+  setup:
+    files:
+      - path: "AGENTS.md"
+        content: |
+          # Test Agent
+          Answer questions in one sentence.
+---
+# Only Gemini is reachable. The egress gateway injects the API key from the
+# Secret, so the sandbox never holds it.
+apiVersion: ax.io/v1alpha1
+kind: Gateway
+metadata:
+  name: test-agent-gw
+  atespace: default
+spec:
+  egress:
+    - https:
+        hostnames: ["generativelanguage.googleapis.com"]
+        effects:
+          replaceHeaders:
+            - header: x-goog-api-key
+              credentialUri: "ate-secret://k8s.io/default/default/gemini-api-secret/GEMINI_API_KEY"
+---
+apiVersion: ax.io/v1alpha1
+kind: Agent
+metadata:
+  name: test-agent
+  atespace: default
+spec:
+  displayName: Test Agent
+  description: Answers questions in one sentence.
+  workspace:
+    name: test-ws
+  model:
+    provider: google
+    model: gemini-3.8-flash
+    secretKey:
+      name: gemini-api-secret
+      key: GEMINI_API_KEY
+    parameters:
+      systemInstruction: You are a terse assistant. Answer in one sentence.
+  gateway:
+    name: test-agent-gw

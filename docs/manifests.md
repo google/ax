@@ -318,3 +318,5 @@ spec:
 - `gateway` is optional. An agent without one has no external network access.
 
 Agents are served by ax-server and kept in its store, like the other kinds; AX does not create any Kubernetes object for them. An Agent is only stored for now: applying one does not start Tasks.
+
+[`examples/agent.yaml`](../examples/agent.yaml) is an Agent you can talk to through `InteractionsService`.
