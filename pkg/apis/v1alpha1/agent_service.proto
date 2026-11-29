@@ -45,13 +45,8 @@ service AgentService {
   // agent produces them. The stream ends after interaction_complete or error.
   rpc StreamInteraction(StreamInteractionRequest) returns (stream InteractionEvent);
 
-  // Gets an interaction.
+  // Gets an interaction, for example to follow a background interaction.
   rpc GetInteraction(GetInteractionRequest) returns (Interaction);
-
-  // Streams the events of an existing interaction, starting after
-  // last_event_id, so a client can reconnect to an interrupted stream or
-  // follow a background interaction.
-  rpc WatchInteraction(WatchInteractionRequest) returns (stream InteractionEvent);
 
   // Cancels an interaction that is in progress or requires action.
   rpc CancelInteraction(CancelInteractionRequest) returns (Interaction);
@@ -78,11 +73,10 @@ message Interaction {
   repeated Content input = 8;
   // Content the agent produced, in order.
   repeated Content outputs = 9;
-  Usage usage = 10;
   // Set when status is INTERACTION_STATUS_FAILED.
-  InteractionError error = 11;
-  google.protobuf.Timestamp create_time = 12;
-  google.protobuf.Timestamp update_time = 13;
+  InteractionError error = 10;
+  google.protobuf.Timestamp create_time = 11;
+  google.protobuf.Timestamp update_time = 12;
 }
 
 enum InteractionStatus {
@@ -103,16 +97,6 @@ message InteractionError {
   // Machine-readable reason, for example "MODEL_UNAVAILABLE".
   string code = 1;
   string message = 2;
-}
-
-// Usage counts the tokens an interaction used.
-message Usage {
-  int32 total_input_tokens = 1;
-  int32 total_output_tokens = 2;
-  int32 total_thought_tokens = 3;
-  int32 total_cached_tokens = 4;
-  int32 total_tool_use_tokens = 5;
-  int32 total_tokens = 6;
 }
 
 // Content is one item of input or output. Exactly one field is set; its name
@@ -245,8 +229,7 @@ enum ThinkingSummaries {
 // streamed by index into Interaction.outputs: content_start opens one,
 // content_delta adds to it, and content_stop closes it.
 message InteractionEvent {
-  // ID to pass as WatchInteractionRequest.last_event_id to resume after this
-  // event.
+  // ID of the event, unique within the interaction.
   string event_id = 1;
   oneof type {
     // The interaction was created. Its outputs are empty.
@@ -255,7 +238,7 @@ message InteractionEvent {
     ContentStart content_start = 4;
     ContentDelta content_delta = 5;
     ContentStop content_stop = 6;
-    // The interaction stopped; it holds every output and the usage.
+    // The interaction stopped; it holds every output.
     Interaction interaction_complete = 7;
     InteractionError error = 8;
   }
@@ -326,17 +309,6 @@ message GetInteractionRequest {
   string agent = 2;
   // +k8s:required
   string id = 3;
-}
-
-message WatchInteractionRequest {
-  string atespace = 1;
-  // +k8s:required
-  string agent = 2;
-  // +k8s:required
-  string id = 3;
-  // Resume after this event. If empty, the stream starts with
-  // interaction_start.
-  string last_event_id = 4;
 }
 
 message CancelInteractionRequest {

@@ -36,7 +36,6 @@ const (
 	AgentService_CreateInteraction_FullMethodName = "/ax.v1alpha1.AgentService/CreateInteraction"
 	AgentService_StreamInteraction_FullMethodName = "/ax.v1alpha1.AgentService/StreamInteraction"
 	AgentService_GetInteraction_FullMethodName    = "/ax.v1alpha1.AgentService/GetInteraction"
-	AgentService_WatchInteraction_FullMethodName  = "/ax.v1alpha1.AgentService/WatchInteraction"
 	AgentService_CancelInteraction_FullMethodName = "/ax.v1alpha1.AgentService/CancelInteraction"
 )
 
@@ -65,12 +64,8 @@ type AgentServiceClient interface {
 	// Creates an interaction like CreateInteraction, streaming its events as the
 	// agent produces them. The stream ends after interaction_complete or error.
 	StreamInteraction(ctx context.Context, in *StreamInteractionRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[InteractionEvent], error)
-	// Gets an interaction.
+	// Gets an interaction, for example to follow a background interaction.
 	GetInteraction(ctx context.Context, in *GetInteractionRequest, opts ...grpc.CallOption) (*Interaction, error)
-	// Streams the events of an existing interaction, starting after
-	// last_event_id, so a client can reconnect to an interrupted stream or
-	// follow a background interaction.
-	WatchInteraction(ctx context.Context, in *WatchInteractionRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[InteractionEvent], error)
 	// Cancels an interaction that is in progress or requires action.
 	CancelInteraction(ctx context.Context, in *CancelInteractionRequest, opts ...grpc.CallOption) (*Interaction, error)
 }
@@ -122,25 +117,6 @@ func (c *agentServiceClient) GetInteraction(ctx context.Context, in *GetInteract
 	return out, nil
 }
 
-func (c *agentServiceClient) WatchInteraction(ctx context.Context, in *WatchInteractionRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[InteractionEvent], error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &AgentService_ServiceDesc.Streams[1], AgentService_WatchInteraction_FullMethodName, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	x := &grpc.GenericClientStream[WatchInteractionRequest, InteractionEvent]{ClientStream: stream}
-	if err := x.ClientStream.SendMsg(in); err != nil {
-		return nil, err
-	}
-	if err := x.ClientStream.CloseSend(); err != nil {
-		return nil, err
-	}
-	return x, nil
-}
-
-// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
-type AgentService_WatchInteractionClient = grpc.ServerStreamingClient[InteractionEvent]
-
 func (c *agentServiceClient) CancelInteraction(ctx context.Context, in *CancelInteractionRequest, opts ...grpc.CallOption) (*Interaction, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Interaction)
@@ -176,12 +152,8 @@ type AgentServiceServer interface {
 	// Creates an interaction like CreateInteraction, streaming its events as the
 	// agent produces them. The stream ends after interaction_complete or error.
 	StreamInteraction(*StreamInteractionRequest, grpc.ServerStreamingServer[InteractionEvent]) error
-	// Gets an interaction.
+	// Gets an interaction, for example to follow a background interaction.
 	GetInteraction(context.Context, *GetInteractionRequest) (*Interaction, error)
-	// Streams the events of an existing interaction, starting after
-	// last_event_id, so a client can reconnect to an interrupted stream or
-	// follow a background interaction.
-	WatchInteraction(*WatchInteractionRequest, grpc.ServerStreamingServer[InteractionEvent]) error
 	// Cancels an interaction that is in progress or requires action.
 	CancelInteraction(context.Context, *CancelInteractionRequest) (*Interaction, error)
 	mustEmbedUnimplementedAgentServiceServer()
@@ -202,9 +174,6 @@ func (UnimplementedAgentServiceServer) StreamInteraction(*StreamInteractionReque
 }
 func (UnimplementedAgentServiceServer) GetInteraction(context.Context, *GetInteractionRequest) (*Interaction, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetInteraction not implemented")
-}
-func (UnimplementedAgentServiceServer) WatchInteraction(*WatchInteractionRequest, grpc.ServerStreamingServer[InteractionEvent]) error {
-	return status.Error(codes.Unimplemented, "method WatchInteraction not implemented")
 }
 func (UnimplementedAgentServiceServer) CancelInteraction(context.Context, *CancelInteractionRequest) (*Interaction, error) {
 	return nil, status.Error(codes.Unimplemented, "method CancelInteraction not implemented")
@@ -277,17 +246,6 @@ func _AgentService_GetInteraction_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
-func _AgentService_WatchInteraction_Handler(srv interface{}, stream grpc.ServerStream) error {
-	m := new(WatchInteractionRequest)
-	if err := stream.RecvMsg(m); err != nil {
-		return err
-	}
-	return srv.(AgentServiceServer).WatchInteraction(m, &grpc.GenericServerStream[WatchInteractionRequest, InteractionEvent]{ServerStream: stream})
-}
-
-// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
-type AgentService_WatchInteractionServer = grpc.ServerStreamingServer[InteractionEvent]
-
 func _AgentService_CancelInteraction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CancelInteractionRequest)
 	if err := dec(in); err != nil {
@@ -330,11 +288,6 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "StreamInteraction",
 			Handler:       _AgentService_StreamInteraction_Handler,
-			ServerStreams: true,
-		},
-		{
-			StreamName:    "WatchInteraction",
-			Handler:       _AgentService_WatchInteraction_Handler,
 			ServerStreams: true,
 		},
 	},

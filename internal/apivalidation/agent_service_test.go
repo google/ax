@@ -57,11 +57,6 @@ func TestValidateInteractionRequests(t *testing.T) {
 			want: field.ErrorList{field.Required(field.NewPath("agent"), ""), field.Required(field.NewPath("id"), "")},
 		},
 		{
-			name: "watch missing id",
-			errs: apivalidation.Validate_WatchInteractionRequest(ctx, op, nil, &v1alpha1.WatchInteractionRequest{Agent: "review-bot"}, nil),
-			want: field.ErrorList{field.Required(field.NewPath("id"), "")},
-		},
-		{
 			name: "cancel missing agent",
 			errs: apivalidation.Validate_CancelInteractionRequest(ctx, op, nil, &v1alpha1.CancelInteractionRequest{Id: "i1"}, nil),
 			want: field.ErrorList{field.Required(field.NewPath("agent"), "")},
