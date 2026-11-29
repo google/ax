@@ -42,6 +42,7 @@ type MemoryStore struct {
 	models     map[string]*v1alpha1.Model
 	workspaces map[string]*v1alpha1.Workspace
 	gateways   map[string]*v1alpha1.Gateway
+	agents     map[string]*v1alpha1.Agent
 }
 
 var _ store.Store = (*MemoryStore)(nil)
@@ -53,6 +54,7 @@ func NewStore() *MemoryStore {
 		models:     make(map[string]*v1alpha1.Model),
 		workspaces: make(map[string]*v1alpha1.Workspace),
 		gateways:   make(map[string]*v1alpha1.Gateway),
+		agents:     make(map[string]*v1alpha1.Agent),
 	}
 }
 
@@ -356,6 +358,61 @@ func (s *MemoryStore) DeleteGateway(ctx context.Context, atespace, name string) 
 	defer s.mu.Unlock()
 
 	delete(s.gateways, taskKey(atespace, name))
+	return nil
+}
+
+func (s *MemoryStore) SaveAgent(ctx context.Context, agent *v1alpha1.Agent) error {
+	if agent.Metadata == nil {
+		agent.Metadata = &v1alpha1.ObjectMeta{}
+	}
+	if agent.Metadata.Name == "" {
+		return errors.New("agent name is required")
+	}
+	if agent.Metadata.Atespace == "" {
+		agent.Metadata.Atespace = "default"
+	}
+	if agent.ApiVersion == "" {
+		agent.ApiVersion = v1alpha1.APIVersion
+	}
+	if agent.Kind == "" {
+		agent.Kind = v1alpha1.KindAgent
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.agents[metaKey(agent.Metadata)] = clone(agent)
+	return nil
+}
+
+func (s *MemoryStore) GetAgent(ctx context.Context, atespace, name string) (*v1alpha1.Agent, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	agent, ok := s.agents[taskKey(atespace, name)]
+	if !ok {
+		return nil, store.ErrNotFound
+	}
+	return clone(agent), nil
+}
+
+func (s *MemoryStore) ListAgents(ctx context.Context, atespace string) ([]*v1alpha1.Agent, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var result []*v1alpha1.Agent
+	for _, agent := range s.agents {
+		if atespace == "" || atespace == "*" || agent.Metadata.Atespace == atespace {
+			result = append(result, clone(agent))
+		}
+	}
+	sortByKey(result)
+	return result, nil
+}
+
+func (s *MemoryStore) DeleteAgent(ctx context.Context, atespace, name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	delete(s.agents, taskKey(atespace, name))
 	return nil
 }
 

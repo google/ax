@@ -113,6 +113,7 @@ const (
 	workspacesTable table = "workspaces"
 	gatewaysTable   table = "gateways"
 	modelsTable     table = "models"
+	agentsTable     table = "agents"
 )
 
 // save upserts a resource. Replacing a resource moves it to the front of lists
@@ -392,6 +393,46 @@ func (s *Store) ListGateways(ctx context.Context, atespace string) ([]*v1alpha1.
 // DeleteGateway removes a gateway. Deleting a missing gateway is not an error.
 func (s *Store) DeleteGateway(ctx context.Context, atespace, name string) error {
 	return s.delete(ctx, gatewaysTable, atespace, name)
+}
+
+// --- Agents ---
+
+// SaveAgent stores or replaces an agent.
+func (s *Store) SaveAgent(ctx context.Context, agent *v1alpha1.Agent) error {
+	if agent.Metadata == nil {
+		agent.Metadata = &v1alpha1.ObjectMeta{}
+	}
+	if agent.Metadata.Name == "" {
+		return errors.New("agent name is required")
+	}
+	agent.Metadata.Atespace = defaultAtespace(agent.Metadata.Atespace)
+	if agent.ApiVersion == "" {
+		agent.ApiVersion = v1alpha1.APIVersion
+	}
+	if agent.Kind == "" {
+		agent.Kind = v1alpha1.KindAgent
+	}
+	return s.save(ctx, agentsTable, agent.Metadata, agent, false)
+}
+
+// GetAgent retrieves an agent by atespace and name.
+func (s *Store) GetAgent(ctx context.Context, atespace, name string) (*v1alpha1.Agent, error) {
+	var agent v1alpha1.Agent
+	if err := s.get(ctx, agentsTable, atespace, name, &agent); err != nil {
+		return nil, err
+	}
+	return &agent, nil
+}
+
+// ListAgents lists agents in an atespace, or across all atespaces when
+// atespace is "" or "*", most recently saved first.
+func (s *Store) ListAgents(ctx context.Context, atespace string) ([]*v1alpha1.Agent, error) {
+	return list(ctx, s, agentsTable, atespace, 0, 0, func() *v1alpha1.Agent { return &v1alpha1.Agent{} })
+}
+
+// DeleteAgent removes an agent. Deleting a missing agent is not an error.
+func (s *Store) DeleteAgent(ctx context.Context, atespace, name string) error {
+	return s.delete(ctx, agentsTable, atespace, name)
 }
 
 // --- Models ---

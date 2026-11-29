@@ -247,7 +247,7 @@ Usage:
   ax [command] [flags]
 
 Available Commands:
-  apply -f <file>         Apply resources (tasks, workspaces, gateways, models) from a file or stdin
+  apply -f <file>         Apply resources (tasks, workspaces, gateways, models, agents) from a file or stdin
   get tasks               List tasks
   get task <name>         Get a specific task
   get workspaces          List workspaces
@@ -256,10 +256,13 @@ Available Commands:
   get gateway <name>      Get a specific gateway
   get models              List models
   get model <name>        Get a specific model
+  get agents              List agents
+  get agent <name>        Get a specific agent
   describe task <name>    Show detailed information about a task
   describe workspace <name> Show detailed information about a workspace
   describe gateway <name> Show detailed information about a gateway
   describe model <name>   Show detailed information about a model
+  describe agent <name>   Show detailed information about an agent
   ssh <task-name> [-- cmd] Run a command or shell inside the running task container
                           (Ctrl-C is forwarded; press it twice quickly, or Ctrl-\, to exit locally)
   suspend task <name>     Suspend execution of a task and checkpoint state
@@ -269,6 +272,7 @@ Available Commands:
   delete workspace <name> Delete a workspace
   delete gateway <name>   Delete a gateway
   delete model <name>     Delete a model
+  delete agent <name>     Delete an agent
   local <start|stop|status|delete> Manage local Kubernetes + Substrate + AX environment
   install                 Install or upgrade AX on a Substrate cluster
   uninstall               Uninstall AX from a Substrate cluster
@@ -432,10 +436,31 @@ func applyDocument(ctx context.Context, client v1alpha1.AXClient, doc *yaml.Node
 		res, err := client.UpdateModel(ctx, &v1alpha1.UpdateModelRequest{Model: &m})
 		return head.Kind, res.GetMetadata().GetName(), outcome, err
 
+	case v1alpha1.KindAgent:
+		var a v1alpha1.Agent
+		if err := doc.Decode(&a); err != nil {
+			return "", "", "", err
+		}
+		if err := setApplyAtespace(a.Metadata, atespace); err != nil {
+			return "", "", "", err
+		}
+		existing, err := client.GetAgent(ctx, &v1alpha1.GetAgentRequest{Atespace: a.GetMetadata().GetAtespace(), Name: a.GetMetadata().GetName()})
+		outcome, err := applyOutcome(err, existing.GetSpec(), a.GetSpec())
+		if err != nil {
+			return "", "", "", err
+		}
+		var res *v1alpha1.Agent
+		if outcome == "created" {
+			res, err = client.CreateAgent(ctx, &v1alpha1.CreateAgentRequest{Agent: &a})
+		} else {
+			res, err = client.UpdateAgent(ctx, &v1alpha1.UpdateAgentRequest{Agent: &a})
+		}
+		return head.Kind, res.GetMetadata().GetName(), outcome, err
+
 	case "":
 		return "", "", "", errors.New("missing kind")
 	default:
-		return "", "", "", fmt.Errorf("unsupported kind %q (expected Task, Workspace, Gateway, or Model)", head.Kind)
+		return "", "", "", fmt.Errorf("unsupported kind %q (expected Task, Workspace, Gateway, Model, or Agent)", head.Kind)
 	}
 }
 
@@ -640,12 +665,39 @@ func runGet(serverURL, atespace string, args []string) error {
 		return yaml.NewEncoder(os.Stdout).Encode(m)
 	}
 
+	if (resource == "agents" || resource == "agent") && len(args) == 1 {
+		agents, err := listAll(func(pageToken string) ([]*v1alpha1.Agent, string, error) {
+			resp, err := client.ListAgents(ctx, &v1alpha1.ListAgentsRequest{Atespace: atespace, PageToken: pageToken})
+			return resp.GetAgents(), resp.GetNextPageToken(), err
+		})
+		if err != nil {
+			return fmt.Errorf("listing agents: %w", err)
+		}
+
+		w := tabwriter.NewWriter(os.Stdout, 0, 8, 3, ' ', 0)
+		fmt.Fprintln(w, "NAME\tATESPACE\tDISPLAY-NAME\tREPLICAS\tWORKSPACE\tMODEL\tGATEWAY")
+		for _, a := range agents {
+			printAgentRow(w, a)
+		}
+		return w.Flush()
+	}
+
+	if (resource == "agent" || resource == "agents") && len(args) >= 2 {
+		name := args[1]
+		a, err := client.GetAgent(ctx, &v1alpha1.GetAgentRequest{Atespace: atespace, Name: name})
+		if err != nil {
+			return fmt.Errorf("getting agent %q: %w", name, err)
+		}
+
+		return yaml.NewEncoder(os.Stdout).Encode(a)
+	}
+
 	return fmt.Errorf("unknown resource %q", resource)
 }
 
 func runDescribe(serverURL, atespace string, args []string) error {
 	if len(args) < 2 {
-		return fmt.Errorf("usage: ax describe <task|workspace|gateway|model> <name>")
+		return fmt.Errorf("usage: ax describe <task|workspace|gateway|model|agent> <name>")
 	}
 	kind := strings.ToLower(args[0])
 	name := args[1]
@@ -733,6 +785,15 @@ func runDescribe(serverURL, atespace string, args []string) error {
 		return nil
 	}
 
+	if kind == "agent" || kind == "agents" {
+		a, err := client.GetAgent(ctx, &v1alpha1.GetAgentRequest{Atespace: atespace, Name: name})
+		if err != nil {
+			return fmt.Errorf("getting agent %q: %w", name, err)
+		}
+		describeAgent(os.Stdout, a)
+		return nil
+	}
+
 	if kind == "workspace" || kind == "workspaces" {
 		ws, err := client.GetWorkspace(ctx, &v1alpha1.GetWorkspaceRequest{Atespace: atespace, Name: name})
 		if err != nil {
@@ -753,7 +814,7 @@ func runDescribe(serverURL, atespace string, args []string) error {
 // runDelete removes one resource by kind and name.
 func runDelete(serverURL, atespace string, args []string) error {
 	if len(args) < 2 {
-		return fmt.Errorf("usage: ax delete <task|workspace|gateway|model> <name>")
+		return fmt.Errorf("usage: ax delete <task|workspace|gateway|model|agent> <name>")
 	}
 	kind, err := normalizeKind(args[0])
 	if err != nil {
@@ -790,6 +851,8 @@ func deleteResource(ctx context.Context, client v1alpha1.AXClient, kind, atespac
 		_, err = client.DeleteGateway(ctx, &v1alpha1.DeleteGatewayRequest{Atespace: atespace, Name: name})
 	case v1alpha1.KindModel:
 		_, err = client.DeleteModel(ctx, &v1alpha1.DeleteModelRequest{Atespace: atespace, Name: name})
+	case v1alpha1.KindAgent:
+		_, err = client.DeleteAgent(ctx, &v1alpha1.DeleteAgentRequest{Atespace: atespace, Name: name})
 	default:
 		return fmt.Errorf("unsupported kind %q", kind)
 	}
@@ -813,10 +876,12 @@ func normalizeKind(kind string) (string, error) {
 		return v1alpha1.KindGateway, nil
 	case "model":
 		return v1alpha1.KindModel, nil
+	case "agent":
+		return v1alpha1.KindAgent, nil
 	case "":
 		return "", errors.New("missing kind")
 	default:
-		return "", fmt.Errorf("unsupported kind %q (expected task, workspace, gateway, or model)", kind)
+		return "", fmt.Errorf("unsupported kind %q (expected task, workspace, gateway, model, or agent)", kind)
 	}
 }
 

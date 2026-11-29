@@ -52,5 +52,10 @@ type Store interface {
 	// DeleteModel returns ErrNotFound if the model does not exist.
 	DeleteModel(ctx context.Context, atespace, name string) error
 
+	SaveAgent(ctx context.Context, agent *v1alpha1.Agent) error
+	GetAgent(ctx context.Context, atespace, name string) (*v1alpha1.Agent, error)
+	ListAgents(ctx context.Context, atespace string) ([]*v1alpha1.Agent, error)
+	DeleteAgent(ctx context.Context, atespace, name string) error
+
 	Close() error
 }

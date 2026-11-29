@@ -393,3 +393,27 @@ func TestSaveTaskPreservesUnspecifiedState(t *testing.T) {
 		t.Fatalf("stored state = %v, want UNSPECIFIED", got.GetStatus().GetState())
 	}
 }
+
+func TestAgentCRUD(t *testing.T) {
+	s := openTest(t, Options{})
+	ctx := context.Background()
+	if err := s.SaveAgent(ctx, &v1alpha1.Agent{Metadata: &v1alpha1.ObjectMeta{Name: "a"}}); err != nil {
+		t.Fatalf("SaveAgent: %v", err)
+	}
+	got, err := s.GetAgent(ctx, "default", "a")
+	if err != nil {
+		t.Fatalf("GetAgent: %v", err)
+	}
+	if got.GetKind() != v1alpha1.KindAgent || got.GetMetadata().GetAtespace() != "default" {
+		t.Errorf("SaveAgent did not default kind and atespace: %v", got)
+	}
+	if list, err := s.ListAgents(ctx, "default"); err != nil || len(list) != 1 {
+		t.Fatalf("ListAgents = %v, %v; want 1 agent", list, err)
+	}
+	if err := s.DeleteAgent(ctx, "default", "a"); err != nil {
+		t.Fatalf("DeleteAgent: %v", err)
+	}
+	if _, err := s.GetAgent(ctx, "default", "a"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("GetAgent after delete = %v, want ErrNotFound", err)
+	}
+}

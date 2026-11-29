@@ -33,6 +33,7 @@ const (
 	KindWorkspace = "Workspace"
 	KindModel     = "Model"
 	KindGateway   = "Gateway"
+	KindAgent     = "Agent"
 
 	DefaultAtespace        = "default"
 	DefaultSystemNamespace = "ax-system"
@@ -325,6 +326,9 @@ func (m *Model) UnmarshalYAML(n *yaml.Node) error { return unmarshalYAML(n, m, n
 func (g *Gateway) MarshalYAML() (any, error)        { return marshalYAML(g) }
 func (g *Gateway) UnmarshalYAML(n *yaml.Node) error { return unmarshalYAML(n, g, nil) }
 
+func (a *Agent) MarshalYAML() (any, error)        { return marshalYAML(a) }
+func (a *Agent) UnmarshalYAML(n *yaml.Node) error { return unmarshalYAML(n, a, nil) }
+
 // Workspace binding.
 //
 // A task binds at most one workspace through spec.workspace.
@@ -357,6 +361,18 @@ const (
 	// second YAML document when it binds one, and runs the task.
 	RunnerTaskPath = "/runner/v1alpha1/task"
 )
+
+// DefaultAgentReplicas is the number of Tasks an Agent runs unless
+// spec.replicas is set.
+const DefaultAgentReplicas = 1
+
+// ReplicaCount returns spec.replicas, or DefaultAgentReplicas when it is unset.
+func (s *AgentSpec) ReplicaCount() int32 {
+	if s == nil || s.Replicas == nil {
+		return DefaultAgentReplicas
+	}
+	return *s.Replicas
+}
 
 // WorkspacePath returns the task command's working directory: the bound
 // workspace's path when set, otherwise DefaultWorkspacePath.

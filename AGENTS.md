@@ -1,9 +1,9 @@
 # Working on AX
 
 AX is a declarative, Kubernetes-shaped orchestrator for sandboxed agent tasks
-on [Agent Substrate](https://github.com/agent-substrate/substrate): four kinds
-(`Task`, `Workspace`, `Model`, `Gateway`; `ax.io/v1alpha1`) and a `kubectl`-like
-CLI. Read `DESIGN.md` before touching the task manager or server.
+on [Agent Substrate](https://github.com/agent-substrate/substrate): five kinds
+(`Task`, `Workspace`, `Model`, `Gateway`, `Agent`; `ax.io/v1alpha1`) and a
+`kubectl`-like CLI. Read `DESIGN.md` before touching the task manager or server.
 
 ## Layout
 

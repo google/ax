@@ -1,0 +1,105 @@
+// Copyright 2026 Google LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package ax.v1alpha1;
+
+import "pkg/apis/v1alpha1/common.proto";
+import "pkg/apis/v1alpha1/gateway.proto";
+import "pkg/apis/v1alpha1/model.proto";
+import "pkg/apis/v1alpha1/task.proto";
+import "pkg/apis/v1alpha1/workspace.proto";
+
+option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
+
+// Agent is a named, reusable definition of an agent: what it works on
+// (workspace), what it works towards (goal), the model it thinks with, and the
+// gateway its traffic goes through. metadata.name is the agent's slug, unique
+// within its atespace.
+//
+// An Agent is a replica set: spec.replicas says how many Tasks it should run,
+// one by default. It is only stored for now; it does not start Tasks yet.
+message Agent {
+  string api_version = 1;
+  string kind = 2;
+  // +k8s:required
+  ObjectMeta metadata = 3;
+  // +k8s:required
+  AgentSpec spec = 4;
+}
+
+message AgentSpec {
+  // Human-readable name, for example "Review Bot". metadata.name is the slug.
+  string display_name = 1;
+  // What the agent is for.
+  string description = 2;
+  // Workspace the agent works in, in the agent's atespace.
+  // +k8s:required
+  WorkspaceRef workspace = 3;
+  // What the agent works towards.
+  // +k8s:required
+  Goal goal = 4;
+  // Model the agent uses, configured inline with the same fields as a Model's
+  // spec.
+  // +k8s:required
+  ModelSpec model = 5;
+  // Gateway whose rules allow the agent's external network traffic, in the
+  // agent's atespace. An agent without a gateway has no external network
+  // access.
+  GatewayRef gateway = 6;
+  // Number of Tasks the agent should run, like a Kubernetes ReplicaSet.
+  // Defaults to 1 when unset; 0 scales the agent down to no Tasks.
+  // +k8s:optional
+  // +k8s:minimum=0
+  optional int32 replicas = 7;
+}
+
+// --- RPC Request & Response Messages ---
+
+message GetAgentRequest {
+  string atespace = 1;
+  string name = 2;
+}
+
+message ListAgentsRequest {
+  string atespace = 1;
+  // Maximum number of agents to return; the server may return fewer. If unset,
+  // at most 50 are returned. Values above 1000 are coerced to 1000.
+  int32 page_size = 2;
+  // Page token from a previous ListAgents response. Leave empty for the first
+  // page.
+  string page_token = 3;
+}
+
+message ListAgentsResponse {
+  repeated Agent agents = 1;
+  // Token for the next page. Empty if this is the last page.
+  string next_page_token = 2;
+}
+
+message CreateAgentRequest {
+  // +k8s:required
+  Agent agent = 1;
+}
+
+message UpdateAgentRequest {
+  // +k8s:required
+  Agent agent = 1;
+}
+
+message DeleteAgentRequest {
+  string atespace = 1;
+  string name = 2;
+}
