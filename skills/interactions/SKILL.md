@@ -13,8 +13,8 @@ description: >
 an `Interaction` is one exchange with the agent, made of `Step`s, and steps
 hold `Content`. InteractionsService is a **smaller set** of that API: every type
 and field it has uses the Interactions name and meaning, but much of the API
-is missing. `internal/defaultagent` implements it on Gemini; ax-server does
-not serve it yet.
+is missing. `internal/defaultagent` implements it on Gemini, and ax-server
+serves it next to `AX` on the same gRPC port (`cmd/ax-server/main.go`).
 
 ## The default agent
 

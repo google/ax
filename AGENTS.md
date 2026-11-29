@@ -9,7 +9,7 @@ on [Agent Substrate](https://github.com/agent-substrate/substrate): five kinds
 
 ```
 cmd/ax                  CLI
-cmd/ax-server           Control plane (gRPC API, task actor lifecycle)
+cmd/ax-server           Control plane (gRPC API: AX, and InteractionsService from internal/defaultagent; task actor lifecycle)
 cmd/ax-runner, runner/  PID 1 in the sandbox: sets up the Workspace, supervises the agent
 client/                 Public Go client (alpha)
 pkg/apis/v1alpha1       API: *.proto (source) -> *.pb.go (generated), types.go (YAML codec)
