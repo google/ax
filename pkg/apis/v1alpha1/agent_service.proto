@@ -310,11 +310,19 @@ message FunctionDeclaration {
   google.protobuf.Struct parameters = 3;
 }
 
-// GenerationConfig overrides how the agent's model thinks for one
-// interaction.
+// GenerationConfig overrides the generation settings of the agent's model
+// for one interaction. Fields left at their zero value keep the agent's
+// spec.model.parameters.
 message GenerationConfig {
-  ThinkingLevel thinking_level = 1;
-  ThinkingSummaries thinking_summaries = 2;
+  float temperature = 1;
+  float top_p = 2;
+  // Seed used in decoding for reproducibility.
+  int32 seed = 3;
+  // Character sequences that stop the output.
+  repeated string stop_sequences = 4;
+  int32 max_output_tokens = 5;
+  ThinkingLevel thinking_level = 6;
+  ThinkingSummaries thinking_summaries = 7;
 }
 
 enum ThinkingLevel {

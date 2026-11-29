@@ -2142,12 +2142,20 @@ func (x *FunctionDeclaration) GetParameters() *structpb.Struct {
 	return nil
 }
 
-// GenerationConfig overrides how the agent's model thinks for one
-// interaction.
+// GenerationConfig overrides the generation settings of the agent's model
+// for one interaction. Fields left at their zero value keep the agent's
+// spec.model.parameters.
 type GenerationConfig struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	ThinkingLevel     ThinkingLevel          `protobuf:"varint,1,opt,name=thinking_level,json=thinkingLevel,proto3,enum=ax.v1alpha1.ThinkingLevel" json:"thinking_level,omitempty"`
-	ThinkingSummaries ThinkingSummaries      `protobuf:"varint,2,opt,name=thinking_summaries,json=thinkingSummaries,proto3,enum=ax.v1alpha1.ThinkingSummaries" json:"thinking_summaries,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Temperature float32                `protobuf:"fixed32,1,opt,name=temperature,proto3" json:"temperature,omitempty"`
+	TopP        float32                `protobuf:"fixed32,2,opt,name=top_p,json=topP,proto3" json:"top_p,omitempty"`
+	// Seed used in decoding for reproducibility.
+	Seed int32 `protobuf:"varint,3,opt,name=seed,proto3" json:"seed,omitempty"`
+	// Character sequences that stop the output.
+	StopSequences     []string          `protobuf:"bytes,4,rep,name=stop_sequences,json=stopSequences,proto3" json:"stop_sequences,omitempty"`
+	MaxOutputTokens   int32             `protobuf:"varint,5,opt,name=max_output_tokens,json=maxOutputTokens,proto3" json:"max_output_tokens,omitempty"`
+	ThinkingLevel     ThinkingLevel     `protobuf:"varint,6,opt,name=thinking_level,json=thinkingLevel,proto3,enum=ax.v1alpha1.ThinkingLevel" json:"thinking_level,omitempty"`
+	ThinkingSummaries ThinkingSummaries `protobuf:"varint,7,opt,name=thinking_summaries,json=thinkingSummaries,proto3,enum=ax.v1alpha1.ThinkingSummaries" json:"thinking_summaries,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -2180,6 +2188,41 @@ func (x *GenerationConfig) ProtoReflect() protoreflect.Message {
 // Deprecated: Use GenerationConfig.ProtoReflect.Descriptor instead.
 func (*GenerationConfig) Descriptor() ([]byte, []int) {
 	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *GenerationConfig) GetTemperature() float32 {
+	if x != nil {
+		return x.Temperature
+	}
+	return 0
+}
+
+func (x *GenerationConfig) GetTopP() float32 {
+	if x != nil {
+		return x.TopP
+	}
+	return 0
+}
+
+func (x *GenerationConfig) GetSeed() int32 {
+	if x != nil {
+		return x.Seed
+	}
+	return 0
+}
+
+func (x *GenerationConfig) GetStopSequences() []string {
+	if x != nil {
+		return x.StopSequences
+	}
+	return nil
+}
+
+func (x *GenerationConfig) GetMaxOutputTokens() int32 {
+	if x != nil {
+		return x.MaxOutputTokens
+	}
+	return 0
 }
 
 func (x *GenerationConfig) GetThinkingLevel() ThinkingLevel {
@@ -3386,10 +3429,15 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x127\n" +
 	"\n" +
 	"parameters\x18\x03 \x01(\v2\x17.google.protobuf.StructR\n" +
-	"parameters\"\xa4\x01\n" +
-	"\x10GenerationConfig\x12A\n" +
-	"\x0ethinking_level\x18\x01 \x01(\x0e2\x1a.ax.v1alpha1.ThinkingLevelR\rthinkingLevel\x12M\n" +
-	"\x12thinking_summaries\x18\x02 \x01(\x0e2\x1e.ax.v1alpha1.ThinkingSummariesR\x11thinkingSummaries\"\xff\x03\n" +
+	"parameters\"\xc2\x02\n" +
+	"\x10GenerationConfig\x12 \n" +
+	"\vtemperature\x18\x01 \x01(\x02R\vtemperature\x12\x13\n" +
+	"\x05top_p\x18\x02 \x01(\x02R\x04topP\x12\x12\n" +
+	"\x04seed\x18\x03 \x01(\x05R\x04seed\x12%\n" +
+	"\x0estop_sequences\x18\x04 \x03(\tR\rstopSequences\x12*\n" +
+	"\x11max_output_tokens\x18\x05 \x01(\x05R\x0fmaxOutputTokens\x12A\n" +
+	"\x0ethinking_level\x18\x06 \x01(\x0e2\x1a.ax.v1alpha1.ThinkingLevelR\rthinkingLevel\x12M\n" +
+	"\x12thinking_summaries\x18\a \x01(\x0e2\x1e.ax.v1alpha1.ThinkingSummariesR\x11thinkingSummaries\"\xff\x03\n" +
 	"\x10InteractionEvent\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12K\n" +
 	"\x13interaction_created\x18\x02 \x01(\v2\x18.ax.v1alpha1.InteractionH\x00R\x12interactionCreated\x12K\n" +
