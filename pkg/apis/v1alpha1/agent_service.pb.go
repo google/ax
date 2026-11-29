@@ -431,7 +431,7 @@ type Interaction struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Server-assigned ID, unique within the agent.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// Atespace of the agent.
+	// Atespace the interaction runs in.
 	Atespace string `protobuf:"bytes,2,opt,name=atespace,proto3" json:"atespace,omitempty"`
 	// Name of the agent (its metadata.name).
 	Agent string `protobuf:"bytes,3,opt,name=agent,proto3" json:"agent,omitempty"`
@@ -4847,8 +4847,9 @@ func (x *StepStop) GetIndex() int32 {
 }
 
 type CreateInteractionRequest struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Atespace to run the interaction in.
+	Atespace string `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
 	// Name of the agent to interact with.
 	// +k8s:required
 	Agent string `protobuf:"bytes,2,opt,name=agent,proto3" json:"agent,omitempty"`
@@ -5003,8 +5004,9 @@ func (x *StreamInteractionRequest) GetRequest() *CreateInteractionRequest {
 }
 
 type GetInteractionRequest struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Atespace the interaction runs in.
+	Atespace string `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
 	// +k8s:required
 	Agent string `protobuf:"bytes,2,opt,name=agent,proto3" json:"agent,omitempty"`
 	// +k8s:required
@@ -5065,8 +5067,9 @@ func (x *GetInteractionRequest) GetId() string {
 }
 
 type CancelInteractionRequest struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Atespace the interaction runs in.
+	Atespace string `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
 	// +k8s:required
 	Agent string `protobuf:"bytes,2,opt,name=agent,proto3" json:"agent,omitempty"`
 	// +k8s:required

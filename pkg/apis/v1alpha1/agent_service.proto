@@ -60,7 +60,7 @@ message Interaction {
 
   // Server-assigned ID, unique within the agent.
   string id = 1;
-  // Atespace of the agent.
+  // Atespace the interaction runs in.
   string atespace = 2;
   // Name of the agent (its metadata.name).
   string agent = 3;
@@ -622,6 +622,7 @@ message CreateInteractionRequest {
   reserved 4, 5, 10;
   reserved "goal", "previous_interaction_id", "require_approval";
 
+  // Atespace to run the interaction in.
   string atespace = 1;
   // Name of the agent to interact with.
   // +k8s:required
@@ -649,6 +650,7 @@ message StreamInteractionRequest {
 }
 
 message GetInteractionRequest {
+  // Atespace the interaction runs in.
   string atespace = 1;
   // +k8s:required
   string agent = 2;
@@ -657,6 +659,7 @@ message GetInteractionRequest {
 }
 
 message CancelInteractionRequest {
+  // Atespace the interaction runs in.
   string atespace = 1;
   // +k8s:required
   string agent = 2;
