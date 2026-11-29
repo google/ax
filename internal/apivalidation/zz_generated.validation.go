@@ -203,6 +203,75 @@ func Validate_AgentSpec(
 	return errs
 }
 
+// Validate_CancelInteractionRequest validates an instance of CancelInteractionRequest according
+// to declarative validation rules in the API schema.
+func Validate_CancelInteractionRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.CancelInteractionRequest) (errs field.ErrorList) {
+
+	// field v1alpha1.CancelInteractionRequest.Atespace has no validation
+
+	{ // field v1alpha1.CancelInteractionRequest.Agent
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.CancelInteractionRequest) *string {
+				return &oldObj.Agent
+			})
+		errs = append(errs, fn(fldPath.Child("agent"), &obj.Agent, oldVal, oldObj != nil)...)
+	}
+
+	{ // field v1alpha1.CancelInteractionRequest.Id
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.CancelInteractionRequest) *string {
+				return &oldObj.Id
+			})
+		errs = append(errs, fn(fldPath.Child("id"), &obj.Id, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
 // Validate_CreateAgentRequest validates an instance of CreateAgentRequest according
 // to declarative validation rules in the API schema.
 func Validate_CreateAgentRequest(
@@ -280,6 +349,55 @@ func Validate_CreateGatewayRequest(
 		errs = append(errs, fn(fldPath.Child("gateway"), obj.Gateway, oldVal, oldObj != nil)...)
 	}
 
+	return errs
+}
+
+// Validate_CreateInteractionRequest validates an instance of CreateInteractionRequest according
+// to declarative validation rules in the API schema.
+func Validate_CreateInteractionRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.CreateInteractionRequest) (errs field.ErrorList) {
+
+	// field v1alpha1.CreateInteractionRequest.Atespace has no validation
+
+	{ // field v1alpha1.CreateInteractionRequest.Agent
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.CreateInteractionRequest) *string {
+				return &oldObj.Agent
+			})
+		errs = append(errs, fn(fldPath.Child("agent"), &obj.Agent, oldVal, oldObj != nil)...)
+	}
+
+	// field v1alpha1.CreateInteractionRequest.Input has no validation
+	// field v1alpha1.CreateInteractionRequest.Goal has no validation
+	// field v1alpha1.CreateInteractionRequest.PreviousInteractionId has no validation
+	// field v1alpha1.CreateInteractionRequest.Model has no validation
+	// field v1alpha1.CreateInteractionRequest.GenerationConfig has no validation
+	// field v1alpha1.CreateInteractionRequest.SystemInstruction has no validation
+	// field v1alpha1.CreateInteractionRequest.Tools has no validation
+	// field v1alpha1.CreateInteractionRequest.RequireApproval has no validation
+	// field v1alpha1.CreateInteractionRequest.Background has no validation
 	return errs
 }
 
@@ -407,6 +525,75 @@ func Validate_Gateway(
 	return errs
 }
 
+// Validate_GetInteractionRequest validates an instance of GetInteractionRequest according
+// to declarative validation rules in the API schema.
+func Validate_GetInteractionRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.GetInteractionRequest) (errs field.ErrorList) {
+
+	// field v1alpha1.GetInteractionRequest.Atespace has no validation
+
+	{ // field v1alpha1.GetInteractionRequest.Agent
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.GetInteractionRequest) *string {
+				return &oldObj.Agent
+			})
+		errs = append(errs, fn(fldPath.Child("agent"), &obj.Agent, oldVal, oldObj != nil)...)
+	}
+
+	{ // field v1alpha1.GetInteractionRequest.Id
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.GetInteractionRequest) *string {
+				return &oldObj.Id
+			})
+		errs = append(errs, fn(fldPath.Child("id"), &obj.Id, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
 // Validate_Model validates an instance of Model according
 // to declarative validation rules in the API schema.
 func Validate_Model(
@@ -526,6 +713,46 @@ func Validate_ObjectMeta(
 	// field v1alpha1.ObjectMeta.Owner has no validation
 	// field v1alpha1.ObjectMeta.UpdateTime has no validation
 	// field v1alpha1.ObjectMeta.DeleteTime has no validation
+	return errs
+}
+
+// Validate_StreamInteractionRequest validates an instance of StreamInteractionRequest according
+// to declarative validation rules in the API schema.
+func Validate_StreamInteractionRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.StreamInteractionRequest) (errs field.ErrorList) {
+
+	{ // field v1alpha1.StreamInteractionRequest.Request
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.CreateInteractionRequest,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_CreateInteractionRequest(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.StreamInteractionRequest) *v1alpha1.CreateInteractionRequest {
+				return oldObj.Request
+			})
+		errs = append(errs, fn(fldPath.Child("request"), obj.Request, oldVal, oldObj != nil)...)
+	}
+
 	return errs
 }
 
@@ -691,6 +918,76 @@ func Validate_UpdateModelRequest(
 		errs = append(errs, fn(fldPath.Child("model"), obj.Model, oldVal, oldObj != nil)...)
 	}
 
+	return errs
+}
+
+// Validate_WatchInteractionRequest validates an instance of WatchInteractionRequest according
+// to declarative validation rules in the API schema.
+func Validate_WatchInteractionRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.WatchInteractionRequest) (errs field.ErrorList) {
+
+	// field v1alpha1.WatchInteractionRequest.Atespace has no validation
+
+	{ // field v1alpha1.WatchInteractionRequest.Agent
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.WatchInteractionRequest) *string {
+				return &oldObj.Agent
+			})
+		errs = append(errs, fn(fldPath.Child("agent"), &obj.Agent, oldVal, oldObj != nil)...)
+	}
+
+	{ // field v1alpha1.WatchInteractionRequest.Id
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.WatchInteractionRequest) *string {
+				return &oldObj.Id
+			})
+		errs = append(errs, fn(fldPath.Child("id"), &obj.Id, oldVal, oldObj != nil)...)
+	}
+
+	// field v1alpha1.WatchInteractionRequest.LastEventId has no validation
 	return errs
 }
 
