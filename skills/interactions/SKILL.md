@@ -13,7 +13,31 @@ description: >
 an `Interaction` is one exchange with the agent, made of `Step`s, and steps
 hold `Content`. InteractionsService is a **smaller set** of that API: every type
 and field it has uses the Interactions name and meaning, but much of the API
-is missing. It is proto only for now; ax-server does not serve it yet.
+is missing. `internal/defaultagent` implements it on Gemini; ax-server does
+not serve it yet.
+
+## The default agent
+
+`internal/defaultagent.Server` runs each interaction as one model turn on
+the Gemini Interactions API (`POST /v1beta/interactions`):
+- **Stateless upstream:** it always sends `store=false` and passes `inputs`
+  as the `input` steps. It never sends `background`; it runs background
+  interactions in a goroutine itself.
+- **Codec:** `codec.go` maps the protos to the API's JSON. A oneof named
+  `type` becomes a `"type"` key, and the set message's fields are flattened
+  next to it. Enums lose their prefix and are lowercased. Bytes are base64.
+  Step and content types that AX does not serve are dropped from responses.
+- **Agent:** an `AgentResolver` supplies the model, API key, system
+  instruction and generation config. `StoreResolver` reads an `Agent`
+  resource:
+  - The goal is the system instruction.
+  - `spec.model.parameters` are converted to snake_case and used as the
+    base `generation_config`. A `systemInstruction` entry is appended to
+    the system instruction.
+  - The API key comes from the `spec.model.secretKey` Secret in the
+    atespace.
+- **Memory only:** interactions are kept in memory and are lost on restart.
+  Steps stream whole, after the model turn ends.
 
 Reference: <https://aistudio.google.com/api-reference/interactions-api>.
 The page is too long for WebFetch, which truncates it before the `Step` and
