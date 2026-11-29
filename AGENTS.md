@@ -67,6 +67,7 @@ Load the matching skill before editing:
 | Skill | Load when |
 |---|---|
 | `/substrate` | Touching `internal/substrate`, `internal/install`, `internal/guest`, `internal/metadata`, or any `ate-system` address; bumping Substrate; triaging E2E |
+| `/interactions` | Changing `agent_service.proto`, or implementing or calling `AgentService` (the Gemini Interactions API subset it supports) |
 
 Skills live in `skills/<name>/SKILL.md`. Add a row here when you add one.
 

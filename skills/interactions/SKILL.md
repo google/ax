@@ -1,0 +1,110 @@
+---
+name: interactions
+description: >
+  How AgentService (pkg/apis/v1alpha1/agent_service.proto) maps to the Gemini Interactions API, and the parts of that API it does not support.
+  Load before changing agent_service.proto or implementing or calling AgentService.
+---
+
+# AgentService and the Gemini Interactions API
+
+`AgentService` is how clients interact with the built-in agent behind an
+`Agent` resource. Its data types follow the
+[Gemini Interactions API](https://aistudio.google.com/docs/interactions-overview):
+an `Interaction` is one exchange with the agent, made of `Step`s, and steps
+hold `Content`. AgentService is a **smaller set** of that API: every type
+and field it has uses the Interactions name and meaning, but much of the API
+is missing. It is proto only for now; ax-server does not serve it yet.
+
+Reference: <https://aistudio.google.com/api-reference/interactions-api>.
+The page is too long for WebFetch, which truncates it before the `Step` and
+event schemas. Download it with curl and strip the HTML instead.
+
+## 1. What AgentService supports
+
+| Area | Supported |
+|---|---|
+| RPCs | `CreateInteraction` (with `background`), `StreamInteraction`, `GetInteraction`, `CancelInteraction` |
+| Statuses | all seven: in_progress, requires_action, completed, failed, cancelled, incomplete, requires_continuation (with `continuation_token`) |
+| Steps | `user_input`, `model_output`, `thought`, `function_call`, `function_result`, `mcp_server_tool_call`, `mcp_server_tool_result` |
+| Content | `text` (with every annotation type), `image`, `audio`, `document`, `video` |
+| Tools | `function` declarations only |
+| Generation config | `temperature`, `top_p`, `seed`, `stop_sequences`, `max_output_tokens`, `thinking_level`, `thinking_summaries` |
+| Stream events | `interaction_created`, `status_update`, `step_start`, `step_stop`, `interaction_completed`, `error` |
+
+Human in the loop works as in the Interactions API. A call to a client tool
+is a `function_call` step, and the interaction stops with status
+`REQUIRES_ACTION`. The client answers in a new interaction with
+`function_result` steps matched by `call_id`. There are no custom approval
+types.
+
+AX additions that are not in the Interactions API:
+- **`atespace`**: the atespace the interaction runs in.
+- **`agent`**: required. It is always the name of an AX `Agent`, never a
+  Gemini agent ID.
+- **`model`**: overrides the Agent's `spec.model.model`, using the same
+  provider and secret key.
+- **Goal and workspace**: these come from the Agent's spec. Requests do not
+  carry them.
+- **`system_instruction`**: added to the agent's own system instruction
+  rather than replacing it.
+
+## 2. What AgentService does not support today
+
+- **Server-side history**: `previous_interaction_id` is reserved. Clients
+  resend the conversation so far in `inputs`.
+- **Storage controls**: there is no `store=false` and no `DeleteInteraction`.
+  Every interaction is stored.
+- **Built-in tool steps**: these 14 steps are reserved in `Step`:
+  - code_execution
+  - file_search
+  - google_maps
+  - google_search
+  - processing
+  - tool_search
+  - url_context
+
+  Each comes as a call/result pair. The tool declarations behind them are
+  also missing: Google Search, code execution, URL context, file search,
+  remote MCP server tools and tool search.
+- **Step deltas**: `step_delta` is reserved, so steps stream whole. There are
+  no text, thought, argument or result fragments.
+- **Usage**: there are no token counts and no `service_tier`.
+- **Request options**: these are all missing:
+  - `response_format` (structured output)
+  - `tool_choice`
+  - `video_config`
+  - `transcription_config`
+  - the environment and agent config
+  - the media `processing` options of audio, document and video content
+- **Input forms**: `inputs` is only a list of steps. The API also accepts a
+  string, a single Content or a list of Content.
+- **Streaming flag**: there is no `stream=true`. Streaming is the separate
+  `StreamInteraction` RPC.
+- **Wire format**: AgentService is gRPC, not the REST endpoint, and its
+  protobuf JSON differs from the API's:
+  - Variants are oneofs (`{"text":{"text":"hi"}}`), not a `type` field
+    (`{"type":"text","text":"hi"}`). Stream events likewise have no
+    `event_type`.
+  - Enums serialize as `INTERACTION_STATUS_REQUIRES_ACTION`, not
+    `requires_action`.
+  - Timestamps are `create_time` and `update_time`, not `created` and
+    `updated`.
+
+  An Interactions SDK cannot call AgentService without an adapter.
+
+## 3. Changing agent_service.proto
+
+- **Use the API's names and meanings.** Proto field names are the API's
+  snake_case JSON keys. Before adding a field, look it up in the reference.
+- **Reserve what you drop.** When you remove a field or a oneof variant,
+  reserve both its number and its name. The reserved sets on `Interaction`,
+  `Step`, `InteractionEvent` and `CreateInteractionRequest` are this list of
+  unsupported features in code. To support one of them, un-reserve it and use
+  the same number.
+- **No `optional` fields.** A zero value means "unset, use the Agent's
+  setting".
+- **Keep this skill current.** Update sections 1 and 2 in the same change
+  that adds or removes support.
+- Run `make generate` and then `make verify`. Required fields are
+  `+k8s:required` tags and are tested in
+  `internal/apivalidation/agent_service_test.go`.
