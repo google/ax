@@ -16,7 +16,7 @@
 // versions:
 // - protoc-gen-go-grpc v1.6.0
 // - protoc             (unknown)
-// source: pkg/apis/v1alpha1/agent_service.proto
+// source: pkg/apis/v1alpha1/interactions_service.proto
 
 package v1alpha1
 
@@ -33,20 +33,20 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AgentService_CreateInteraction_FullMethodName = "/ax.v1alpha1.AgentService/CreateInteraction"
-	AgentService_StreamInteraction_FullMethodName = "/ax.v1alpha1.AgentService/StreamInteraction"
-	AgentService_GetInteraction_FullMethodName    = "/ax.v1alpha1.AgentService/GetInteraction"
-	AgentService_CancelInteraction_FullMethodName = "/ax.v1alpha1.AgentService/CancelInteraction"
+	InteractionsService_CreateInteraction_FullMethodName = "/ax.v1alpha1.InteractionsService/CreateInteraction"
+	InteractionsService_StreamInteraction_FullMethodName = "/ax.v1alpha1.InteractionsService/StreamInteraction"
+	InteractionsService_GetInteraction_FullMethodName    = "/ax.v1alpha1.InteractionsService/GetInteraction"
+	InteractionsService_CancelInteraction_FullMethodName = "/ax.v1alpha1.InteractionsService/CancelInteraction"
 )
 
-// AgentServiceClient is the client API for AgentService service.
+// InteractionsServiceClient is the client API for InteractionsService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// AgentService is how clients interact with the built-in agent that serves an
-// Agent resource. Its data types follow the Gemini API's Interactions API: an
-// Interaction is one exchange with the agent, made of input steps and the
-// steps the agent produced, and a step holds Content.
+// InteractionsService is how clients interact with the built-in agent that
+// serves an Agent resource. Its data types follow the Gemini API's
+// Interactions API: an Interaction is one exchange with the agent, made of
+// input steps and the steps the agent produced, and a step holds Content.
 //
 // Human in the loop works as in the Interactions API: a call to a client tool
 // (one of the request's tools) is a function_call step, and the interaction
@@ -57,7 +57,7 @@ const (
 //
 // TODO: allow input steering: sending input to an interaction in progress to
 // change its course without waiting for it to stop.
-type AgentServiceClient interface {
+type InteractionsServiceClient interface {
 	// Creates an interaction and returns it once it stops: completed,
 	// incomplete, failed, cancelled, or waiting for the client (requires action
 	// or continuation). With background set, it returns as soon as the interaction is
@@ -72,27 +72,27 @@ type AgentServiceClient interface {
 	CancelInteraction(ctx context.Context, in *CancelInteractionRequest, opts ...grpc.CallOption) (*Interaction, error)
 }
 
-type agentServiceClient struct {
+type interactionsServiceClient struct {
 	cc grpc.ClientConnInterface
 }
 
-func NewAgentServiceClient(cc grpc.ClientConnInterface) AgentServiceClient {
-	return &agentServiceClient{cc}
+func NewInteractionsServiceClient(cc grpc.ClientConnInterface) InteractionsServiceClient {
+	return &interactionsServiceClient{cc}
 }
 
-func (c *agentServiceClient) CreateInteraction(ctx context.Context, in *CreateInteractionRequest, opts ...grpc.CallOption) (*Interaction, error) {
+func (c *interactionsServiceClient) CreateInteraction(ctx context.Context, in *CreateInteractionRequest, opts ...grpc.CallOption) (*Interaction, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Interaction)
-	err := c.cc.Invoke(ctx, AgentService_CreateInteraction_FullMethodName, in, out, cOpts...)
+	err := c.cc.Invoke(ctx, InteractionsService_CreateInteraction_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *agentServiceClient) StreamInteraction(ctx context.Context, in *StreamInteractionRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[InteractionEvent], error) {
+func (c *interactionsServiceClient) StreamInteraction(ctx context.Context, in *StreamInteractionRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[InteractionEvent], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &AgentService_ServiceDesc.Streams[0], AgentService_StreamInteraction_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &InteractionsService_ServiceDesc.Streams[0], InteractionsService_StreamInteraction_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -107,36 +107,36 @@ func (c *agentServiceClient) StreamInteraction(ctx context.Context, in *StreamIn
 }
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
-type AgentService_StreamInteractionClient = grpc.ServerStreamingClient[InteractionEvent]
+type InteractionsService_StreamInteractionClient = grpc.ServerStreamingClient[InteractionEvent]
 
-func (c *agentServiceClient) GetInteraction(ctx context.Context, in *GetInteractionRequest, opts ...grpc.CallOption) (*Interaction, error) {
+func (c *interactionsServiceClient) GetInteraction(ctx context.Context, in *GetInteractionRequest, opts ...grpc.CallOption) (*Interaction, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Interaction)
-	err := c.cc.Invoke(ctx, AgentService_GetInteraction_FullMethodName, in, out, cOpts...)
+	err := c.cc.Invoke(ctx, InteractionsService_GetInteraction_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *agentServiceClient) CancelInteraction(ctx context.Context, in *CancelInteractionRequest, opts ...grpc.CallOption) (*Interaction, error) {
+func (c *interactionsServiceClient) CancelInteraction(ctx context.Context, in *CancelInteractionRequest, opts ...grpc.CallOption) (*Interaction, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Interaction)
-	err := c.cc.Invoke(ctx, AgentService_CancelInteraction_FullMethodName, in, out, cOpts...)
+	err := c.cc.Invoke(ctx, InteractionsService_CancelInteraction_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-// AgentServiceServer is the server API for AgentService service.
-// All implementations must embed UnimplementedAgentServiceServer
+// InteractionsServiceServer is the server API for InteractionsService service.
+// All implementations must embed UnimplementedInteractionsServiceServer
 // for forward compatibility.
 //
-// AgentService is how clients interact with the built-in agent that serves an
-// Agent resource. Its data types follow the Gemini API's Interactions API: an
-// Interaction is one exchange with the agent, made of input steps and the
-// steps the agent produced, and a step holds Content.
+// InteractionsService is how clients interact with the built-in agent that
+// serves an Agent resource. Its data types follow the Gemini API's
+// Interactions API: an Interaction is one exchange with the agent, made of
+// input steps and the steps the agent produced, and a step holds Content.
 //
 // Human in the loop works as in the Interactions API: a call to a client tool
 // (one of the request's tools) is a function_call step, and the interaction
@@ -147,7 +147,7 @@ func (c *agentServiceClient) CancelInteraction(ctx context.Context, in *CancelIn
 //
 // TODO: allow input steering: sending input to an interaction in progress to
 // change its course without waiting for it to stop.
-type AgentServiceServer interface {
+type InteractionsServiceServer interface {
 	// Creates an interaction and returns it once it stops: completed,
 	// incomplete, failed, cancelled, or waiting for the client (requires action
 	// or continuation). With background set, it returns as soon as the interaction is
@@ -160,140 +160,140 @@ type AgentServiceServer interface {
 	GetInteraction(context.Context, *GetInteractionRequest) (*Interaction, error)
 	// Cancels an interaction that is in progress or requires action.
 	CancelInteraction(context.Context, *CancelInteractionRequest) (*Interaction, error)
-	mustEmbedUnimplementedAgentServiceServer()
+	mustEmbedUnimplementedInteractionsServiceServer()
 }
 
-// UnimplementedAgentServiceServer must be embedded to have
+// UnimplementedInteractionsServiceServer must be embedded to have
 // forward compatible implementations.
 //
 // NOTE: this should be embedded by value instead of pointer to avoid a nil
 // pointer dereference when methods are called.
-type UnimplementedAgentServiceServer struct{}
+type UnimplementedInteractionsServiceServer struct{}
 
-func (UnimplementedAgentServiceServer) CreateInteraction(context.Context, *CreateInteractionRequest) (*Interaction, error) {
+func (UnimplementedInteractionsServiceServer) CreateInteraction(context.Context, *CreateInteractionRequest) (*Interaction, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateInteraction not implemented")
 }
-func (UnimplementedAgentServiceServer) StreamInteraction(*StreamInteractionRequest, grpc.ServerStreamingServer[InteractionEvent]) error {
+func (UnimplementedInteractionsServiceServer) StreamInteraction(*StreamInteractionRequest, grpc.ServerStreamingServer[InteractionEvent]) error {
 	return status.Error(codes.Unimplemented, "method StreamInteraction not implemented")
 }
-func (UnimplementedAgentServiceServer) GetInteraction(context.Context, *GetInteractionRequest) (*Interaction, error) {
+func (UnimplementedInteractionsServiceServer) GetInteraction(context.Context, *GetInteractionRequest) (*Interaction, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetInteraction not implemented")
 }
-func (UnimplementedAgentServiceServer) CancelInteraction(context.Context, *CancelInteractionRequest) (*Interaction, error) {
+func (UnimplementedInteractionsServiceServer) CancelInteraction(context.Context, *CancelInteractionRequest) (*Interaction, error) {
 	return nil, status.Error(codes.Unimplemented, "method CancelInteraction not implemented")
 }
-func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
-func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
+func (UnimplementedInteractionsServiceServer) mustEmbedUnimplementedInteractionsServiceServer() {}
+func (UnimplementedInteractionsServiceServer) testEmbeddedByValue()                             {}
 
-// UnsafeAgentServiceServer may be embedded to opt out of forward compatibility for this service.
-// Use of this interface is not recommended, as added methods to AgentServiceServer will
+// UnsafeInteractionsServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to InteractionsServiceServer will
 // result in compilation errors.
-type UnsafeAgentServiceServer interface {
-	mustEmbedUnimplementedAgentServiceServer()
+type UnsafeInteractionsServiceServer interface {
+	mustEmbedUnimplementedInteractionsServiceServer()
 }
 
-func RegisterAgentServiceServer(s grpc.ServiceRegistrar, srv AgentServiceServer) {
-	// If the following call panics, it indicates UnimplementedAgentServiceServer was
+func RegisterInteractionsServiceServer(s grpc.ServiceRegistrar, srv InteractionsServiceServer) {
+	// If the following call panics, it indicates UnimplementedInteractionsServiceServer was
 	// embedded by pointer and is nil.  This will cause panics if an
 	// unimplemented method is ever invoked, so we test this at initialization
 	// time to prevent it from happening at runtime later due to I/O.
 	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
 		t.testEmbeddedByValue()
 	}
-	s.RegisterService(&AgentService_ServiceDesc, srv)
+	s.RegisterService(&InteractionsService_ServiceDesc, srv)
 }
 
-func _AgentService_CreateInteraction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+func _InteractionsService_CreateInteraction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreateInteractionRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(AgentServiceServer).CreateInteraction(ctx, in)
+		return srv.(InteractionsServiceServer).CreateInteraction(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: AgentService_CreateInteraction_FullMethodName,
+		FullMethod: InteractionsService_CreateInteraction_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AgentServiceServer).CreateInteraction(ctx, req.(*CreateInteractionRequest))
+		return srv.(InteractionsServiceServer).CreateInteraction(ctx, req.(*CreateInteractionRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _AgentService_StreamInteraction_Handler(srv interface{}, stream grpc.ServerStream) error {
+func _InteractionsService_StreamInteraction_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(StreamInteractionRequest)
 	if err := stream.RecvMsg(m); err != nil {
 		return err
 	}
-	return srv.(AgentServiceServer).StreamInteraction(m, &grpc.GenericServerStream[StreamInteractionRequest, InteractionEvent]{ServerStream: stream})
+	return srv.(InteractionsServiceServer).StreamInteraction(m, &grpc.GenericServerStream[StreamInteractionRequest, InteractionEvent]{ServerStream: stream})
 }
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
-type AgentService_StreamInteractionServer = grpc.ServerStreamingServer[InteractionEvent]
+type InteractionsService_StreamInteractionServer = grpc.ServerStreamingServer[InteractionEvent]
 
-func _AgentService_GetInteraction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+func _InteractionsService_GetInteraction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetInteractionRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(AgentServiceServer).GetInteraction(ctx, in)
+		return srv.(InteractionsServiceServer).GetInteraction(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: AgentService_GetInteraction_FullMethodName,
+		FullMethod: InteractionsService_GetInteraction_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AgentServiceServer).GetInteraction(ctx, req.(*GetInteractionRequest))
+		return srv.(InteractionsServiceServer).GetInteraction(ctx, req.(*GetInteractionRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _AgentService_CancelInteraction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+func _InteractionsService_CancelInteraction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CancelInteractionRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(AgentServiceServer).CancelInteraction(ctx, in)
+		return srv.(InteractionsServiceServer).CancelInteraction(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: AgentService_CancelInteraction_FullMethodName,
+		FullMethod: InteractionsService_CancelInteraction_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AgentServiceServer).CancelInteraction(ctx, req.(*CancelInteractionRequest))
+		return srv.(InteractionsServiceServer).CancelInteraction(ctx, req.(*CancelInteractionRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-// AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
+// InteractionsService_ServiceDesc is the grpc.ServiceDesc for InteractionsService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
-var AgentService_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "ax.v1alpha1.AgentService",
-	HandlerType: (*AgentServiceServer)(nil),
+var InteractionsService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "ax.v1alpha1.InteractionsService",
+	HandlerType: (*InteractionsServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
 			MethodName: "CreateInteraction",
-			Handler:    _AgentService_CreateInteraction_Handler,
+			Handler:    _InteractionsService_CreateInteraction_Handler,
 		},
 		{
 			MethodName: "GetInteraction",
-			Handler:    _AgentService_GetInteraction_Handler,
+			Handler:    _InteractionsService_GetInteraction_Handler,
 		},
 		{
 			MethodName: "CancelInteraction",
-			Handler:    _AgentService_CancelInteraction_Handler,
+			Handler:    _InteractionsService_CancelInteraction_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{
 		{
 			StreamName:    "StreamInteraction",
-			Handler:       _AgentService_StreamInteraction_Handler,
+			Handler:       _InteractionsService_StreamInteraction_Handler,
 			ServerStreams: true,
 		},
 	},
-	Metadata: "pkg/apis/v1alpha1/agent_service.proto",
+	Metadata: "pkg/apis/v1alpha1/interactions_service.proto",
 }

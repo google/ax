@@ -16,7 +16,7 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: pkg/apis/v1alpha1/agent_service.proto
+// source: pkg/apis/v1alpha1/interactions_service.proto
 
 package v1alpha1
 
@@ -94,11 +94,11 @@ func (x InteractionStatus) String() string {
 }
 
 func (InteractionStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[0].Descriptor()
+	return file_pkg_apis_v1alpha1_interactions_service_proto_enumTypes[0].Descriptor()
 }
 
 func (InteractionStatus) Type() protoreflect.EnumType {
-	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[0]
+	return &file_pkg_apis_v1alpha1_interactions_service_proto_enumTypes[0]
 }
 
 func (x InteractionStatus) Number() protoreflect.EnumNumber {
@@ -107,7 +107,7 @@ func (x InteractionStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InteractionStatus.Descriptor instead.
 func (InteractionStatus) EnumDescriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{0}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{0}
 }
 
 type MediaResolution int32
@@ -149,11 +149,11 @@ func (x MediaResolution) String() string {
 }
 
 func (MediaResolution) Descriptor() protoreflect.EnumDescriptor {
-	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[1].Descriptor()
+	return file_pkg_apis_v1alpha1_interactions_service_proto_enumTypes[1].Descriptor()
 }
 
 func (MediaResolution) Type() protoreflect.EnumType {
-	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[1]
+	return &file_pkg_apis_v1alpha1_interactions_service_proto_enumTypes[1]
 }
 
 func (x MediaResolution) Number() protoreflect.EnumNumber {
@@ -162,7 +162,7 @@ func (x MediaResolution) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MediaResolution.Descriptor instead.
 func (MediaResolution) EnumDescriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{1}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{1}
 }
 
 type ThinkingLevel int32
@@ -208,11 +208,11 @@ func (x ThinkingLevel) String() string {
 }
 
 func (ThinkingLevel) Descriptor() protoreflect.EnumDescriptor {
-	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[2].Descriptor()
+	return file_pkg_apis_v1alpha1_interactions_service_proto_enumTypes[2].Descriptor()
 }
 
 func (ThinkingLevel) Type() protoreflect.EnumType {
-	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[2]
+	return &file_pkg_apis_v1alpha1_interactions_service_proto_enumTypes[2]
 }
 
 func (x ThinkingLevel) Number() protoreflect.EnumNumber {
@@ -221,7 +221,7 @@ func (x ThinkingLevel) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ThinkingLevel.Descriptor instead.
 func (ThinkingLevel) EnumDescriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{2}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{2}
 }
 
 type ThinkingSummaries int32
@@ -260,11 +260,11 @@ func (x ThinkingSummaries) String() string {
 }
 
 func (ThinkingSummaries) Descriptor() protoreflect.EnumDescriptor {
-	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[3].Descriptor()
+	return file_pkg_apis_v1alpha1_interactions_service_proto_enumTypes[3].Descriptor()
 }
 
 func (ThinkingSummaries) Type() protoreflect.EnumType {
-	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[3]
+	return &file_pkg_apis_v1alpha1_interactions_service_proto_enumTypes[3]
 }
 
 func (x ThinkingSummaries) Number() protoreflect.EnumNumber {
@@ -273,7 +273,7 @@ func (x ThinkingSummaries) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ThinkingSummaries.Descriptor instead.
 func (ThinkingSummaries) EnumDescriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{3}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{3}
 }
 
 // Interaction is one exchange with an agent.
@@ -307,7 +307,7 @@ type Interaction struct {
 
 func (x *Interaction) Reset() {
 	*x = Interaction{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[0]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -319,7 +319,7 @@ func (x *Interaction) String() string {
 func (*Interaction) ProtoMessage() {}
 
 func (x *Interaction) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[0]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -332,7 +332,7 @@ func (x *Interaction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Interaction.ProtoReflect.Descriptor instead.
 func (*Interaction) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{0}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *Interaction) GetId() string {
@@ -416,7 +416,7 @@ type InteractionError struct {
 
 func (x *InteractionError) Reset() {
 	*x = InteractionError{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[1]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -428,7 +428,7 @@ func (x *InteractionError) String() string {
 func (*InteractionError) ProtoMessage() {}
 
 func (x *InteractionError) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[1]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -441,7 +441,7 @@ func (x *InteractionError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InteractionError.ProtoReflect.Descriptor instead.
 func (*InteractionError) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{1}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *InteractionError) GetCode() string {
@@ -478,7 +478,7 @@ type Step struct {
 
 func (x *Step) Reset() {
 	*x = Step{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[2]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -490,7 +490,7 @@ func (x *Step) String() string {
 func (*Step) ProtoMessage() {}
 
 func (x *Step) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[2]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -503,7 +503,7 @@ func (x *Step) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Step.ProtoReflect.Descriptor instead.
 func (*Step) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{2}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Step) GetType() isStep_Type {
@@ -632,7 +632,7 @@ type UserInputStep struct {
 
 func (x *UserInputStep) Reset() {
 	*x = UserInputStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[3]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -644,7 +644,7 @@ func (x *UserInputStep) String() string {
 func (*UserInputStep) ProtoMessage() {}
 
 func (x *UserInputStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[3]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -657,7 +657,7 @@ func (x *UserInputStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserInputStep.ProtoReflect.Descriptor instead.
 func (*UserInputStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{3}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *UserInputStep) GetContent() []*Content {
@@ -677,7 +677,7 @@ type ModelOutputStep struct {
 
 func (x *ModelOutputStep) Reset() {
 	*x = ModelOutputStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[4]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -689,7 +689,7 @@ func (x *ModelOutputStep) String() string {
 func (*ModelOutputStep) ProtoMessage() {}
 
 func (x *ModelOutputStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[4]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -702,7 +702,7 @@ func (x *ModelOutputStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelOutputStep.ProtoReflect.Descriptor instead.
 func (*ModelOutputStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{4}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ModelOutputStep) GetContent() []*Content {
@@ -727,7 +727,7 @@ type ThoughtStep struct {
 
 func (x *ThoughtStep) Reset() {
 	*x = ThoughtStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[5]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -739,7 +739,7 @@ func (x *ThoughtStep) String() string {
 func (*ThoughtStep) ProtoMessage() {}
 
 func (x *ThoughtStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[5]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -752,7 +752,7 @@ func (x *ThoughtStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ThoughtStep.ProtoReflect.Descriptor instead.
 func (*ThoughtStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{5}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ThoughtStep) GetSignature() string {
@@ -784,7 +784,7 @@ type FunctionCallStep struct {
 
 func (x *FunctionCallStep) Reset() {
 	*x = FunctionCallStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[6]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -796,7 +796,7 @@ func (x *FunctionCallStep) String() string {
 func (*FunctionCallStep) ProtoMessage() {}
 
 func (x *FunctionCallStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[6]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -809,7 +809,7 @@ func (x *FunctionCallStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FunctionCallStep.ProtoReflect.Descriptor instead.
 func (*FunctionCallStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{6}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *FunctionCallStep) GetId() string {
@@ -851,7 +851,7 @@ type FunctionResultStep struct {
 
 func (x *FunctionResultStep) Reset() {
 	*x = FunctionResultStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[7]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -863,7 +863,7 @@ func (x *FunctionResultStep) String() string {
 func (*FunctionResultStep) ProtoMessage() {}
 
 func (x *FunctionResultStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[7]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -876,7 +876,7 @@ func (x *FunctionResultStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FunctionResultStep.ProtoReflect.Descriptor instead.
 func (*FunctionResultStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{7}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *FunctionResultStep) GetCallId() string {
@@ -923,7 +923,7 @@ type McpServerToolCallStep struct {
 
 func (x *McpServerToolCallStep) Reset() {
 	*x = McpServerToolCallStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -935,7 +935,7 @@ func (x *McpServerToolCallStep) String() string {
 func (*McpServerToolCallStep) ProtoMessage() {}
 
 func (x *McpServerToolCallStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -948,7 +948,7 @@ func (x *McpServerToolCallStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use McpServerToolCallStep.ProtoReflect.Descriptor instead.
 func (*McpServerToolCallStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{8}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *McpServerToolCallStep) GetId() string {
@@ -993,7 +993,7 @@ type McpServerToolResultStep struct {
 
 func (x *McpServerToolResultStep) Reset() {
 	*x = McpServerToolResultStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1005,7 +1005,7 @@ func (x *McpServerToolResultStep) String() string {
 func (*McpServerToolResultStep) ProtoMessage() {}
 
 func (x *McpServerToolResultStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1018,7 +1018,7 @@ func (x *McpServerToolResultStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use McpServerToolResultStep.ProtoReflect.Descriptor instead.
 func (*McpServerToolResultStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{9}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *McpServerToolResultStep) GetCallId() string {
@@ -1067,7 +1067,7 @@ type Content struct {
 
 func (x *Content) Reset() {
 	*x = Content{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1079,7 +1079,7 @@ func (x *Content) String() string {
 func (*Content) ProtoMessage() {}
 
 func (x *Content) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1092,7 +1092,7 @@ func (x *Content) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Content.ProtoReflect.Descriptor instead.
 func (*Content) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{10}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Content) GetType() isContent_Type {
@@ -1192,7 +1192,7 @@ type TextContent struct {
 
 func (x *TextContent) Reset() {
 	*x = TextContent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[11]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1204,7 +1204,7 @@ func (x *TextContent) String() string {
 func (*TextContent) ProtoMessage() {}
 
 func (x *TextContent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[11]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1217,7 +1217,7 @@ func (x *TextContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextContent.ProtoReflect.Descriptor instead.
 func (*TextContent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{11}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *TextContent) GetText() string {
@@ -1254,7 +1254,7 @@ type Annotation struct {
 
 func (x *Annotation) Reset() {
 	*x = Annotation{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[12]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1266,7 +1266,7 @@ func (x *Annotation) String() string {
 func (*Annotation) ProtoMessage() {}
 
 func (x *Annotation) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[12]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1279,7 +1279,7 @@ func (x *Annotation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Annotation.ProtoReflect.Descriptor instead.
 func (*Annotation) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{12}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Annotation) GetStartIndex() int32 {
@@ -1392,7 +1392,7 @@ type UrlCitation struct {
 
 func (x *UrlCitation) Reset() {
 	*x = UrlCitation{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[13]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1404,7 +1404,7 @@ func (x *UrlCitation) String() string {
 func (*UrlCitation) ProtoMessage() {}
 
 func (x *UrlCitation) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[13]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1417,7 +1417,7 @@ func (x *UrlCitation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UrlCitation.ProtoReflect.Descriptor instead.
 func (*UrlCitation) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{13}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *UrlCitation) GetUrl() string {
@@ -1452,7 +1452,7 @@ type FileCitation struct {
 
 func (x *FileCitation) Reset() {
 	*x = FileCitation{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[14]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1464,7 +1464,7 @@ func (x *FileCitation) String() string {
 func (*FileCitation) ProtoMessage() {}
 
 func (x *FileCitation) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[14]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1477,7 +1477,7 @@ func (x *FileCitation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileCitation.ProtoReflect.Descriptor instead.
 func (*FileCitation) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{14}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *FileCitation) GetDocumentUri() string {
@@ -1535,7 +1535,7 @@ type PlaceCitation struct {
 
 func (x *PlaceCitation) Reset() {
 	*x = PlaceCitation{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[15]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1547,7 +1547,7 @@ func (x *PlaceCitation) String() string {
 func (*PlaceCitation) ProtoMessage() {}
 
 func (x *PlaceCitation) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[15]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1560,7 +1560,7 @@ func (x *PlaceCitation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlaceCitation.ProtoReflect.Descriptor instead.
 func (*PlaceCitation) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{15}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *PlaceCitation) GetPlaceId() string {
@@ -1602,7 +1602,7 @@ type ReviewSnippet struct {
 
 func (x *ReviewSnippet) Reset() {
 	*x = ReviewSnippet{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[16]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1614,7 +1614,7 @@ func (x *ReviewSnippet) String() string {
 func (*ReviewSnippet) ProtoMessage() {}
 
 func (x *ReviewSnippet) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[16]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1627,7 +1627,7 @@ func (x *ReviewSnippet) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewSnippet.ProtoReflect.Descriptor instead.
 func (*ReviewSnippet) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{16}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ReviewSnippet) GetTitle() string {
@@ -1663,7 +1663,7 @@ type SpeechAnnotation struct {
 
 func (x *SpeechAnnotation) Reset() {
 	*x = SpeechAnnotation{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[17]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1675,7 +1675,7 @@ func (x *SpeechAnnotation) String() string {
 func (*SpeechAnnotation) ProtoMessage() {}
 
 func (x *SpeechAnnotation) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[17]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1688,7 +1688,7 @@ func (x *SpeechAnnotation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeechAnnotation.ProtoReflect.Descriptor instead.
 func (*SpeechAnnotation) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{17}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SpeechAnnotation) GetSpeaker() string {
@@ -1720,7 +1720,7 @@ type WordInfo struct {
 
 func (x *WordInfo) Reset() {
 	*x = WordInfo{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[18]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1732,7 +1732,7 @@ func (x *WordInfo) String() string {
 func (*WordInfo) ProtoMessage() {}
 
 func (x *WordInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[18]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1745,7 +1745,7 @@ func (x *WordInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WordInfo.ProtoReflect.Descriptor instead.
 func (*WordInfo) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{18}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *WordInfo) GetText() string {
@@ -1793,7 +1793,7 @@ type ImageContent struct {
 
 func (x *ImageContent) Reset() {
 	*x = ImageContent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[19]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1805,7 +1805,7 @@ func (x *ImageContent) String() string {
 func (*ImageContent) ProtoMessage() {}
 
 func (x *ImageContent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[19]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1818,7 +1818,7 @@ func (x *ImageContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageContent.ProtoReflect.Descriptor instead.
 func (*ImageContent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{19}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ImageContent) GetSource() isImageContent_Source {
@@ -1894,7 +1894,7 @@ type AudioContent struct {
 
 func (x *AudioContent) Reset() {
 	*x = AudioContent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[20]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1906,7 +1906,7 @@ func (x *AudioContent) String() string {
 func (*AudioContent) ProtoMessage() {}
 
 func (x *AudioContent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[20]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1919,7 +1919,7 @@ func (x *AudioContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AudioContent.ProtoReflect.Descriptor instead.
 func (*AudioContent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{20}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *AudioContent) GetSource() isAudioContent_Source {
@@ -2002,7 +2002,7 @@ type DocumentContent struct {
 
 func (x *DocumentContent) Reset() {
 	*x = DocumentContent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[21]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2014,7 +2014,7 @@ func (x *DocumentContent) String() string {
 func (*DocumentContent) ProtoMessage() {}
 
 func (x *DocumentContent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[21]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2027,7 +2027,7 @@ func (x *DocumentContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DocumentContent.ProtoReflect.Descriptor instead.
 func (*DocumentContent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{21}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *DocumentContent) GetSource() isDocumentContent_Source {
@@ -2104,7 +2104,7 @@ type VideoContent struct {
 
 func (x *VideoContent) Reset() {
 	*x = VideoContent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[22]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2116,7 +2116,7 @@ func (x *VideoContent) String() string {
 func (*VideoContent) ProtoMessage() {}
 
 func (x *VideoContent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[22]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2129,7 +2129,7 @@ func (x *VideoContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VideoContent.ProtoReflect.Descriptor instead.
 func (*VideoContent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{22}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *VideoContent) GetSource() isVideoContent_Source {
@@ -2208,7 +2208,7 @@ type Tool struct {
 
 func (x *Tool) Reset() {
 	*x = Tool{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[23]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2220,7 +2220,7 @@ func (x *Tool) String() string {
 func (*Tool) ProtoMessage() {}
 
 func (x *Tool) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[23]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2233,7 +2233,7 @@ func (x *Tool) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Tool.ProtoReflect.Descriptor instead.
 func (*Tool) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{23}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *Tool) GetType() isTool_Type {
@@ -2276,7 +2276,7 @@ type FunctionDeclaration struct {
 
 func (x *FunctionDeclaration) Reset() {
 	*x = FunctionDeclaration{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[24]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2288,7 +2288,7 @@ func (x *FunctionDeclaration) String() string {
 func (*FunctionDeclaration) ProtoMessage() {}
 
 func (x *FunctionDeclaration) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[24]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2301,7 +2301,7 @@ func (x *FunctionDeclaration) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FunctionDeclaration.ProtoReflect.Descriptor instead.
 func (*FunctionDeclaration) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{24}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *FunctionDeclaration) GetName() string {
@@ -2345,7 +2345,7 @@ type GenerationConfig struct {
 
 func (x *GenerationConfig) Reset() {
 	*x = GenerationConfig{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[25]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2357,7 +2357,7 @@ func (x *GenerationConfig) String() string {
 func (*GenerationConfig) ProtoMessage() {}
 
 func (x *GenerationConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[25]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2370,7 +2370,7 @@ func (x *GenerationConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GenerationConfig.ProtoReflect.Descriptor instead.
 func (*GenerationConfig) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{25}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GenerationConfig) GetTemperature() float32 {
@@ -2445,7 +2445,7 @@ type InteractionEvent struct {
 
 func (x *InteractionEvent) Reset() {
 	*x = InteractionEvent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[26]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2457,7 +2457,7 @@ func (x *InteractionEvent) String() string {
 func (*InteractionEvent) ProtoMessage() {}
 
 func (x *InteractionEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[26]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2470,7 +2470,7 @@ func (x *InteractionEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InteractionEvent.ProtoReflect.Descriptor instead.
 func (*InteractionEvent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{26}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *InteractionEvent) GetEventId() string {
@@ -2595,7 +2595,7 @@ type InteractionStatusUpdate struct {
 
 func (x *InteractionStatusUpdate) Reset() {
 	*x = InteractionStatusUpdate{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[27]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2607,7 +2607,7 @@ func (x *InteractionStatusUpdate) String() string {
 func (*InteractionStatusUpdate) ProtoMessage() {}
 
 func (x *InteractionStatusUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[27]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2620,7 +2620,7 @@ func (x *InteractionStatusUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InteractionStatusUpdate.ProtoReflect.Descriptor instead.
 func (*InteractionStatusUpdate) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{27}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *InteractionStatusUpdate) GetInteractionId() string {
@@ -2655,7 +2655,7 @@ type StepStart struct {
 
 func (x *StepStart) Reset() {
 	*x = StepStart{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[28]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2667,7 +2667,7 @@ func (x *StepStart) String() string {
 func (*StepStart) ProtoMessage() {}
 
 func (x *StepStart) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[28]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2680,7 +2680,7 @@ func (x *StepStart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StepStart.ProtoReflect.Descriptor instead.
 func (*StepStart) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{28}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *StepStart) GetIndex() int32 {
@@ -2706,7 +2706,7 @@ type StepStop struct {
 
 func (x *StepStop) Reset() {
 	*x = StepStop{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[29]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2718,7 +2718,7 @@ func (x *StepStop) String() string {
 func (*StepStop) ProtoMessage() {}
 
 func (x *StepStop) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[29]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2731,7 +2731,7 @@ func (x *StepStop) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StepStop.ProtoReflect.Descriptor instead.
 func (*StepStop) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{29}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *StepStop) GetIndex() int32 {
@@ -2772,7 +2772,7 @@ type CreateInteractionRequest struct {
 
 func (x *CreateInteractionRequest) Reset() {
 	*x = CreateInteractionRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[30]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2784,7 +2784,7 @@ func (x *CreateInteractionRequest) String() string {
 func (*CreateInteractionRequest) ProtoMessage() {}
 
 func (x *CreateInteractionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[30]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2797,7 +2797,7 @@ func (x *CreateInteractionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateInteractionRequest.ProtoReflect.Descriptor instead.
 func (*CreateInteractionRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{30}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *CreateInteractionRequest) GetAtespace() string {
@@ -2873,7 +2873,7 @@ type StreamInteractionRequest struct {
 
 func (x *StreamInteractionRequest) Reset() {
 	*x = StreamInteractionRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[31]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2885,7 +2885,7 @@ func (x *StreamInteractionRequest) String() string {
 func (*StreamInteractionRequest) ProtoMessage() {}
 
 func (x *StreamInteractionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[31]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2898,7 +2898,7 @@ func (x *StreamInteractionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamInteractionRequest.ProtoReflect.Descriptor instead.
 func (*StreamInteractionRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{31}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *StreamInteractionRequest) GetRequest() *CreateInteractionRequest {
@@ -2922,7 +2922,7 @@ type GetInteractionRequest struct {
 
 func (x *GetInteractionRequest) Reset() {
 	*x = GetInteractionRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[32]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2934,7 +2934,7 @@ func (x *GetInteractionRequest) String() string {
 func (*GetInteractionRequest) ProtoMessage() {}
 
 func (x *GetInteractionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[32]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2947,7 +2947,7 @@ func (x *GetInteractionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInteractionRequest.ProtoReflect.Descriptor instead.
 func (*GetInteractionRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{32}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *GetInteractionRequest) GetAtespace() string {
@@ -2985,7 +2985,7 @@ type CancelInteractionRequest struct {
 
 func (x *CancelInteractionRequest) Reset() {
 	*x = CancelInteractionRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[33]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2997,7 +2997,7 @@ func (x *CancelInteractionRequest) String() string {
 func (*CancelInteractionRequest) ProtoMessage() {}
 
 func (x *CancelInteractionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[33]
+	mi := &file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3010,7 +3010,7 @@ func (x *CancelInteractionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelInteractionRequest.ProtoReflect.Descriptor instead.
 func (*CancelInteractionRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{33}
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *CancelInteractionRequest) GetAtespace() string {
@@ -3034,11 +3034,11 @@ func (x *CancelInteractionRequest) GetId() string {
 	return ""
 }
 
-var File_pkg_apis_v1alpha1_agent_service_proto protoreflect.FileDescriptor
+var File_pkg_apis_v1alpha1_interactions_service_proto protoreflect.FileDescriptor
 
-const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
+const file_pkg_apis_v1alpha1_interactions_service_proto_rawDesc = "" +
 	"\n" +
-	"%pkg/apis/v1alpha1/agent_service.proto\x12\vax.v1alpha1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xdd\x03\n" +
+	",pkg/apis/v1alpha1/interactions_service.proto\x12\vax.v1alpha1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xdd\x03\n" +
 	"\vInteraction\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\batespace\x18\x02 \x01(\tR\batespace\x12\x14\n" +
@@ -3262,28 +3262,28 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x11ThinkingSummaries\x12\"\n" +
 	"\x1eTHINKING_SUMMARIES_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17THINKING_SUMMARIES_AUTO\x10\x01\x12\x1b\n" +
-	"\x17THINKING_SUMMARIES_NONE\x10\x022\xe7\x02\n" +
-	"\fAgentService\x12T\n" +
+	"\x17THINKING_SUMMARIES_NONE\x10\x022\xee\x02\n" +
+	"\x13InteractionsService\x12T\n" +
 	"\x11CreateInteraction\x12%.ax.v1alpha1.CreateInteractionRequest\x1a\x18.ax.v1alpha1.Interaction\x12[\n" +
 	"\x11StreamInteraction\x12%.ax.v1alpha1.StreamInteractionRequest\x1a\x1d.ax.v1alpha1.InteractionEvent0\x01\x12N\n" +
 	"\x0eGetInteraction\x12\".ax.v1alpha1.GetInteractionRequest\x1a\x18.ax.v1alpha1.Interaction\x12T\n" +
 	"\x11CancelInteraction\x12%.ax.v1alpha1.CancelInteractionRequest\x1a\x18.ax.v1alpha1.InteractionB(Z&github.com/google/ax/pkg/apis/v1alpha1b\x06proto3"
 
 var (
-	file_pkg_apis_v1alpha1_agent_service_proto_rawDescOnce sync.Once
-	file_pkg_apis_v1alpha1_agent_service_proto_rawDescData []byte
+	file_pkg_apis_v1alpha1_interactions_service_proto_rawDescOnce sync.Once
+	file_pkg_apis_v1alpha1_interactions_service_proto_rawDescData []byte
 )
 
-func file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP() []byte {
-	file_pkg_apis_v1alpha1_agent_service_proto_rawDescOnce.Do(func() {
-		file_pkg_apis_v1alpha1_agent_service_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_pkg_apis_v1alpha1_agent_service_proto_rawDesc), len(file_pkg_apis_v1alpha1_agent_service_proto_rawDesc)))
+func file_pkg_apis_v1alpha1_interactions_service_proto_rawDescGZIP() []byte {
+	file_pkg_apis_v1alpha1_interactions_service_proto_rawDescOnce.Do(func() {
+		file_pkg_apis_v1alpha1_interactions_service_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_pkg_apis_v1alpha1_interactions_service_proto_rawDesc), len(file_pkg_apis_v1alpha1_interactions_service_proto_rawDesc)))
 	})
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescData
+	return file_pkg_apis_v1alpha1_interactions_service_proto_rawDescData
 }
 
-var file_pkg_apis_v1alpha1_agent_service_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_pkg_apis_v1alpha1_agent_service_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
-var file_pkg_apis_v1alpha1_agent_service_proto_goTypes = []any{
+var file_pkg_apis_v1alpha1_interactions_service_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
+var file_pkg_apis_v1alpha1_interactions_service_proto_goTypes = []any{
 	(InteractionStatus)(0),           // 0: ax.v1alpha1.InteractionStatus
 	(MediaResolution)(0),             // 1: ax.v1alpha1.MediaResolution
 	(ThinkingLevel)(0),               // 2: ax.v1alpha1.ThinkingLevel
@@ -3326,7 +3326,7 @@ var file_pkg_apis_v1alpha1_agent_service_proto_goTypes = []any{
 	(*structpb.Struct)(nil),          // 39: google.protobuf.Struct
 	(*structpb.Value)(nil),           // 40: google.protobuf.Value
 }
-var file_pkg_apis_v1alpha1_agent_service_proto_depIdxs = []int32{
+var file_pkg_apis_v1alpha1_interactions_service_proto_depIdxs = []int32{
 	0,  // 0: ax.v1alpha1.Interaction.status:type_name -> ax.v1alpha1.InteractionStatus
 	6,  // 1: ax.v1alpha1.Interaction.steps:type_name -> ax.v1alpha1.Step
 	5,  // 2: ax.v1alpha1.Interaction.error:type_name -> ax.v1alpha1.InteractionError
@@ -3378,14 +3378,14 @@ var file_pkg_apis_v1alpha1_agent_service_proto_depIdxs = []int32{
 	29, // 48: ax.v1alpha1.CreateInteractionRequest.generation_config:type_name -> ax.v1alpha1.GenerationConfig
 	27, // 49: ax.v1alpha1.CreateInteractionRequest.tools:type_name -> ax.v1alpha1.Tool
 	34, // 50: ax.v1alpha1.StreamInteractionRequest.request:type_name -> ax.v1alpha1.CreateInteractionRequest
-	34, // 51: ax.v1alpha1.AgentService.CreateInteraction:input_type -> ax.v1alpha1.CreateInteractionRequest
-	35, // 52: ax.v1alpha1.AgentService.StreamInteraction:input_type -> ax.v1alpha1.StreamInteractionRequest
-	36, // 53: ax.v1alpha1.AgentService.GetInteraction:input_type -> ax.v1alpha1.GetInteractionRequest
-	37, // 54: ax.v1alpha1.AgentService.CancelInteraction:input_type -> ax.v1alpha1.CancelInteractionRequest
-	4,  // 55: ax.v1alpha1.AgentService.CreateInteraction:output_type -> ax.v1alpha1.Interaction
-	30, // 56: ax.v1alpha1.AgentService.StreamInteraction:output_type -> ax.v1alpha1.InteractionEvent
-	4,  // 57: ax.v1alpha1.AgentService.GetInteraction:output_type -> ax.v1alpha1.Interaction
-	4,  // 58: ax.v1alpha1.AgentService.CancelInteraction:output_type -> ax.v1alpha1.Interaction
+	34, // 51: ax.v1alpha1.InteractionsService.CreateInteraction:input_type -> ax.v1alpha1.CreateInteractionRequest
+	35, // 52: ax.v1alpha1.InteractionsService.StreamInteraction:input_type -> ax.v1alpha1.StreamInteractionRequest
+	36, // 53: ax.v1alpha1.InteractionsService.GetInteraction:input_type -> ax.v1alpha1.GetInteractionRequest
+	37, // 54: ax.v1alpha1.InteractionsService.CancelInteraction:input_type -> ax.v1alpha1.CancelInteractionRequest
+	4,  // 55: ax.v1alpha1.InteractionsService.CreateInteraction:output_type -> ax.v1alpha1.Interaction
+	30, // 56: ax.v1alpha1.InteractionsService.StreamInteraction:output_type -> ax.v1alpha1.InteractionEvent
+	4,  // 57: ax.v1alpha1.InteractionsService.GetInteraction:output_type -> ax.v1alpha1.Interaction
+	4,  // 58: ax.v1alpha1.InteractionsService.CancelInteraction:output_type -> ax.v1alpha1.Interaction
 	55, // [55:59] is the sub-list for method output_type
 	51, // [51:55] is the sub-list for method input_type
 	51, // [51:51] is the sub-list for extension type_name
@@ -3393,12 +3393,12 @@ var file_pkg_apis_v1alpha1_agent_service_proto_depIdxs = []int32{
 	0,  // [0:51] is the sub-list for field type_name
 }
 
-func init() { file_pkg_apis_v1alpha1_agent_service_proto_init() }
-func file_pkg_apis_v1alpha1_agent_service_proto_init() {
-	if File_pkg_apis_v1alpha1_agent_service_proto != nil {
+func init() { file_pkg_apis_v1alpha1_interactions_service_proto_init() }
+func file_pkg_apis_v1alpha1_interactions_service_proto_init() {
+	if File_pkg_apis_v1alpha1_interactions_service_proto != nil {
 		return
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[2].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[2].OneofWrappers = []any{
 		(*Step_UserInput)(nil),
 		(*Step_ModelOutput)(nil),
 		(*Step_Thought)(nil),
@@ -3407,40 +3407,40 @@ func file_pkg_apis_v1alpha1_agent_service_proto_init() {
 		(*Step_McpServerToolCall)(nil),
 		(*Step_McpServerToolResult)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[10].OneofWrappers = []any{
 		(*Content_Text)(nil),
 		(*Content_Image)(nil),
 		(*Content_Audio)(nil),
 		(*Content_Document)(nil),
 		(*Content_Video)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[12].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[12].OneofWrappers = []any{
 		(*Annotation_UrlCitation)(nil),
 		(*Annotation_FileCitation)(nil),
 		(*Annotation_PlaceCitation)(nil),
 		(*Annotation_SpeechMetadata)(nil),
 		(*Annotation_WordInfo)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[19].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[19].OneofWrappers = []any{
 		(*ImageContent_Data)(nil),
 		(*ImageContent_Uri)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[20].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[20].OneofWrappers = []any{
 		(*AudioContent_Data)(nil),
 		(*AudioContent_Uri)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[21].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[21].OneofWrappers = []any{
 		(*DocumentContent_Data)(nil),
 		(*DocumentContent_Uri)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[22].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[22].OneofWrappers = []any{
 		(*VideoContent_Data)(nil),
 		(*VideoContent_Uri)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[23].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[23].OneofWrappers = []any{
 		(*Tool_Function)(nil),
 	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[26].OneofWrappers = []any{
+	file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes[26].OneofWrappers = []any{
 		(*InteractionEvent_InteractionCreated)(nil),
 		(*InteractionEvent_StatusUpdate)(nil),
 		(*InteractionEvent_StepStart)(nil),
@@ -3452,18 +3452,18 @@ func file_pkg_apis_v1alpha1_agent_service_proto_init() {
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_apis_v1alpha1_agent_service_proto_rawDesc), len(file_pkg_apis_v1alpha1_agent_service_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_apis_v1alpha1_interactions_service_proto_rawDesc), len(file_pkg_apis_v1alpha1_interactions_service_proto_rawDesc)),
 			NumEnums:      4,
 			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
-		GoTypes:           file_pkg_apis_v1alpha1_agent_service_proto_goTypes,
-		DependencyIndexes: file_pkg_apis_v1alpha1_agent_service_proto_depIdxs,
-		EnumInfos:         file_pkg_apis_v1alpha1_agent_service_proto_enumTypes,
-		MessageInfos:      file_pkg_apis_v1alpha1_agent_service_proto_msgTypes,
+		GoTypes:           file_pkg_apis_v1alpha1_interactions_service_proto_goTypes,
+		DependencyIndexes: file_pkg_apis_v1alpha1_interactions_service_proto_depIdxs,
+		EnumInfos:         file_pkg_apis_v1alpha1_interactions_service_proto_enumTypes,
+		MessageInfos:      file_pkg_apis_v1alpha1_interactions_service_proto_msgTypes,
 	}.Build()
-	File_pkg_apis_v1alpha1_agent_service_proto = out.File
-	file_pkg_apis_v1alpha1_agent_service_proto_goTypes = nil
-	file_pkg_apis_v1alpha1_agent_service_proto_depIdxs = nil
+	File_pkg_apis_v1alpha1_interactions_service_proto = out.File
+	file_pkg_apis_v1alpha1_interactions_service_proto_goTypes = nil
+	file_pkg_apis_v1alpha1_interactions_service_proto_depIdxs = nil
 }

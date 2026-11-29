@@ -21,10 +21,10 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
 
-// AgentService is how clients interact with the built-in agent that serves an
-// Agent resource. Its data types follow the Gemini API's Interactions API: an
-// Interaction is one exchange with the agent, made of input steps and the
-// steps the agent produced, and a step holds Content.
+// InteractionsService is how clients interact with the built-in agent that
+// serves an Agent resource. Its data types follow the Gemini API's
+// Interactions API: an Interaction is one exchange with the agent, made of
+// input steps and the steps the agent produced, and a step holds Content.
 //
 // Human in the loop works as in the Interactions API: a call to a client tool
 // (one of the request's tools) is a function_call step, and the interaction
@@ -35,7 +35,7 @@ option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
 //
 // TODO: allow input steering: sending input to an interaction in progress to
 // change its course without waiting for it to stop.
-service AgentService {
+service InteractionsService {
   // Creates an interaction and returns it once it stops: completed,
   // incomplete, failed, cancelled, or waiting for the client (requires action
   // or continuation). With background set, it returns as soon as the interaction is

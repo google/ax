@@ -1,17 +1,17 @@
 ---
 name: interactions
 description: >
-  How AgentService (pkg/apis/v1alpha1/agent_service.proto) maps to the Gemini Interactions API, and the parts of that API it does not support.
-  Load before changing agent_service.proto or implementing or calling AgentService.
+  How InteractionsService (pkg/apis/v1alpha1/interactions_service.proto) maps to the Gemini Interactions API, and the parts of that API it does not support.
+  Load before changing interactions_service.proto or implementing or calling InteractionsService.
 ---
 
-# AgentService and the Gemini Interactions API
+# InteractionsService and the Gemini Interactions API
 
-`AgentService` is how clients interact with the built-in agent behind an
+`InteractionsService` is how clients interact with the built-in agent behind an
 `Agent` resource. Its data types follow the
 [Gemini Interactions API](https://aistudio.google.com/docs/interactions-overview):
 an `Interaction` is one exchange with the agent, made of `Step`s, and steps
-hold `Content`. AgentService is a **smaller set** of that API: every type
+hold `Content`. InteractionsService is a **smaller set** of that API: every type
 and field it has uses the Interactions name and meaning, but much of the API
 is missing. It is proto only for now; ax-server does not serve it yet.
 
@@ -19,7 +19,7 @@ Reference: <https://aistudio.google.com/api-reference/interactions-api>.
 The page is too long for WebFetch, which truncates it before the `Step` and
 event schemas. Download it with curl and strip the HTML instead.
 
-## 1. What AgentService supports
+## 1. What InteractionsService supports
 
 | Area | Supported |
 |---|---|
@@ -48,7 +48,7 @@ AX additions that are not in the Interactions API:
 - **`system_instruction`**: added to the agent's own system instruction
   rather than replacing it.
 
-## 2. What AgentService does not support today
+## 2. What InteractionsService does not support today
 
 - **Server-side history**: `previous_interaction_id` is reserved. Clients
   resend the conversation so far in `inputs`.
@@ -80,7 +80,7 @@ AX additions that are not in the Interactions API:
   string, a single Content or a list of Content.
 - **Streaming flag**: there is no `stream=true`. Streaming is the separate
   `StreamInteraction` RPC.
-- **Wire format**: AgentService is gRPC, not the REST endpoint, and its
+- **Wire format**: InteractionsService is gRPC, not the REST endpoint, and its
   protobuf JSON differs from the API's:
   - Variants are oneofs (`{"text":{"text":"hi"}}`), not a `type` field
     (`{"type":"text","text":"hi"}`). Stream events likewise have no
@@ -90,9 +90,9 @@ AX additions that are not in the Interactions API:
   - Timestamps are `create_time` and `update_time`, not `created` and
     `updated`.
 
-  An Interactions SDK cannot call AgentService without an adapter.
+  An Interactions SDK cannot call InteractionsService without an adapter.
 
-## 3. Changing agent_service.proto
+## 3. Changing interactions_service.proto
 
 - **Use the API's names and meanings.** Proto field names are the API's
   snake_case JSON keys. Before adding a field, look it up in the reference.
@@ -107,4 +107,4 @@ AX additions that are not in the Interactions API:
   that adds or removes support.
 - Run `make generate` and then `make verify`. Required fields are
   `+k8s:required` tags and are tested in
-  `internal/apivalidation/agent_service_test.go`.
+  `internal/apivalidation/interactions_service_test.go`.
