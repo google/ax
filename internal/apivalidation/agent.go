@@ -59,9 +59,6 @@ func validateAgent(a *v1alpha1.Agent) error {
 	if p := ws.GetPath(); p != "" && !strings.HasPrefix(p, "/") {
 		return fmt.Errorf("spec.workspace: path %q must be absolute", p)
 	}
-	if strings.TrimSpace(spec.GetGoal().GetText()) == "" {
-		return errors.New("spec.goal.text: must not be empty")
-	}
 	if spec.GetModel().GetProvider() == "" {
 		return errors.New("spec.model.provider: must not be empty")
 	}

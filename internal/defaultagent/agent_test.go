@@ -38,7 +38,6 @@ func TestStoreResolver(t *testing.T) {
 		{
 			Metadata: &v1alpha1.ObjectMeta{Name: "bot", Atespace: "team"},
 			Spec: &v1alpha1.AgentSpec{
-				Goal: &v1alpha1.Goal{Text: "Review pull requests."},
 				Model: &v1alpha1.ModelSpec{
 					Provider:   "google",
 					Model:      "gemini-3.8-pro",
@@ -74,7 +73,7 @@ func TestStoreResolver(t *testing.T) {
 	want := &Agent{
 		Model:             "gemini-3.8-pro",
 		APIKey:            "secret-value",
-		SystemInstruction: "Review pull requests.\n\nBe terse.",
+		SystemInstruction: "Be terse.",
 		GenerationConfig:  map[string]any{"max_output_tokens": 512.0},
 	}
 	if !reflect.DeepEqual(got, want) {

@@ -36,8 +36,8 @@ const (
 )
 
 // Agent is a named, reusable definition of an agent: what it works on
-// (workspace), what it works towards (goal), the model it thinks with, and the
-// gateway its traffic goes through. metadata.name is the agent's slug, unique
+// (workspace), the model it thinks with, and the gateway its traffic goes
+// through. metadata.name is the agent's slug, unique
 // within its atespace.
 //
 // Agents are served by ax-server and stored in its store; AX does not create
@@ -122,9 +122,6 @@ type AgentSpec struct {
 	// Workspace the agent works in, in the agent's atespace.
 	// +k8s:required
 	Workspace *WorkspaceRef `protobuf:"bytes,3,opt,name=workspace,proto3" json:"workspace,omitempty"`
-	// What the agent works towards.
-	// +k8s:required
-	Goal *Goal `protobuf:"bytes,4,opt,name=goal,proto3" json:"goal,omitempty"`
 	// Model the agent uses, configured inline with the same fields as a Model's
 	// spec.
 	// +k8s:required
@@ -184,13 +181,6 @@ func (x *AgentSpec) GetDescription() string {
 func (x *AgentSpec) GetWorkspace() *WorkspaceRef {
 	if x != nil {
 		return x.Workspace
-	}
-	return nil
-}
-
-func (x *AgentSpec) GetGoal() *Goal {
-	if x != nil {
-		return x.Goal
 	}
 	return nil
 }
@@ -524,20 +514,19 @@ var File_pkg_apis_v1alpha1_agent_proto protoreflect.FileDescriptor
 
 const file_pkg_apis_v1alpha1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x1dpkg/apis/v1alpha1/agent.proto\x12\vax.v1alpha1\x1a\x1epkg/apis/v1alpha1/common.proto\x1a\x1fpkg/apis/v1alpha1/gateway.proto\x1a\x1dpkg/apis/v1alpha1/model.proto\x1a\x1cpkg/apis/v1alpha1/task.proto\x1a!pkg/apis/v1alpha1/workspace.proto\"\x9d\x01\n" +
+	"\x1dpkg/apis/v1alpha1/agent.proto\x12\vax.v1alpha1\x1a\x1epkg/apis/v1alpha1/common.proto\x1a\x1fpkg/apis/v1alpha1/gateway.proto\x1a\x1dpkg/apis/v1alpha1/model.proto\x1a!pkg/apis/v1alpha1/workspace.proto\"\x9d\x01\n" +
 	"\x05Agent\x12\x1f\n" +
 	"\vapi_version\x18\x01 \x01(\tR\n" +
 	"apiVersion\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x123\n" +
 	"\bmetadata\x18\x03 \x01(\v2\x17.ax.v1alpha1.ObjectMetaR\bmetadata\x12*\n" +
-	"\x04spec\x18\x04 \x01(\v2\x16.ax.v1alpha1.AgentSpecR\x04spec\"\x91\x02\n" +
+	"\x04spec\x18\x04 \x01(\v2\x16.ax.v1alpha1.AgentSpecR\x04spec\"\xf6\x01\n" +
 	"\tAgentSpec\x12!\n" +
 	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x127\n" +
-	"\tworkspace\x18\x03 \x01(\v2\x19.ax.v1alpha1.WorkspaceRefR\tworkspace\x12%\n" +
-	"\x04goal\x18\x04 \x01(\v2\x11.ax.v1alpha1.GoalR\x04goal\x12,\n" +
+	"\tworkspace\x18\x03 \x01(\v2\x19.ax.v1alpha1.WorkspaceRefR\tworkspace\x12,\n" +
 	"\x05model\x18\x05 \x01(\v2\x16.ax.v1alpha1.ModelSpecR\x05model\x121\n" +
-	"\agateway\x18\x06 \x01(\v2\x17.ax.v1alpha1.GatewayRefR\agateway\"A\n" +
+	"\agateway\x18\x06 \x01(\v2\x17.ax.v1alpha1.GatewayRefR\agatewayJ\x04\b\x04\x10\x05R\x04goal\"A\n" +
 	"\x0fGetAgentRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"k\n" +
@@ -581,25 +570,23 @@ var file_pkg_apis_v1alpha1_agent_proto_goTypes = []any{
 	(*DeleteAgentRequest)(nil), // 7: ax.v1alpha1.DeleteAgentRequest
 	(*ObjectMeta)(nil),         // 8: ax.v1alpha1.ObjectMeta
 	(*WorkspaceRef)(nil),       // 9: ax.v1alpha1.WorkspaceRef
-	(*Goal)(nil),               // 10: ax.v1alpha1.Goal
-	(*ModelSpec)(nil),          // 11: ax.v1alpha1.ModelSpec
-	(*GatewayRef)(nil),         // 12: ax.v1alpha1.GatewayRef
+	(*ModelSpec)(nil),          // 10: ax.v1alpha1.ModelSpec
+	(*GatewayRef)(nil),         // 11: ax.v1alpha1.GatewayRef
 }
 var file_pkg_apis_v1alpha1_agent_proto_depIdxs = []int32{
 	8,  // 0: ax.v1alpha1.Agent.metadata:type_name -> ax.v1alpha1.ObjectMeta
 	1,  // 1: ax.v1alpha1.Agent.spec:type_name -> ax.v1alpha1.AgentSpec
 	9,  // 2: ax.v1alpha1.AgentSpec.workspace:type_name -> ax.v1alpha1.WorkspaceRef
-	10, // 3: ax.v1alpha1.AgentSpec.goal:type_name -> ax.v1alpha1.Goal
-	11, // 4: ax.v1alpha1.AgentSpec.model:type_name -> ax.v1alpha1.ModelSpec
-	12, // 5: ax.v1alpha1.AgentSpec.gateway:type_name -> ax.v1alpha1.GatewayRef
-	0,  // 6: ax.v1alpha1.ListAgentsResponse.agents:type_name -> ax.v1alpha1.Agent
-	0,  // 7: ax.v1alpha1.CreateAgentRequest.agent:type_name -> ax.v1alpha1.Agent
-	0,  // 8: ax.v1alpha1.UpdateAgentRequest.agent:type_name -> ax.v1alpha1.Agent
-	9,  // [9:9] is the sub-list for method output_type
-	9,  // [9:9] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	10, // 3: ax.v1alpha1.AgentSpec.model:type_name -> ax.v1alpha1.ModelSpec
+	11, // 4: ax.v1alpha1.AgentSpec.gateway:type_name -> ax.v1alpha1.GatewayRef
+	0,  // 5: ax.v1alpha1.ListAgentsResponse.agents:type_name -> ax.v1alpha1.Agent
+	0,  // 6: ax.v1alpha1.CreateAgentRequest.agent:type_name -> ax.v1alpha1.Agent
+	0,  // 7: ax.v1alpha1.UpdateAgentRequest.agent:type_name -> ax.v1alpha1.Agent
+	8,  // [8:8] is the sub-list for method output_type
+	8,  // [8:8] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_pkg_apis_v1alpha1_agent_proto_init() }
@@ -610,7 +597,6 @@ func file_pkg_apis_v1alpha1_agent_proto_init() {
 	file_pkg_apis_v1alpha1_common_proto_init()
 	file_pkg_apis_v1alpha1_gateway_proto_init()
 	file_pkg_apis_v1alpha1_model_proto_init()
-	file_pkg_apis_v1alpha1_task_proto_init()
 	file_pkg_apis_v1alpha1_workspace_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{

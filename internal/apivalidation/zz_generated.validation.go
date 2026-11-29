@@ -141,35 +141,6 @@ func Validate_AgentSpec(
 		errs = append(errs, fn(fldPath.Child("workspace"), obj.Workspace, oldVal, oldObj != nil)...)
 	}
 
-	{ // field v1alpha1.AgentSpec.Goal
-		fn := func(
-			fldPath *field.Path,
-			obj, oldObj *v1alpha1.Goal,
-			oldValueCorrelated bool) (errs field.ErrorList) {
-			// don't revalidate unchanged data
-			if oldValueCorrelated && op.Type == operation.Update {
-				if axDeepEqual(obj, oldObj) {
-					return nil
-				}
-			}
-			// call field-attached validations
-			earlyReturn := false
-			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
-				errs = append(errs, e...)
-				earlyReturn = true
-			}
-			if earlyReturn {
-				return // do not proceed
-			}
-			return
-		}
-		oldVal := safe.Field(oldObj,
-			func(oldObj *v1alpha1.AgentSpec) *v1alpha1.Goal {
-				return oldObj.Goal
-			})
-		errs = append(errs, fn(fldPath.Child("goal"), obj.Goal, oldVal, oldObj != nil)...)
-	}
-
 	{ // field v1alpha1.AgentSpec.Model
 		fn := func(
 			fldPath *field.Path,

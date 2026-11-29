@@ -1837,13 +1837,13 @@ func TestServer_ActorUIDIsLiveAndNotStored(t *testing.T) {
 func TestServer_AgentCRUD(t *testing.T) {
 	srv := server.NewServer(memory.NewStore(), newTestTaskManager(substratetest.NewServer(t)))
 	ctx := context.Background()
-	agent := func(goal string) *v1alpha1.Agent {
+	agent := func(description string) *v1alpha1.Agent {
 		return &v1alpha1.Agent{
 			Metadata: &v1alpha1.ObjectMeta{Name: "review-bot"},
 			Spec: &v1alpha1.AgentSpec{
 				DisplayName: "Review Bot",
+				Description: description,
 				Workspace:   &v1alpha1.WorkspaceRef{Name: "repo"},
-				Goal:        &v1alpha1.Goal{Text: goal},
 				Model:       &v1alpha1.ModelSpec{Provider: "google", Model: "gemini-3.8-flash"},
 			},
 		}
@@ -1872,8 +1872,8 @@ func TestServer_AgentCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetAgent: %v", err)
 	}
-	if got.GetSpec().GetGoal().GetText() != "b" || got.GetMetadata().GetUid() != created.GetMetadata().GetUid() {
-		t.Errorf("after update got goal %q uid %q, want goal b and uid %q", got.GetSpec().GetGoal().GetText(), got.GetMetadata().GetUid(), created.GetMetadata().GetUid())
+	if got.GetSpec().GetDescription() != "b" || got.GetMetadata().GetUid() != created.GetMetadata().GetUid() {
+		t.Errorf("after update got description %q uid %q, want description b and uid %q", got.GetSpec().GetDescription(), got.GetMetadata().GetUid(), created.GetMetadata().GetUid())
 	}
 	list, err := srv.ListAgents(ctx, &v1alpha1.ListAgentsRequest{Atespace: "default"})
 	if err != nil || len(list.GetAgents()) != 1 {

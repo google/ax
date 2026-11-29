@@ -50,8 +50,7 @@ type AgentResolver interface {
 type SecretFunc func(ctx context.Context, namespace, name, key string) (string, error)
 
 // StoreResolver resolves agents from the Agent resources in a store. The
-// agent's goal is its system instruction, and its API key is in the Secret
-// spec.model.secretKey of its atespace.
+// agent's API key is in the Secret spec.model.secretKey of its atespace.
 type StoreResolver struct {
 	Store store.Store
 	// Secret reads the API key. If nil, it is model.GetKubernetesSecret.
@@ -85,20 +84,19 @@ func (r *StoreResolver) ResolveAgent(ctx context.Context, atespace, name string)
 	}
 
 	agent := &Agent{
-		Model:             spec.GetModel(),
-		APIKey:            apiKey,
-		SystemInstruction: a.GetSpec().GetGoal().GetText(),
+		Model:  spec.GetModel(),
+		APIKey: apiKey,
 	}
 	if agent.Model == "" {
 		agent.Model = model.DefaultModel
 	}
 	// spec.model.parameters are the camelCase generateContent settings, such as
-	// maxOutputTokens. A systemInstruction entry is part of the system
-	// instruction, as for the model client.
+	// maxOutputTokens. A systemInstruction entry is the system instruction, as
+	// for the model client.
 	for k, v := range spec.GetParameters().AsMap() {
 		if k == "systemInstruction" {
-			if s, ok := v.(string); ok && s != "" {
-				agent.SystemInstruction = joinInstructions(agent.SystemInstruction, s)
+			if s, ok := v.(string); ok {
+				agent.SystemInstruction = s
 			}
 			continue
 		}

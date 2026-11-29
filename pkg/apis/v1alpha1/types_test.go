@@ -751,8 +751,6 @@ spec:
   description: Reviews pull requests.
   workspace:
     name: repo
-  goal:
-    text: Review open pull requests.
   model:
     provider: google
     model: gemini-3.8-flash
@@ -769,7 +767,7 @@ spec:
 		t.Fatalf("unmarshaling agent: %v", err)
 	}
 	spec := a.GetSpec()
-	if spec.GetDisplayName() != "Review Bot" || spec.GetWorkspace().GetName() != "repo" || spec.GetModel().GetModel() != "gemini-3.8-flash" || spec.GetModel().GetSecretKey().GetKey() != "GEMINI_API_KEY" || spec.GetModel().GetParameters().AsMap()["temperature"] != 0.2 || spec.GetGateway().GetName() != "review-bot-gw" || spec.GetGoal().GetText() != "Review open pull requests." {
+	if spec.GetDisplayName() != "Review Bot" || spec.GetWorkspace().GetName() != "repo" || spec.GetModel().GetModel() != "gemini-3.8-flash" || spec.GetModel().GetSecretKey().GetKey() != "GEMINI_API_KEY" || spec.GetModel().GetParameters().AsMap()["temperature"] != 0.2 || spec.GetGateway().GetName() != "review-bot-gw" {
 		t.Errorf("unexpected spec: %v", spec)
 	}
 

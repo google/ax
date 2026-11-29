@@ -19,14 +19,13 @@ package ax.v1alpha1;
 import "pkg/apis/v1alpha1/common.proto";
 import "pkg/apis/v1alpha1/gateway.proto";
 import "pkg/apis/v1alpha1/model.proto";
-import "pkg/apis/v1alpha1/task.proto";
 import "pkg/apis/v1alpha1/workspace.proto";
 
 option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
 
 // Agent is a named, reusable definition of an agent: what it works on
-// (workspace), what it works towards (goal), the model it thinks with, and the
-// gateway its traffic goes through. metadata.name is the agent's slug, unique
+// (workspace), the model it thinks with, and the gateway its traffic goes
+// through. metadata.name is the agent's slug, unique
 // within its atespace.
 //
 // Agents are served by ax-server and stored in its store; AX does not create
@@ -42,6 +41,9 @@ message Agent {
 }
 
 message AgentSpec {
+  reserved 4;
+  reserved "goal";
+
   // Human-readable name, for example "Review Bot". metadata.name is the slug.
   string display_name = 1;
   // What the agent is for.
@@ -49,9 +51,6 @@ message AgentSpec {
   // Workspace the agent works in, in the agent's atespace.
   // +k8s:required
   WorkspaceRef workspace = 3;
-  // What the agent works towards.
-  // +k8s:required
-  Goal goal = 4;
   // Model the agent uses, configured inline with the same fields as a Model's
   // spec.
   // +k8s:required

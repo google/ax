@@ -68,7 +68,4 @@ func describeAgent(out io.Writer, a *v1alpha1.Agent) {
 	if gw := spec.GetGateway().GetName(); gw != "" {
 		fmt.Fprintf(out, "Gateway:      %s\n", gw)
 	}
-	if goal := spec.GetGoal().GetText(); goal != "" {
-		fmt.Fprintf(out, "Goal:         %s\n", goal)
-	}
 }

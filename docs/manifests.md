@@ -290,7 +290,7 @@ spec:
 
 ## Agent
 
-An `Agent` is a named, reusable definition of an agent: the Workspace it works in, the goal it works towards, the model it uses, and the Gateway its traffic goes through. `metadata.name` is the agent's slug, unique within its atespace; `spec.displayName` is the name people read.
+An `Agent` is a named, reusable definition of an agent: the Workspace it works in, the model it uses, and the Gateway its traffic goes through. `metadata.name` is the agent's slug, unique within its atespace; `spec.displayName` is the name people read.
 
 ```yaml
 apiVersion: ax.io/v1alpha1
@@ -303,8 +303,6 @@ spec:
   description: Reviews open pull requests on the repo.
   workspace:
     name: repo
-  goal:
-    text: Review open pull requests and leave comments.
   model:
     provider: google
     model: gemini-3.8-flash
@@ -315,7 +313,7 @@ spec:
     name: review-bot-gw
 ```
 
-- `workspace`, `goal.text`, and `model` are required. `workspace` and `gateway` name a Workspace and a Gateway in the agent's atespace; they need not exist when the Agent is applied. `workspace.path` works as it does on a Task.
+- `workspace` and `model` are required. `workspace` and `gateway` name a Workspace and a Gateway in the agent's atespace; they need not exist when the Agent is applied. `workspace.path` works as it does on a Task.
 - `model` is configured inline with the same fields as a [Model](#model)'s `spec`; `provider` and `model` are required.
 - `gateway` is optional. An agent without one has no external network access.
 

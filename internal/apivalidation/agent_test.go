@@ -31,7 +31,6 @@ func validAgent() *v1alpha1.Agent {
 			DisplayName: "Review Bot",
 			Description: "Reviews pull requests.",
 			Workspace:   &v1alpha1.WorkspaceRef{Name: "repo"},
-			Goal:        &v1alpha1.Goal{Text: "Review open pull requests."},
 			Model:       &v1alpha1.ModelSpec{Provider: "google", Model: "gemini-3.8-flash"},
 			Gateway:     &v1alpha1.GatewayRef{Name: "review-bot-gw"},
 		},
@@ -55,7 +54,6 @@ func TestValidateCreateAgentRequest_Required(t *testing.T) {
 			Spec:     &v1alpha1.AgentSpec{},
 		}}, want: field.ErrorList{
 			field.Required(field.NewPath("agent", "spec", "workspace"), ""),
-			field.Required(field.NewPath("agent", "spec", "goal"), ""),
 			field.Required(field.NewPath("agent", "spec", "model"), ""),
 		}},
 	}
@@ -75,7 +73,6 @@ func TestValidateAgent(t *testing.T) {
 		{name: "no gateway", mutate: func(s *v1alpha1.AgentSpec) { s.Gateway = nil }},
 		{name: "empty workspace name", mutate: func(s *v1alpha1.AgentSpec) { s.Workspace.Name = "" }, wantErr: "spec.workspace.name"},
 		{name: "relative workspace path", mutate: func(s *v1alpha1.AgentSpec) { s.Workspace.Path = "src" }, wantErr: "must be absolute"},
-		{name: "blank goal", mutate: func(s *v1alpha1.AgentSpec) { s.Goal.Text = "  " }, wantErr: "spec.goal.text"},
 		{name: "missing model provider", mutate: func(s *v1alpha1.AgentSpec) { s.Model.Provider = "" }, wantErr: "spec.model.provider"},
 		{name: "missing model name", mutate: func(s *v1alpha1.AgentSpec) { s.Model.Model = "" }, wantErr: "spec.model.model"},
 		{name: "invalid gateway name", mutate: func(s *v1alpha1.AgentSpec) { s.Gateway.Name = "" }, wantErr: "spec.gateway.name"},

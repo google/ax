@@ -30,10 +30,9 @@ the Gemini Interactions API (`POST /v1beta/interactions`):
 - **Agent:** an `AgentResolver` supplies the model, API key, system
   instruction and generation config. `StoreResolver` reads an `Agent`
   resource:
-  - The goal is the system instruction.
   - `spec.model.parameters` are converted to snake_case and used as the
-    base `generation_config`. A `systemInstruction` entry is appended to
-    the system instruction.
+    base `generation_config`. A `systemInstruction` entry is the agent's
+    system instruction.
   - The API key comes from the `spec.model.secretKey` Secret in the
     atespace.
 - **Memory only:** interactions are kept in memory and are lost on restart.
@@ -67,8 +66,8 @@ AX additions that are not in the Interactions API:
   Gemini agent ID.
 - **`model`**: overrides the Agent's `spec.model.model`, using the same
   provider and secret key.
-- **Goal and workspace**: these come from the Agent's spec. Requests do not
-  carry them.
+- **Workspace**: this comes from the Agent's spec. Requests do not carry
+  it.
 - **`system_instruction`**: added to the agent's own system instruction
   rather than replacing it.
 
