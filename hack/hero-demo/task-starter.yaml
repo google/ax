@@ -47,8 +47,8 @@ spec:
   # commands, and records how it ended. AX leaves command completion and output
   # on the data plane (#756), so run.sh reads the exit status from the file below
   # and the agent's answer from $AX_OUTPUT_FILE. A command still gets the goal,
-  # config, MCP and session files. Once the status is recorded, a restarted
-  # command does not run the agent again.
+  # config and MCP files and the session ID. Once the status is recorded, a
+  # restarted command does not run the agent again.
   commands:
     - sh
     - -c

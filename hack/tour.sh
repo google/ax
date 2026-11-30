@@ -278,9 +278,9 @@ spec:
       - path: agent.py
         content: |
           # A stand-in for a coding agent. It reads its task through the
-          # launcher contract (AX_*_FILE) and the metadata server, writes a
-          # report to AX_OUTPUT_FILE, and then keeps working, saving its
-          # progress in the workspace so it continues after a resume.
+          # launcher contract (AX_*_FILE, AX_SESSION_ID) and the metadata
+          # server, writes a report to AX_OUTPUT_FILE, and then keeps working,
+          # saving its progress in the workspace so it continues after a resume.
           import json, os, pathlib, time, urllib.request
 
           def read(env):
@@ -294,7 +294,7 @@ spec:
           files = sorted(pathlib.Path(config["dir"]).rglob(config["pattern"]))
           report = [
               f"task:    {name}",
-              f"session: {read('AX_SESSION_FILE')}",
+              f"session: {os.environ['AX_SESSION_ID']}",
               f"goal:    {read('AX_GOAL_FILE')}",
               "mcp:     " + ", ".join(k + " (" + v["type"] + ")" for k, v in sorted(mcp.items())),
               f"found {len(files)} {config['pattern']} files under {config['dir']}:",

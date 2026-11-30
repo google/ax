@@ -80,7 +80,7 @@ type Config struct {
 	CABundle string
 	// OnCommandExit, when set, is called once the task command has exited.
 	OnCommandExit func(CommandExit)
-	// RunDir is where the goal, config, MCP and session files of the launcher
+	// RunDir is where the goal, config and MCP files of the launcher
 	// contract are written. Empty means DefaultRunDir.
 	RunDir string
 	// LauncherPath is the image's launcher, started when the task has a goal
