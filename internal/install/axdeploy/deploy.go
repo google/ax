@@ -42,41 +42,38 @@ import (
 // (otherwise resolved to @sha256 by EnsureDigestPinned). Unversioned dev builds
 // return "" so they fail fast unless --server-image or $AX_SERVER_IMAGE is set.
 func DefaultServerImage() string {
+	return defaultImage("ax-server", version.ServerImageDigest)
+}
+
+// DefaultRunnerVolumeImage returns the runner volume image
+// (Dockerfile.runner-volume) used when --runner-volume-image and
+// $AX_RUNNER_VOLUME_IMAGE are unset: the ax-runner-volume image of the
+// binary's release, by the rules of DefaultServerImage. ax-server mounts it
+// read-only into task containers and runs the runner from it, so task images
+// need no runner baked in.
+func DefaultRunnerVolumeImage() string {
+	return defaultImage("ax-runner-volume", version.RunnerVolumeImageDigest)
+}
+
+// defaultImage returns the reference of release image name that matches the
+// binary, pinned by digest when one was stamped, or "" on a dev build.
+func defaultImage(name, digest string) string {
 	if !version.IsRelease() {
 		return ""
 	}
-	ref := version.Image("ax-server")
-	if d := strings.TrimSpace(version.ServerImageDigest); d != "" {
+	ref := version.Image(name)
+	if d := strings.TrimSpace(digest); d != "" {
 		return ref + "@" + d
 	}
 	return ref
 }
-
-const (
-	// DefaultRunnerVolumeImage is the optional runner volume image
-	// (Dockerfile.runner-volume) configured on ax-server
-	// (AX_RUNNER_VOLUME_IMAGE) when --runner-volume-image and
-	// $AX_RUNNER_VOLUME_IMAGE are unset. ax-server mounts it read-only into
-	// task containers and runs the runner from it, so task images need no
-	// runner baked in. When empty, tasks run the runner baked into their image.
-	//
-	// The setting is cluster-wide: in every AX-managed task template the
-	// mounted runner replaces the one in the image. An image that relies on
-	// its own runner needs a launcher at /usr/local/bin/ax-launcher before it
-	// works with a runner volume (#620).
-	//
-	// TODO(release): Populate with "ghcr.io/google/ax/ax-runner-volume:<tag>@sha256:<digest>"
-	// once releases publish the runner volume image and the prebuilt agent
-	// images ship a launcher.
-	DefaultRunnerVolumeImage = ""
-)
 
 // InstallOptions configures `ax install`.
 type InstallOptions struct {
 	KubeContext string
 	Namespace   string
 	ServerImage string
-	// RunnerVolumeImage is the optional runner volume image; see
+	// RunnerVolumeImage is the runner volume image; see
 	// DefaultRunnerVolumeImage.
 	RunnerVolumeImage string
 	RolloutTimeout    time.Duration
@@ -165,9 +162,7 @@ func Install(ctx context.Context, opts InstallOptions) error {
 		return err
 	}
 	fmt.Fprintf(out, "==> Deploying ax-server (%s)...\n", srvImg)
-	if runnerImg != "" {
-		fmt.Fprintf(out, "    runner volume image: %s\n", runnerImg)
-	}
+	fmt.Fprintf(out, "    runner volume image: %s\n", runnerImg)
 	if _, err := k.run(ctx, bytes.NewReader(srvManifest), "apply", "-f", "-"); err != nil {
 		return fmt.Errorf("applying ax-server: %w", err)
 	}
@@ -255,17 +250,20 @@ func Uninstall(ctx context.Context, opts UninstallOptions) error {
 	return nil
 }
 
-// ResolveImageInputs resolves the server image and the optional runner volume
-// image. Each comes from its explicit flag, else its environment override
+// ResolveImageInputs resolves the server image and the runner volume image.
+// Each comes from its explicit flag, else its environment override
 // ($AX_SERVER_IMAGE / $AX_RUNNER_VOLUME_IMAGE), else its package default
-// (DefaultServerImage / DefaultRunnerVolumeImage). It fails only when the
-// server image is unset.
+// (DefaultServerImage / DefaultRunnerVolumeImage). It fails when either is
+// unset.
 func ResolveImageInputs(serverImage, runnerVolumeImage string) (srvImg, runnerImg string, err error) {
 	srvImg = firstNonEmpty(serverImage, os.Getenv("AX_SERVER_IMAGE"), DefaultServerImage())
 	if srvImg == "" {
 		return "", "", fmt.Errorf("--server-image (or $AX_SERVER_IMAGE) is required on development builds (release builds default to their own version)")
 	}
-	runnerImg = firstNonEmpty(runnerVolumeImage, os.Getenv("AX_RUNNER_VOLUME_IMAGE"), DefaultRunnerVolumeImage)
+	runnerImg = firstNonEmpty(runnerVolumeImage, os.Getenv("AX_RUNNER_VOLUME_IMAGE"), DefaultRunnerVolumeImage())
+	if runnerImg == "" {
+		return "", "", fmt.Errorf("--runner-volume-image (or $AX_RUNNER_VOLUME_IMAGE) is required on development builds (release builds default to their own version)")
+	}
 	return srvImg, runnerImg, nil
 }
 
@@ -279,17 +277,13 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-// resolveImages resolves the image inputs and pins each one by digest. The
-// optional runner volume image stays empty when unset.
+// resolveImages resolves the image inputs and pins each one by digest.
 func resolveImages(ctx context.Context, opts InstallOptions) (srvImg, runnerImg string, err error) {
 	srvImg, runnerImg, err = ResolveImageInputs(opts.ServerImage, opts.RunnerVolumeImage)
 	if err != nil {
 		return "", "", err
 	}
 	for _, img := range []*string{&srvImg, &runnerImg} {
-		if *img == "" {
-			continue
-		}
 		if *img, err = EnsureDigestPinned(ctx, *img, opts.HTTPClient); err != nil {
 			return "", "", err
 		}

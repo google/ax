@@ -103,8 +103,8 @@ func (p profile) templateName(runnerImage string) string {
 // limits, SnapshotConfig.PreferredFidelity defaults to SNAPSHOT_FIDELITY_ROOTFS,
 // and the content-addressed template ("ax-<16-char-sha256>", hashed over the
 // profile and runner volume image) is returned ready for EnsureActorTemplate.
-// A non-empty runnerImage is mounted read-only into the template's container,
-// which then runs the runner from it (see substrate.MountRunnerVolume).
+// runnerImage is mounted read-only into the template's container, which runs
+// the runner from it (see substrate.BuildActorTemplate).
 func ResolveProfileTemplate(atespace string, p *v1alpha1.Profile, runnerImage string) (string, string, *ateapipb.ActorTemplate, error) {
 	if atespace == "" {
 		atespace = v1alpha1.DefaultAtespace
@@ -144,14 +144,13 @@ func ResolveProfileTemplate(atespace string, p *v1alpha1.Profile, runnerImage st
 	}
 	name := resolved.templateName(runnerImage)
 
-	tmpl := substrate.BuildActorTemplate(atespace, name, image, nil, nil, "", &ateapipb.ResourceRequirements{
+	tmpl := substrate.BuildActorTemplate(atespace, name, image, runnerImage, nil, "", &ateapipb.ResourceRequirements{
 		Limits: &ateapipb.Resources{
 			CpuMillicores: cpuMillicores,
 			MemoryBytes:   memoryBytes,
 		},
 	})
 	tmpl.SnapshotConfig.PreferredFidelity = resolved.snapshotFidelity
-	substrate.MountRunnerVolume(tmpl, runnerImage)
 	return atespace, name, tmpl, nil
 }
 

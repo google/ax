@@ -38,6 +38,9 @@ var Version = "dev"
 // (hack/release/build-binaries.sh). Empty on local/dev or tag-only builds.
 var ServerImageDigest = ""
 
+// RunnerVolumeImageDigest is the same for the ax-runner-volume image.
+var RunnerVolumeImageDigest = ""
+
 var releaseVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$`)
 
 // IsRelease reports whether Version is a release version

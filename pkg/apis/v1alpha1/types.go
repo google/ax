@@ -339,9 +339,9 @@ const DefaultWorkspacePath = "/workspace"
 const EgressTrustBundlePath = "/run/ate/egress-trust-bundle/trust-bundle.pem"
 
 // RunnerMountPath is where the runner volume image (Dockerfile.runner-volume)
-// is mounted read-only in a task's container when ax-server is configured with
-// one; the container then runs RunnerMountPath/ax-runner. It is not /ax,
-// because the runner writes its own state there.
+// is mounted read-only in a task's container, which runs
+// RunnerMountPath/ax-runner. It is not /ax, because the runner writes its own
+// state there.
 const RunnerMountPath = "/opt/ax"
 
 // The runner's endpoints on its probe port (80), where ax-server pushes work

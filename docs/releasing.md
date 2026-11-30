@@ -8,9 +8,9 @@ jobs:
    `linux/amd64` and `linux/arm64` and pushes them as
    `ghcr.io/google/ax/<image>:<tag>`.
 2. **release** builds the `ax` CLI, renders the install manifests with
-   `ax-server` pinned by digest (and the runner volume, when it is switched
-   on), and publishes the GitHub release with them attached. The release notes
-   list the digest-pinned `ax-runner` image for `spec.profile.image`.
+   `ax-server` and the runner volume pinned by digest, and publishes the
+   GitHub release with them attached. The release notes list the digest-pinned
+   `ax-runner` image for `spec.profile.image`.
 
 If the images job fails, no release is created. Every run's image digests are
 in its job summary.
@@ -46,9 +46,9 @@ stable tag, so a patch to an older line does not take Latest from a newer one.
 | `ax_<os>_<arch>.tar.gz` | The `ax` CLI for linux and darwin, amd64 and arm64. Static, and `ax version` prints the tag. |
 | `checksums.txt` | SHA-256 of every archive, in `sha256sum` format. |
 | `install.sh` | The CLI installer from the repository root, when the tag has one, so `releases/latest/download/install.sh` always matches the latest archives. The documented install command uses `install.sh` from `main` with `AX_VERSION`, so `install.sh` must keep working with older releases' assets. |
-| `ax-server.yaml` | [`deploy/ax-server.yaml`](../deploy/ax-server.yaml) with `ax-server` pinned by digest. `AX_RUNNER_VOLUME_IMAGE` is empty (tasks run the runner baked into their image) unless `AX_RELEASE_RUNNER_VOLUME` is `true`. |
+| `ax-server.yaml` | [`deploy/ax-server.yaml`](../deploy/ax-server.yaml) with `ax-server` and the runner volume pinned by digest. |
 | `postgres.yaml` | [`deploy/postgres.yaml`](../deploy/postgres.yaml), unchanged. |
-| `images.env` | The digest-pinned image references (`AX_SERVER_IMAGE`, `AX_RUNNER_IMAGE`, `AX_RUNNER_VOLUME_REF`, and the rendered `AX_RUNNER_VOLUME_IMAGE`). `install.sh` prints them after installing `ax`. |
+| `images.env` | The digest-pinned image references (`AX_SERVER_IMAGE`, `AX_RUNNER_IMAGE`, `AX_RUNNER_VOLUME_REF`). `install.sh` prints them after installing `ax`. |
 
 The release notes start with install commands, the Substrate version from
 `go.mod`, and the image digests, followed by GitHub's generated notes since the
@@ -64,14 +64,9 @@ tag. The highest stable release also moves `:latest`. The list is
 image is published only once it is added there.
 
 `ax-runner-volume` (`Dockerfile.runner-volume`) holds only the static
-`ax-runner` binary. When ax-server's `AX_RUNNER_VOLUME_IMAGE` is set to
-it, every task mounts the runner read-only at `/opt/ax` instead of needing it
-built into the task image (#620). Release manifests leave it empty unless the
-repository variable `AX_RELEASE_RUNNER_VOLUME` is `true` (case-insensitive;
-#625). The feature is experimental until #625 is done, and `ax install` does
-not enable it by default yet (opt in with `--runner-volume-image` or
-`$AX_RUNNER_VOLUME_IMAGE`); only the `ax-server.yaml` release manifest does.
-Dry runs render the manifest both ways and check each result.
+`ax-runner` binary. ax-server's `AX_RUNNER_VOLUME_IMAGE` is set to it, and
+every task mounts the runner read-only at `/opt/ax` instead of needing it
+built into the task image (#620).
 
 Before building, the images job refuses Dockerfiles that pin
 `ARG TARGETARCH=amd64` (AX before v0.4), which would put amd64 binaries in the
@@ -80,15 +75,15 @@ platform's binary.
 
 The binaries are stamped with the tag through
 `github.com/google/ax/internal/version.Version`, and the release workflow also
-stamps the published `ax-server` digest through
-`github.com/google/ax/internal/version.ServerImageDigest` (via `AX_SERVER_IMAGE`
-in `hack/release/build-binaries.sh`). Release builds of `ax local` and
+stamps the published `ax-server` and `ax-runner-volume` digests through
+`ServerImageDigest` and `RunnerVolumeImageDigest` in the same package (via
+`AX_SERVER_IMAGE` and `AX_RUNNER_VOLUME_IMAGE` in
+`hack/release/build-binaries.sh`). Release builds of `ax local` and
 `ax install` default `--server-image` to
 `version.Image("ax-server") + "@" + version.ServerImageDigest` (falling back to
 the tag-only reference resolved at install time when `ServerImageDigest` is
-unset); unversioned dev builds still require `--server-image` or
-`$AX_SERVER_IMAGE`. `TODO(release)` in `internal/install/axdeploy` remains only
-for `DefaultRunnerVolumeImage`.
+unset), and `--runner-volume-image` in the same way; unversioned dev builds
+still require both flags or `$AX_SERVER_IMAGE` and `$AX_RUNNER_VOLUME_IMAGE`.
 
 GitHub creates a new package as private: after the first release that
 publishes a new package, an owner of the `google` organization must make it

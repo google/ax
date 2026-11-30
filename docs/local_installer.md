@@ -30,8 +30,7 @@ ax local status
 
 `ax` downloads `kind` and `kubectl` into `~/.ax/bin` if they are not on `PATH`, and switches your kubeconfig context to `ax-local`.
 
-- Release builds deploy their matching `ax-server` image. Source builds need `--server-image` (or `$AX_SERVER_IMAGE`).
-- Prebuilt agent images (such as Antigravity) have no runner baked in: pass `--runner-volume-image` (or `$AX_RUNNER_VOLUME_IMAGE`) with the `ax-runner-volume` digest from the release notes.
+- Release builds deploy their matching `ax-server` and `ax-runner-volume` images. Source builds need `--server-image` and `--runner-volume-image` (or `$AX_SERVER_IMAGE` and `$AX_RUNNER_VOLUME_IMAGE`).
 - Images must be public; the local cluster has no registry credentials.
 
 Or use [AX Studio](https://github.com/agentexecutor/studio) to do this and create tasks from a local UI.
@@ -42,15 +41,15 @@ The local cluster can pull images from a registry container named `kind-registry
 
 ```bash
 docker run -d -p 127.0.0.1:5001:5000 --name kind-registry registry:2
-make images AX_IMAGE_REPO=localhost:5001 CONTAINER_CLI=docker   # prints the AX_SERVER_IMAGE export to run
-ax local start --server-image "$AX_SERVER_IMAGE"
+make images AX_IMAGE_REPO=localhost:5001 CONTAINER_CLI=docker   # prints the AX_SERVER_IMAGE and AX_RUNNER_VOLUME_IMAGE exports to run
+ax local start --server-image "$AX_SERVER_IMAGE" --runner-volume-image "$AX_RUNNER_VOLUME_IMAGE"
 ```
 
 From a checkout, `make build-local-cluster` does all of this in one step and prints the `AX_TASK_IMAGE` to use; rerun it after a change to roll out a new `ax-server`.
 
 ## 3. Run a task
 
-Set `AX_TASK_IMAGE` to the digest-pinned `ax-runner` image from the release notes (or your own image built on it):
+Set `AX_TASK_IMAGE` to the digest-pinned `ax-runner` image from the release notes (or any image of your own, pinned by digest):
 
 ```bash
 export AX_TASK_IMAGE="ghcr.io/google/ax/ax-runner@sha256:<digest>"

@@ -366,10 +366,9 @@ func TestTaskManager_MissingImage(t *testing.T) {
 	}
 }
 
-// TestTaskManager_RunnerVolumeImage verifies that a configured runner volume
-// image is mounted into the task's template and run from there, that the
-// runner digest is part of the template name, and that leaving it unset keeps
-// today's template (and its name) unchanged.
+// TestTaskManager_RunnerVolumeImage verifies that the runner volume image is
+// mounted into the task's template and run from there, and that the runner
+// digest is part of the template name.
 func TestTaskManager_RunnerVolumeImage(t *testing.T) {
 	resume := func(t *testing.T, runner string) *ateapipb.ActorTemplate {
 		t.Helper()
@@ -423,19 +422,6 @@ func TestTaskManager_RunnerVolumeImage(t *testing.T) {
 
 	if other := resume(t, "ghcr.io/google/ax/ax-runner-volume@sha256:r2"); other.GetMetadata().GetName() == tmpl.GetMetadata().GetName() {
 		t.Errorf("a new runner digest kept template name %q", tmpl.GetMetadata().GetName())
-	}
-
-	baked := resume(t, "")
-	if baked.GetMetadata().GetName() == tmpl.GetMetadata().GetName() {
-		t.Errorf("unset runner volume image kept template name %q", tmpl.GetMetadata().GetName())
-	}
-	if got := baked.GetContainers()[0].GetCommand(); len(got) != 1 || got[0] != substrate.DefaultGuestCommand {
-		t.Errorf("unset runner volume image: command = %v, want [%s]", got, substrate.DefaultGuestCommand)
-	}
-	for _, v := range baked.GetVolumes() {
-		if v.GetImage() != nil {
-			t.Errorf("unset runner volume image: unexpected image volume %v", v)
-		}
 	}
 }
 

@@ -126,7 +126,7 @@ print_images() {
             print "==> Images of this release:"
             if (s != "") print "    ax-server         " s
             if (r != "") print "    ax-runner         " r "  (base image for spec.profile.image)"
-            if (v != "") print "    ax-runner-volume  " v "  (for --runner-volume-image)"
+            if (v != "") print "    ax-runner-volume  " v "  (mounted into every task)"
         }'
 }
 

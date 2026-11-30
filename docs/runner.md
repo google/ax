@@ -2,7 +2,7 @@
 
 A runner is the program that AX starts as PID 1 inside every task container. It is the bridge between the control plane and whatever your agent actually is: the control plane hands it the `Task` and `Workspace` specs, and the runner turns them into a prepared workspace, a running command, and a small HTTP surface that the rest of AX uses to observe the sandbox.
 
-AX ships a default runner, `ax-runner`, baked into the `ax-runner` image. You do not have to use it. Any binary that honors the contract below can be packaged into a container image and named in `spec.profile.image`, and the control plane will treat it exactly like the default.
+AX ships a default runner, `ax-runner`, and mounts it into every task container it creates, so the image named in `spec.profile.image` needs no AX binaries. You do not have to use it. A task whose profile names an Agent Substrate template of your own (`spec.profile.ateTemplate`) runs what that template starts, and the control plane will treat any binary that honors the contract below exactly like the default.
 
 This page describes what a runner must do. For what the default runner exposes to your command once it is up, see [Sandbox](sandbox.md).
 
@@ -12,14 +12,15 @@ The control plane does not run `spec.commands` as the container entrypoint. It a
 
 | What AX sets | Value |
 |---|---|
-| Container image | `spec.profile.image`, or the default `ax-runner` image when unset |
-| Container command | `/usr/local/bin/ax-runner`, always |
+| Container image | `spec.profile.image` |
+| Container command | `/opt/ax/ax-runner`, always |
+| Runner volume | The runner volume image (`ax-runner-volume`), mounted read-only at `/opt/ax` |
 | `spec.env` entries | Each one set directly in the container environment |
 | Volume | A durable directory mounted at `/workspace` |
 | CA bundle | `/run/ate/egress-trust-bundle/trust-bundle.pem`: the CA certificates to trust for outbound TLS, including the egress gateway's |
 | Readiness probe | `GET /readyz` on port 80 |
 
-Your image must contain an executable at `/usr/local/bin/ax-runner`, even if it is a symlink or a shell wrapper around something else.
+A template named in `spec.profile.ateTemplate` is used as it is, so it must provide all of this itself, with your runner as its command (see [Workspace fields](manifests.md#workspace-fields)).
 
 ## How the task reaches the runner
 
@@ -77,11 +78,11 @@ make images                # cross-compile for linux/amd64, build, and push to $
 
 ## Replacing the default runner
 
-There are three levels of customization. Pick the shallowest one that solves your problem.
+There are three levels of customization. Pick the shallowest one that solves your problem. Levels 2 and 3 replace the runner itself, so they need a template of your own that starts it.
 
 ### 1. Extend the default image
 
-If the runner behavior is fine and you only need different tools in the sandbox, build on top of the default image and keep its entrypoint:
+If the runner behavior is fine and you only need different tools in the sandbox, build on top of the default image:
 
 Use the `ax-runner` digest from the release notes of the AX version you run; the one below is from v0.4.0-rc.2.
 
@@ -92,8 +93,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends nodejs npm \
     && rm -rf /var/lib/apt/lists/*
 RUN npm install -g my-agent
 ```
-
-The runner binary stays at `/usr/local/bin/ax-runner`, so nothing else changes.
 
 
 ### 2. Embed the runner package in your own binary
@@ -132,15 +131,15 @@ func main() {
 }
 ```
 
-Cross-compile it for `linux/amd64` with `CGO_ENABLED=0` and copy it into your image at `/usr/local/bin/ax-runner`.
+Cross-compile it for `linux/amd64` with `CGO_ENABLED=0`, copy it into your image, and make it the command of your template.
 
 ### 3. Write a runner from scratch
 
-If the default lifecycle does not fit, for example because your agent framework already supervises processes or you want a different workspace layout, write your own in any language. Accept the pushes, satisfy the contract in the previous section, and install the result at `/usr/local/bin/ax-runner`. The `ax.io/v1alpha1` schema is defined in the `.proto` files in `pkg/apis/v1alpha1/`, and [Manifests](manifests.md) walks through every field.
+If the default lifecycle does not fit, for example because your agent framework already supervises processes or you want a different workspace layout, write your own in any language. Accept the pushes, satisfy the contract in the previous section, and make the result the command of your template. The `ax.io/v1alpha1` schema is defined in the `.proto` files in `pkg/apis/v1alpha1/`, and [Manifests](manifests.md) walks through every field.
 
 ### Ship it
 
-Whichever route you take, push the image to a registry the cluster can pull from and reference it in the task:
+Whichever route you take, push the image to a registry the cluster can pull from. For level 1, reference it in the task:
 
 ```yaml
 apiVersion: ax.io/v1alpha1
@@ -154,7 +153,7 @@ spec:
   debug: true
 ```
 
-AX provisions a dedicated Agent Substrate actor template for each distinct image and environment, so different tasks can run different runners side by side in the same atespace.
+For levels 2 and 3, name your template in `spec.profile.ateTemplate.name` instead of the image.
 
 ## Testing a runner locally
 
@@ -172,7 +171,7 @@ Once the image is built, the fastest end-to-end check is a task with `debug: tru
 
 ## Checklist
 
-- Executable present at `/usr/local/bin/ax-runner`
+- Started as the command of your template
 - Reads `AX_TASK_YAML` and `AX_WORKSPACE_YAML`
 - Serves `/healthz` and `/readyz` on port 80, with `/readyz` returning `503` until the workspace is ready
 - Serves the metadata endpoints on loopback only, at `AX_METADATA_URL`

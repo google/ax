@@ -70,13 +70,17 @@ is_latest_stable() {
 }
 
 # go_ldflags prints the -ldflags for a release build of version $1.
-# When a server image digest ($2, sha256:...) is given, it also stamps
-# internal/version.ServerImageDigest so release CLI builds pin ax-server by
-# digest without a runtime tag lookup.
+# When a server image digest ($2, sha256:...) or a runner volume image digest
+# ($3) is given, it also stamps internal/version.ServerImageDigest or
+# RunnerVolumeImageDigest so release CLI builds pin that image by digest
+# without a runtime tag lookup.
 go_ldflags() {
   local flags="-s -w -X github.com/google/ax/internal/version.Version=$1"
   if [[ -n "${2:-}" ]]; then
     flags+=" -X github.com/google/ax/internal/version.ServerImageDigest=$2"
+  fi
+  if [[ -n "${3:-}" ]]; then
+    flags+=" -X github.com/google/ax/internal/version.RunnerVolumeImageDigest=$3"
   fi
   echo "${flags}"
 }

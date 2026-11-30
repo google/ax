@@ -28,8 +28,7 @@ AX_RUNNER_IMAGE ?= $(AX_IMAGE_REPO)/ax-runner:$(IMAGE_TAG)
 # see Dockerfile.runner-volume.
 AX_RUNNER_VOLUME_BUILD_IMAGE ?= $(AX_IMAGE_REPO)/ax-runner-volume:$(IMAGE_TAG)
 # Digest-pinned runner volume image that `make deploy` configures ax-server to
-# mount into task containers. Empty (the default) keeps running the runner baked
-# into each task image.
+# mount into task containers. `make images` prints the value to export.
 AX_RUNNER_VOLUME_IMAGE ?=
 
 # Prefer podman, fall back to docker.
@@ -87,7 +86,7 @@ images: check-image-repo
 	@echo "    export AX_SERVER_IMAGE=$(AX_SERVER_IMAGE)@$$(cat bin/ax-server.digest)"
 	@echo "    export AX_RUNNER_VOLUME_IMAGE=$(AX_RUNNER_VOLUME_BUILD_IMAGE)@$$(cat bin/ax-runner-volume.digest)"
 	@echo ""
-	@echo "==> Tasks run ax-runner by setting spec.profile.image to:"
+	@echo "==> The ax-runner image, for a task's spec.profile.image:"
 	@echo ""
 	@echo "    $(AX_RUNNER_IMAGE)@$$(cat bin/ax-runner.digest)"
 	@echo ""
@@ -141,6 +140,9 @@ deploy-postgres:
 	kubectl -n ax-system rollout status statefulset/ax-postgres --timeout=180s
 
 deploy-server: check-image-repo
+	@if [ -z "$(AX_RUNNER_VOLUME_IMAGE)" ]; then \
+		echo "error: AX_RUNNER_VOLUME_IMAGE is not set (make images prints the export to run)"; exit 1; \
+	fi
 	@echo "==> Deploying ax-server ($(AX_SERVER_IMAGE))..."
 	sed -e 's|$${AX_SERVER_IMAGE}|$(AX_SERVER_IMAGE)|g' \
 		-e 's|$${AX_RUNNER_VOLUME_IMAGE}|$(AX_RUNNER_VOLUME_IMAGE)|g' \

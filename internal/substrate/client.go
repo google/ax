@@ -193,10 +193,8 @@ func (c *Client) GetActorTemplate(ctx context.Context, atespace, templateName st
 }
 
 const (
-	DefaultGuestCommand = "/usr/local/bin/ax-runner"
-
 	// RunnerVolumeName names the read-only image volume that carries the
-	// runner when a template mounts one; see MountRunnerVolume.
+	// runner; see BuildActorTemplate.
 	RunnerVolumeName = "ax-runner"
 
 	// defaultRetryAttempts is the maximum number of calls retryOnCodes makes. With
@@ -293,17 +291,17 @@ const (
 )
 
 // BuildActorTemplate constructs a Substrate ActorTemplate based on the standard ate-env specification.
+// Its container runs ax-runner from runnerVolumeImage, a digest-pinned runner volume image
+// (Dockerfile.runner-volume) mounted read-only at v1alpha1.RunnerMountPath, so image needs no
+// AX binaries.
 // A nil resources applies DefaultCPUMillicores and DefaultMemoryBytes.
 // snapshotsBucket sets the template-level snapshot storage location; note that Substrate rejects
 // a non-empty storage_location with InvalidArgument (Forbidden) unless the Substrate cluster has
 // the PerTemplateSnapshotLocation preview feature gate enabled. Leaving snapshotsBucket empty uses
 // Substrate's cluster-wide snapshot storage location.
-func BuildActorTemplate(atespace, name, image string, envMap map[string]string, command []string, snapshotsBucket string, resources *ateapipb.ResourceRequirements) *ateapipb.ActorTemplate {
+func BuildActorTemplate(atespace, name, image, runnerVolumeImage string, envMap map[string]string, snapshotsBucket string, resources *ateapipb.ResourceRequirements) *ateapipb.ActorTemplate {
 	if atespace == "" {
 		atespace = v1alpha1.DefaultAtespace
-	}
-	if len(command) == 0 {
-		command = []string{DefaultGuestCommand}
 	}
 	var envList []*ateapipb.EnvVar
 	for k, v := range envMap {
@@ -340,7 +338,7 @@ func BuildActorTemplate(atespace, name, image string, envMap map[string]string, 
 		Containers: []*ateapipb.Container{{
 			Name:    "guest",
 			Image:   image,
-			Command: command,
+			Command: []string{path.Join(v1alpha1.RunnerMountPath, "ax-runner")},
 			Env:     envList,
 			WakeupProbe: &ateapipb.WakeupProbe{
 				HttpGet: &ateapipb.HttpGetAction{
@@ -359,6 +357,9 @@ func BuildActorTemplate(atespace, name, image string, envMap map[string]string, 
 			}, {
 				Name:      "egress-trust-bundle",
 				MountPath: path.Clean(trustBundleDir),
+			}, {
+				Name:      RunnerVolumeName,
+				MountPath: v1alpha1.RunnerMountPath,
 			}},
 		}},
 		Volumes: []*ateapipb.Volume{{
@@ -376,6 +377,9 @@ func BuildActorTemplate(atespace, name, image string, envMap map[string]string, 
 					},
 				}},
 			},
+		}, {
+			Name:  RunnerVolumeName,
+			Image: &ateapipb.ImageVolumeSource{Reference: runnerVolumeImage},
 		}},
 		SnapshotConfig: snapCfg,
 		Resources: &ateapipb.ResourceRequirements{
@@ -384,38 +388,6 @@ func BuildActorTemplate(atespace, name, image string, envMap map[string]string, 
 				MemoryBytes:   memoryBytes,
 			},
 		},
-	}
-}
-
-// MountRunnerVolume makes tmpl's container run ax-runner from image, a
-// digest-pinned runner volume image (Dockerfile.runner-volume), instead of the
-// runner baked into the container image. Substrate mounts image read-only at
-// v1alpha1.RunnerMountPath, so the container image needs no AX binaries. An
-// empty image leaves tmpl unchanged.
-//
-// Callers should keep three operational constraints in mind:
-//   - Setting image overrides the container command of every AX-managed
-//     template to /opt/ax/ax-runner, so images that rely on a custom
-//     runner binary must migrate to /usr/local/bin/ax-launcher before
-//     enabling this setting.
-//   - User-managed ate_template references are not mutated by AX and do
-//     not receive the runner volume mount.
-//   - Pure agent images still require /bin/sh and git when workspace setup
-//     (spec.setup) runs inside the container.
-func MountRunnerVolume(tmpl *ateapipb.ActorTemplate, image string) {
-	if image == "" {
-		return
-	}
-	tmpl.Volumes = append(tmpl.Volumes, &ateapipb.Volume{
-		Name:  RunnerVolumeName,
-		Image: &ateapipb.ImageVolumeSource{Reference: image},
-	})
-	for _, c := range tmpl.GetContainers() {
-		c.Command = []string{path.Join(v1alpha1.RunnerMountPath, "ax-runner")}
-		c.VolumeMounts = append(c.VolumeMounts, &ateapipb.VolumeMount{
-			Name:      RunnerVolumeName,
-			MountPath: v1alpha1.RunnerMountPath,
-		})
 	}
 }
 
@@ -448,8 +420,7 @@ func (c *Client) EnsureActorTemplate(ctx context.Context, tmpl *ateapipb.ActorTe
 }
 
 // EnsureActorTemplateWithImage creates an ActorTemplate using the specified container image,
-// runner volume image (empty to run the runner baked into image; see
-// MountRunnerVolume), resource limits (nil for default limits), and optional
+// runner volume image, resource limits (nil for default limits), and optional
 // environment variables.
 //
 // TODO: Remove once TaskManager migrates from per-task templates to shared
@@ -459,8 +430,7 @@ func (c *Client) EnsureActorTemplateWithImage(ctx context.Context, baseAtespace,
 	for _, envs := range extraEnv {
 		maps.Copy(envMap, envs)
 	}
-	tmpl := BuildActorTemplate(targetAtespace, targetTemplate, image, envMap, nil, "", resources)
-	MountRunnerVolume(tmpl, runnerVolumeImage)
+	tmpl := BuildActorTemplate(targetAtespace, targetTemplate, image, runnerVolumeImage, envMap, "", resources)
 	return c.EnsureActorTemplate(ctx, tmpl)
 }
 

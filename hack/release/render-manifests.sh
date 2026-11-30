@@ -21,12 +21,8 @@
 # Reads out-dir/images.env (written by publish-images.sh; default out-dir is
 # bin/release) and writes:
 #
-#   ax-server.yaml  deploy/ax-server.yaml with ax-server pinned by digest.
-#                   AX_RUNNER_VOLUME_IMAGE is the published runner volume if
-#                   AX_RENDER_RUNNER_VOLUME=true, and empty otherwise (the
-#                   runner baked into each task image, the Makefile default).
-#                   The rendered value is appended to images.env as
-#                   AX_RUNNER_VOLUME_IMAGE for create-release.sh.
+#   ax-server.yaml  deploy/ax-server.yaml with ax-server and the runner
+#                   volume pinned by digest
 #   postgres.yaml   deploy/postgres.yaml, unchanged
 #
 # Fails if a ${...} placeholder is left in a rendered manifest.
@@ -45,13 +41,8 @@ for v in AX_SERVER_IMAGE AX_RUNNER_IMAGE AX_RUNNER_VOLUME_REF; do
   fi
 done
 
-runner_volume=""
-if [[ "${AX_RENDER_RUNNER_VOLUME:-false}" == true ]]; then
-  runner_volume="${AX_RUNNER_VOLUME_REF}"
-fi
-
 sed -e "s|\${AX_SERVER_IMAGE}|${AX_SERVER_IMAGE}|g" \
-  -e "s|\${AX_RUNNER_VOLUME_IMAGE}|${runner_volume}|g" \
+  -e "s|\${AX_RUNNER_VOLUME_IMAGE}|${AX_RUNNER_VOLUME_REF}|g" \
   "${ROOT}/deploy/ax-server.yaml" > "${OUT}/ax-server.yaml"
 cp "${ROOT}/deploy/postgres.yaml" "${OUT}/postgres.yaml"
 
@@ -62,12 +53,4 @@ for f in ax-server.yaml postgres.yaml; do
     exit 1
   fi
 done
-# Record what was rendered, so the release notes describe the manifest from
-# this decision rather than by parsing the YAML. Written through a temp file
-# because `sed -i` differs between GNU and BSD (macOS) sed.
-tmp="$(mktemp "${OUT}/images.env.XXXXXX")"
-trap 'rm -f "${tmp}"' EXIT
-sed '/^AX_RUNNER_VOLUME_IMAGE=/d' "${OUT}/images.env" > "${tmp}"
-echo "AX_RUNNER_VOLUME_IMAGE=${runner_volume}" >> "${tmp}"
-mv "${tmp}" "${OUT}/images.env"
-echo "==> Rendered ${OUT}/ax-server.yaml (runner volume: ${runner_volume:-off}) and ${OUT}/postgres.yaml"
+echo "==> Rendered ${OUT}/ax-server.yaml and ${OUT}/postgres.yaml"

@@ -14,8 +14,8 @@
 
 # The smallest useful Task: no Workspace or Model.
 #
-# The server runs it on the default runner image with an empty
-# /workspace directory.
+# The server runs it in the image below with an empty /workspace
+# directory.
 #
 #   ax apply -f examples/simple.yaml
 #   ax describe task simple-task

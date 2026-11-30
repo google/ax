@@ -149,6 +149,12 @@ instead. No mocking library is in `go.mod`.
   `system-roots.ate.dev` at `v1alpha1.EgressTrustBundlePath` for every task,
   and the runner points the CA variables at it (`runner/env.go`). A
   Substrate install that lacks either bundle blocks actor startup.
+- Runner volume: `BuildActorTemplate` mounts the runner volume image
+  (`--runner-volume-image`, required and digest-pinned) read-only at
+  `v1alpha1.RunnerMountPath` in every template AX creates and runs
+  `ax-runner` from it, so a task image needs no AX binaries. Workspace setup
+  runs the image's `git` and `sh`. A template named by
+  `spec.profile.ateTemplate` is used as is and gets no runner.
 - Credential injection replaces a header only on requests that carry it. The
   runner supplies a placeholder only for git: `GIT_ASKPASS` is
   `/ax/git-askpass`, a link to the running program, and package `runner`
