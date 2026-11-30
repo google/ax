@@ -56,7 +56,7 @@ The control plane exposes the `ax.v1alpha1.AX` gRPC service. Health checks are p
 | `GetWorkspace` | Get a workspace by atespace and name. |
 | `ListWorkspaces` | List workspaces in an atespace, with pagination. |
 | `CreateWorkspace` | Create a workspace (workspaces are immutable once created; re-applying an identical spec is idempotent). |
-| `DeleteWorkspace` | Delete a workspace. |
+| `DeleteWorkspace` | Delete a workspace (refused while a task binds it). |
 
 **Gateways**
 
@@ -66,7 +66,7 @@ The control plane exposes the `ax.v1alpha1.AX` gRPC service. Health checks are p
 | `ListGateways` | List gateways in an atespace. |
 | `CreateGateway` | Create a gateway (fails if it already exists). |
 | `UpdateGateway` | Update a gateway (fails if it does not exist). |
-| `DeleteGateway` | Delete a gateway. |
+| `DeleteGateway` | Delete a gateway (refused while a task binds it). |
 
 **Models**
 

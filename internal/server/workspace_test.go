@@ -223,6 +223,24 @@ func TestWorkspacePrewarmLifecycle(t *testing.T) {
 		t.Fatalf("mutated re-apply after deleting setup-gw = %v, want immutable error", err)
 	}
 
+	// While a task binds the Workspace, DeleteWorkspace is refused and keeps
+	// the tag that the task's actor was created from.
+	if _, err := srv.CreateTask(ctx, &v1alpha1.CreateTaskRequest{Task: &v1alpha1.Task{
+		Metadata: &v1alpha1.ObjectMeta{Name: "bound"},
+		Spec:     &v1alpha1.TaskSpec{Workspace: &v1alpha1.WorkspaceRef{Name: "prewarm-ws"}},
+	}}); err != nil {
+		t.Fatalf("CreateTask: %v", err)
+	}
+	if _, err := srv.DeleteWorkspace(ctx, &v1alpha1.DeleteWorkspaceRequest{Name: "prewarm-ws"}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("DeleteWorkspace with a bound task = %v, want FailedPrecondition", err)
+	}
+	if tags, _ := sub.Client().ListTags(ctx, "default"); len(tags) != 1 {
+		t.Fatalf("tags after the refused DeleteWorkspace: %+v, want the prewarmed tag", tags)
+	}
+	if _, err := srv.DeleteTask(ctx, &v1alpha1.DeleteTaskRequest{Name: "bound"}); err != nil {
+		t.Fatalf("DeleteTask: %v", err)
+	}
+
 	// DeleteWorkspace sweeps Substrate tags as well as the store record.
 	if _, err := srv.DeleteWorkspace(ctx, &v1alpha1.DeleteWorkspaceRequest{Name: "prewarm-ws"}); err != nil {
 		t.Fatalf("DeleteWorkspace: %v", err)

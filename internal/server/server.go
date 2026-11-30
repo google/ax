@@ -251,9 +251,9 @@ func (s *Server) CreateTask(ctx context.Context, req *v1alpha1.CreateTaskRequest
 	if task.Spec.SessionId == "" {
 		task.Spec.SessionId = task.Metadata.Uid
 	}
-	if err := s.saveTask(ctx, task); err != nil {
+	if err := s.saveNewTask(ctx, task, workspace, gateway); err != nil {
 		s.deleteFailedCreate(ctx, task)
-		return nil, status.Errorf(codes.Internal, "saving task: %v", err)
+		return nil, err
 	}
 
 	// Report the actor as it is now, as GetTask would.
@@ -269,6 +269,51 @@ func (s *Server) deleteFailedCreate(ctx context.Context, task *v1alpha1.Task) {
 	if err := s.taskManager.DeleteTask(ctx, task); err != nil {
 		slog.Warn("could not remove the actor of a failed create", "atespace", task.GetMetadata().GetAtespace(), "task", task.GetMetadata().GetName(), "error", err)
 	}
+}
+
+// saveNewTask stores the task that CreateTask has provisioned. DeleteWorkspace
+// and DeleteGateway refuse an object that a stored task binds, so the
+// Workspace and the Gateway stay locked while the task is stored, and the
+// save fails if either was deleted since CreateTask read it.
+func (s *Server) saveNewTask(ctx context.Context, task *v1alpha1.Task, workspace *v1alpha1.Workspace, gateway *v1alpha1.Gateway) error {
+	atespace := task.GetMetadata().GetAtespace()
+	unlockWorkspace, err := lockBound(ctx, s, "workspace", atespace, workspace, s.store.GetWorkspace)
+	if err != nil {
+		return err
+	}
+	defer unlockWorkspace()
+	unlockGateway, err := lockBound(ctx, s, "gateway", atespace, gateway, s.store.GetGateway)
+	if err != nil {
+		return err
+	}
+	defer unlockGateway()
+	if err := s.saveTask(ctx, task); err != nil {
+		return status.Errorf(codes.Internal, "saving task: %v", err)
+	}
+	return nil
+}
+
+// lockBound takes the shared lock of bound, the Workspace or Gateway that a new
+// task binds, and fails if bound is no longer the stored one. A nil bound
+// needs no lock.
+func lockBound[T interface{ GetMetadata() *v1alpha1.ObjectMeta }](ctx context.Context, s *Server, kind, atespace string, bound T, get func(ctx context.Context, atespace, name string) (T, error)) (unlock func(), err error) {
+	name := bound.GetMetadata().GetName()
+	if name == "" {
+		return func() {}, nil
+	}
+	unlock, err = s.locker.RLock(ctx, kind, atespace, name)
+	if err != nil {
+		return nil, status.Errorf(codes.Aborted, "locking %s %s/%s: %v", kind, atespace, name, err)
+	}
+	live, err := get(ctx, atespace, name)
+	if err == nil && live.GetMetadata().GetUid() == bound.GetMetadata().GetUid() {
+		return unlock, nil
+	}
+	unlock()
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return nil, status.Errorf(codes.Internal, "getting %s %q: %v", kind, name, err)
+	}
+	return nil, status.Errorf(codes.FailedPrecondition, "%s %q in atespace %q was deleted while the task was created", kind, name, atespace)
 }
 
 func (s *Server) DeleteTask(ctx context.Context, req *v1alpha1.DeleteTaskRequest) (*emptypb.Empty, error) {
@@ -469,6 +514,25 @@ func (s *Server) listTasks(ctx context.Context, atespace string, limit, offset i
 		}
 	}
 	return tasks, nil
+}
+
+// findTask returns the name of a task in atespace whose spec match accepts, or
+// "" when there is none.
+func (s *Server) findTask(ctx context.Context, atespace string, match func(*v1alpha1.TaskSpec) bool) (string, error) {
+	for offset := int64(0); ; offset += maxPageSize {
+		tasks, err := s.store.ListTasks(ctx, atespace, maxPageSize, offset)
+		if err != nil {
+			return "", status.Errorf(codes.Internal, "listing tasks: %v", err)
+		}
+		for _, t := range tasks {
+			if match(t.GetSpec()) {
+				return t.GetMetadata().GetName(), nil
+			}
+		}
+		if len(tasks) < maxPageSize {
+			return "", nil
+		}
+	}
 }
 
 // saveTask stores task without its Substrate-owned status. task is not modified.
