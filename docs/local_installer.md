@@ -10,7 +10,7 @@ export PATH="$HOME/.ax/bin:$PATH"
 ax version
 ```
 
-`install.sh` installs `ax` from release `AX_VERSION`, and `ax-studio`, into `~/.ax/bin`, verifying their SHA-256 digests, and prints the release's images. It never needs `sudo`. Without `AX_VERSION` it installs the latest stable release. To build from source instead (Go 1.27+), run `go install github.com/google/ax/cmd/ax@main`.
+`install.sh` installs `ax` from release `AX_VERSION` into `~/.ax/bin`, verifying its SHA-256 digest, and prints the release's images. It never needs `sudo`. Without `AX_VERSION` it installs the latest stable release. To build from source instead (Go 1.27+), run `go install github.com/google/ax/cmd/ax@main`.
 
 ## 2. Start a local cluster
 

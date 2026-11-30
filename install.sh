@@ -19,47 +19,19 @@
 #   curl -fsSL https://raw.githubusercontent.com/google/ax/main/install.sh | AX_VERSION=v0.4.0-rc.2 sh
 #
 # Environment overrides:
-#   AX_INSTALL_DIR          Target directory for `ax` and `ax-studio` (default: ~/.ax/bin)
+#   AX_INSTALL_DIR          Target directory for `ax` (default: ~/.ax/bin)
 #   AX_GITHUB_REPO          GitHub org/repo for AX CLI releases (default: google/ax)
 #   AX_VERSION              AX release tag (e.g. v0.4.0) to install `ax` from and print the images of;
 #                           empty uses the latest stable release
 #   AX_RELEASE_BASE_URL     Explicit base URL hosting ax_<os>_<arch>.tar.gz and checksums.txt
 #   AX_INSTALL_LOCAL_BIN    Install `ax` from a local prebuilt binary (for CI / offline testing)
-#   AX_STUDIO_GITHUB_REPO   GitHub org/repo for AX Studio releases (default: agentexecutor/studio)
-#   AX_STUDIO_VERSION       AX Studio release tag (default: PINNED_STUDIO_VERSION; never floats to latest)
-#   AX_STUDIO_SHA256        Optional SHA-256 digest override for custom AX_STUDIO_VERSION / AX_STUDIO_BASE_URL
-#   AX_STUDIO_BASE_URL      Explicit base URL hosting ax-studio_<os>_<arch>.tar.gz and checksums.txt
-#   AX_STUDIO_LOCAL_BIN     Install `ax-studio` from a local prebuilt binary
-#   AX_SKIP_STUDIO          Set to "1" to skip installing the `ax-studio` web UI binary
 
 set -eu
-
-# Pinned AX Studio release matching this AX version's v1alpha1 gRPC API.
-# Update PINNED_STUDIO_VERSION and pinned_studio_sha256() together when
-# cutting an AX release (see docs/releasing.md).
-PINNED_STUDIO_VERSION="v0.4.0-rc.1"
 
 AX_GITHUB_REPO="${AX_GITHUB_REPO:-google/ax}"
 AX_VERSION="${AX_VERSION:-}"
 AX_RELEASE_BASE_URL="${AX_RELEASE_BASE_URL:-}"
 AX_INSTALL_LOCAL_BIN="${AX_INSTALL_LOCAL_BIN:-}"
-AX_STUDIO_GITHUB_REPO="${AX_STUDIO_GITHUB_REPO:-agentexecutor/studio}"
-AX_STUDIO_VERSION="${AX_STUDIO_VERSION:-$PINNED_STUDIO_VERSION}"
-AX_STUDIO_SHA256="${AX_STUDIO_SHA256:-}"
-AX_STUDIO_BASE_URL="${AX_STUDIO_BASE_URL:-}"
-AX_STUDIO_LOCAL_BIN="${AX_STUDIO_LOCAL_BIN:-}"
-AX_SKIP_STUDIO="${AX_SKIP_STUDIO:-0}"
-
-# Official SHA-256 digests of ax-studio_<os>_<arch>.tar.gz for PINNED_STUDIO_VERSION.
-pinned_studio_sha256() {
-    case "${1}/${2}" in
-        linux/amd64)  printf '%s' "c31a631d856a6bbda101764e7827c9cae22d6cf4b2a11d790b9f6e0fd474614d" ;;
-        linux/arm64)  printf '%s' "211489df6874199f4c116218943216e713cef6c2ba1e697e1721b1821d774eeb" ;;
-        darwin/amd64) printf '%s' "ca2a1a1b6ec4bfdbc88f107a5ce97b0df722c52a04525b69827feddffb4619ad" ;;
-        darwin/arm64) printf '%s' "ddfd33d7342c4f48b137303adc4af24f85e6ff646cbe31e9771143d1b6f7b0fd" ;;
-        *)            printf '%s' "" ;;
-    esac
-}
 
 detect_os() {
     _kernel="$(uname -s)"
@@ -223,8 +195,6 @@ install_main() {
         print_images "$_base"
     fi
 
-    install_studio
-
     case ":${PATH}:" in
         *":${INSTALL_DIR}:"*)
             _on_path=1
@@ -256,84 +226,8 @@ install_main() {
     else
         echo "  ${_dest} local start"
     fi
-}
-
-install_studio() {
-    if [ "$AX_SKIP_STUDIO" = "1" ]; then
-        return 0
-    fi
-    _studio_dest="${INSTALL_DIR}/ax-studio"
-
-    if [ -n "$AX_STUDIO_LOCAL_BIN" ]; then
-        if [ ! -f "$AX_STUDIO_LOCAL_BIN" ]; then
-            echo "Warning: AX_STUDIO_LOCAL_BIN '$AX_STUDIO_LOCAL_BIN' does not exist; skipping ax-studio." >&2
-            return 0
-        fi
-        cp "$AX_STUDIO_LOCAL_BIN" "${_studio_dest}.tmp"
-        chmod 0755 "${_studio_dest}.tmp"
-        mv "${_studio_dest}.tmp" "$_studio_dest"
-    else
-        command -v curl >/dev/null 2>&1 || return 0
-        command -v tar >/dev/null 2>&1 || return 0
-
-        if [ -n "$AX_STUDIO_BASE_URL" ]; then
-            _sbase="${AX_STUDIO_BASE_URL%/}"
-        elif [ -n "$AX_STUDIO_VERSION" ]; then
-            _sbase="https://github.com/${AX_STUDIO_GITHUB_REPO}/releases/download/${AX_STUDIO_VERSION}"
-        else
-            # No studio version pinned yet and no explicit override set;
-            # never float to releases/latest because ax-studio must match AX's v1alpha1 API.
-            return 0
-        fi
-
-        _expected_sha="$(printf '%s' "$AX_STUDIO_SHA256" | tr '[:upper:]' '[:lower:]')"
-        if [ -z "$_expected_sha" ] && [ -z "$AX_STUDIO_BASE_URL" ] && \
-           [ "$AX_STUDIO_GITHUB_REPO" = "agentexecutor/studio" ] && \
-           [ "$AX_STUDIO_VERSION" = "$PINNED_STUDIO_VERSION" ]; then
-            _expected_sha="$(pinned_studio_sha256 "$OS" "$ARCH")"
-            if [ -z "$_expected_sha" ]; then
-                echo "Error: no pinned SHA-256 configured for ax-studio ${PINNED_STUDIO_VERSION} (${OS}/${ARCH})." >&2
-                return 1
-            fi
-        fi
-
-        _sasset="ax-studio_${OS}_${ARCH}.tar.gz"
-        _stmp="$(mktemp -d "${TMPDIR:-/tmp}/ax-studio-install.XXXXXX")"
-        if ! curl -fsSL "${_sbase}/${_sasset}" -o "${_stmp}/${_sasset}" 2>/dev/null; then
-            rm -rf "$_stmp"
-            return 0
-        fi
-        if [ -n "$_expected_sha" ]; then
-            _actual_sha="$(sha256_file "${_stmp}/${_sasset}")"
-            if [ "$_expected_sha" != "$_actual_sha" ]; then
-                echo "Error: SHA-256 mismatch for ${_sasset} (expected ${_expected_sha}, got ${_actual_sha})." >&2
-                rm -rf "$_stmp"
-                return 1
-            fi
-        else
-            if ! curl -fsSL "${_sbase}/checksums.txt" -o "${_stmp}/checksums.txt" 2>/dev/null; then
-                rm -rf "$_stmp"
-                return 0
-            fi
-            if ! verify_checksum "${_stmp}/${_sasset}" "$_sasset" "${_stmp}/checksums.txt"; then
-                rm -rf "$_stmp"
-                return 1
-            fi
-        fi
-        tar -xzf "${_stmp}/${_sasset}" -C "$_stmp"
-        if [ ! -f "${_stmp}/ax-studio" ]; then
-            rm -rf "$_stmp"
-            return 1
-        fi
-        chmod 0755 "${_stmp}/ax-studio"
-        mv "${_stmp}/ax-studio" "$_studio_dest"
-        rm -rf "$_stmp"
-    fi
-
-    if [ "$OS" = "darwin" ] && command -v xattr >/dev/null 2>&1; then
-        xattr -d com.apple.quarantine "$_studio_dest" >/dev/null 2>&1 || true
-    fi
-    echo "==> Installed ax-studio at ${_studio_dest}"
+    echo ""
+    echo "For a UI, install AX Studio separately: https://github.com/agentexecutor/studio"
 }
 
 if [ "${__INSTALL_SH_SOURCED:-0}" != "1" ]; then
