@@ -36,7 +36,7 @@ the Gemini Interactions API (`POST /v1beta/interactions`):
   - The API key comes from the `spec.model.secretKey` Secret in the
     atespace.
 - **Memory only:** interactions are kept in memory and are lost on restart.
-  Steps stream whole, after the model turn ends.
+  Steps are not streamed; they arrive in `interaction_completed`.
 
 Reference: <https://aistudio.google.com/api-reference/interactions-api>.
 The page is too long for WebFetch, which truncates it before the `Step` and
@@ -49,10 +49,10 @@ event schemas. Download it with curl and strip the HTML instead.
 | RPCs | `CreateInteraction` (with `background`), `StreamInteraction`, `GetInteraction`, `CancelInteraction` |
 | Statuses | all seven: in_progress, requires_action, completed, failed, cancelled, incomplete, requires_continuation (with `continuation_token`) |
 | Steps | `user_input`, `model_output`, `thought`, `function_call`, `function_result`, `mcp_server_tool_call`, `mcp_server_tool_result` |
-| Content | `text` (with every annotation type), `image`, `audio`, `document`, `video` |
+| Content | `text`, with `url_citation`, `file_citation` and `place_citation` annotations |
 | Tools | `function` declarations only |
 | Generation config | `temperature`, `top_p`, `seed`, `stop_sequences`, `max_output_tokens`, `thinking_level`, `thinking_summaries` |
-| Stream events | `interaction_created`, `status_update`, `step_start`, `step_stop`, `interaction_completed`, `error` |
+| Stream events | `interaction.created`, `interaction.completed`, `error`, each with the fields of its `InteractionSseEvent` type |
 
 Human in the loop works as in the Interactions API. A call to a client tool
 is a `function_call` step, and the interaction stops with status
@@ -89,8 +89,15 @@ AX additions that are not in the Interactions API:
   Each comes as a call/result pair. The tool declarations behind them are
   also missing: Google Search, code execution, URL context, file search,
   remote MCP server tools and tool search.
-- **Step deltas**: `step_delta` is reserved, so steps stream whole. There are
-  no text, thought, argument or result fragments.
+- **Step events**: `step_start`, `step_delta` and `step_stop` are reserved.
+  Steps are not streamed; `interaction_completed` carries them all.
+- **Media content**: `image`, `audio`, `document` and `video` are reserved
+  in `Content`. Content is text only, and media content in a model response
+  is dropped.
+- **Speech annotations**: `speech_metadata` and `word_info` are reserved in
+  `Annotation`, and are dropped from a model response.
+- **Status updates**: `interaction.status_update` is reserved. The stream
+  reports the final status in `interaction_completed`.
 - **Usage**: there are no token counts and no `service_tier`.
 - **Request options**: these are all missing:
   - `response_format` (structured output)
@@ -98,7 +105,6 @@ AX additions that are not in the Interactions API:
   - `video_config`
   - `transcription_config`
   - the environment and agent config
-  - the media `processing` options of audio, document and video content
 - **Input forms**: `inputs` is only a list of steps. The API also accepts a
   string, a single Content or a list of Content.
 - **Streaming flag**: there is no `stream=true`. Streaming is the separate
@@ -106,8 +112,9 @@ AX additions that are not in the Interactions API:
 - **Wire format**: InteractionsService is gRPC, not the REST endpoint, and its
   protobuf JSON differs from the API's:
   - Variants are oneofs (`{"text":{"text":"hi"}}`), not a `type` field
-    (`{"type":"text","text":"hi"}`). Stream events likewise have no
-    `event_type`.
+    (`{"type":"text","text":"hi"}`). Stream events are the
+    `event_type` oneof (`{"error":{"error":{}}}`), not an `event_type` field
+    (`{"event_type":"error","error":{}}`).
   - Enums serialize as `INTERACTION_STATUS_REQUIRES_ACTION`, not
     `requires_action`.
   - Timestamps are `create_time` and `update_time`, not `created` and
@@ -121,8 +128,8 @@ AX additions that are not in the Interactions API:
   snake_case JSON keys. Before adding a field, look it up in the reference.
 - **Reserve what you drop.** When you remove a field or a oneof variant,
   reserve both its number and its name. The reserved sets on `Interaction`,
-  `Step`, `InteractionEvent` and `CreateInteractionRequest` are this list of
-  unsupported features in code. To support one of them, un-reserve it and use
+  `Step`, `Content`, `Annotation`, `InteractionEvent` and
+  `CreateInteractionRequest` are this list of unsupported features in code. To support one of them, un-reserve it and use
   the same number.
 - **No `optional` fields.** A zero value means "unset, use the Agent's
   setting".

@@ -127,7 +127,7 @@ func (s *Server) CreateInteraction(ctx context.Context, req *v1alpha1.CreateInte
 }
 
 // StreamInteraction implements v1alpha1.InteractionsServiceServer. Steps are
-// sent once the model turn ends, each whole as a step_start and step_stop.
+// sent once the model turn ends, all in the interaction_completed event.
 func (s *Server) StreamInteraction(sreq *v1alpha1.StreamInteractionRequest, stream grpc.ServerStreamingServer[v1alpha1.InteractionEvent]) error {
 	ctx := stream.Context()
 	if err := invalid(apivalidation.Validate_StreamInteractionRequest(ctx, createOp, nil, sreq, nil)); err != nil {
@@ -143,25 +143,16 @@ func (s *Server) StreamInteraction(sreq *v1alpha1.StreamInteractionRequest, stre
 		ev.EventId = strconv.Itoa(seq)
 		return stream.Send(ev)
 	}
-	if err := send(&v1alpha1.InteractionEvent{Type: &v1alpha1.InteractionEvent_InteractionCreated{InteractionCreated: s.snapshot(e, false)}}); err != nil {
+	if err := send(&v1alpha1.InteractionEvent{EventType: &v1alpha1.InteractionEvent_InteractionCreated{InteractionCreated: &v1alpha1.InteractionCreatedEvent{Interaction: s.snapshot(e, false)}}}); err != nil {
 		e.cancel()
 		return err
 	}
 	s.run(runCtx, e, greq)
 	ix := s.snapshot(e, false)
-	for i, step := range ix.GetSteps() {
-		idx := int32(i) //nolint:gosec // a model turn has far fewer than 2^31 steps
-		if err := send(&v1alpha1.InteractionEvent{Type: &v1alpha1.InteractionEvent_StepStart{StepStart: &v1alpha1.StepStart{Index: idx, Step: step}}}); err != nil {
-			return err
-		}
-		if err := send(&v1alpha1.InteractionEvent{Type: &v1alpha1.InteractionEvent_StepStop{StepStop: &v1alpha1.StepStop{Index: idx}}}); err != nil {
-			return err
-		}
-	}
 	if ix.GetStatus() == v1alpha1.InteractionStatus_INTERACTION_STATUS_FAILED {
-		return send(&v1alpha1.InteractionEvent{Type: &v1alpha1.InteractionEvent_Error{Error: ix.GetError()}})
+		return send(&v1alpha1.InteractionEvent{EventType: &v1alpha1.InteractionEvent_Error{Error: &v1alpha1.ErrorEvent{Error: ix.GetError()}}})
 	}
-	return send(&v1alpha1.InteractionEvent{Type: &v1alpha1.InteractionEvent_InteractionCompleted{InteractionCompleted: ix}})
+	return send(&v1alpha1.InteractionEvent{EventType: &v1alpha1.InteractionEvent_InteractionCompleted{InteractionCompleted: &v1alpha1.InteractionCompletedEvent{Interaction: ix}}})
 }
 
 // GetInteraction implements v1alpha1.InteractionsServiceServer.

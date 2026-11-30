@@ -326,7 +326,7 @@ func (f *fakeStream) Send(ev *v1alpha1.InteractionEvent) error {
 }
 
 func eventType(ev *v1alpha1.InteractionEvent) string {
-	return string(ev.ProtoReflect().WhichOneof(ev.ProtoReflect().Descriptor().Oneofs().ByName("type")).Name())
+	return string(ev.ProtoReflect().WhichOneof(ev.ProtoReflect().Descriptor().Oneofs().ByName("event_type")).Name())
 }
 
 func TestStreamInteraction(t *testing.T) {
@@ -340,7 +340,7 @@ func TestStreamInteraction(t *testing.T) {
 			name:      "completed",
 			code:      http.StatusOK,
 			body:      completedReply,
-			wantTypes: []string{"interaction_created", "step_start", "step_stop", "step_start", "step_stop", "interaction_completed"},
+			wantTypes: []string{"interaction_created", "interaction_completed"},
 		},
 		{
 			name:      "failed",
@@ -368,10 +368,7 @@ func TestStreamInteraction(t *testing.T) {
 				t.Errorf("events = %v, want %v", gotTypes, tt.wantTypes)
 			}
 			if tt.name == "completed" {
-				if got := stream.events[3].GetStepStart(); got.GetIndex() != 1 || got.GetStep().GetModelOutput() == nil {
-					t.Errorf("second step_start = %v, want index 1 with the model output", got)
-				}
-				if got := stream.events[5].GetInteractionCompleted(); len(got.GetSteps()) != 2 {
+				if got := stream.events[1].GetInteractionCompleted().GetInteraction(); len(got.GetSteps()) != 2 {
 					t.Errorf("interaction_completed has %d steps, want 2", len(got.GetSteps()))
 				}
 			}

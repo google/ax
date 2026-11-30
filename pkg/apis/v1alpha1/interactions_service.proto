@@ -162,8 +162,8 @@ message FunctionResultStep {
   string call_id = 1;
   // Name of the tool that was called.
   string name = 2;
-  // Result of the call: a string, a JSON object, or a list of text, image,
-  // audio, document, and video Content in their JSON form.
+  // Result of the call: a string, a JSON object, or a list of text Content in
+  // its JSON form.
   google.protobuf.Value result = 3;
   // Set when the call failed; result then describes the failure.
   bool is_error = 4;
@@ -192,12 +192,11 @@ message McpServerToolResultStep {
 // Content is one item of a step. Exactly one field is set; its name is the
 // content type.
 message Content {
+  reserved 2 to 5;
+  reserved "image", "audio", "document", "video";
+
   oneof type {
     TextContent text = 1;
-    ImageContent image = 2;
-    AudioContent audio = 3;
-    DocumentContent document = 4;
-    VideoContent video = 5;
   }
 }
 
@@ -210,14 +209,15 @@ message TextContent {
 // Annotation attributes the segment [start_index, end_index) of a text, in
 // bytes. Exactly one field of type is set; its name is the annotation type.
 message Annotation {
+  reserved 6, 7;
+  reserved "speech_metadata", "word_info";
+
   int32 start_index = 1;
   int32 end_index = 2;
   oneof type {
     UrlCitation url_citation = 3;
     FileCitation file_citation = 4;
     PlaceCitation place_citation = 5;
-    SpeechAnnotation speech_metadata = 6;
-    WordInfo word_info = 7;
   }
 }
 
@@ -251,79 +251,6 @@ message ReviewSnippet {
   string title = 1;
   string url = 2;
   string review_id = 3;
-}
-
-message SpeechAnnotation {
-  // Speaker of the segment.
-  string speaker = 1;
-  // Style instruction for speech synthesis.
-  string style = 2;
-}
-
-// WordInfo is one transcribed word.
-message WordInfo {
-  string text = 1;
-  // Offsets from the start of the audio, for example "10.5s".
-  string start_offset = 2;
-  string end_offset = 3;
-  // Speaker label, for example "spk_1".
-  string speaker = 4;
-}
-
-enum MediaResolution {
-  MEDIA_RESOLUTION_UNSPECIFIED = 0;
-  MEDIA_RESOLUTION_LOW = 1;
-  MEDIA_RESOLUTION_MEDIUM = 2;
-  MEDIA_RESOLUTION_HIGH = 3;
-  MEDIA_RESOLUTION_ULTRA_HIGH = 4;
-}
-
-// ImageContent is an image, inline or by URI.
-message ImageContent {
-  oneof source {
-    bytes data = 1;
-    string uri = 2;
-  }
-  // For example "image/png".
-  string mime_type = 3;
-  MediaResolution resolution = 4;
-}
-
-// AudioContent is audio, inline or by URI.
-message AudioContent {
-  oneof source {
-    bytes data = 1;
-    string uri = 2;
-  }
-  // For example "audio/wav".
-  string mime_type = 3;
-  int32 channels = 4;
-  int32 sample_rate = 5;
-}
-
-// DocumentContent is a document, inline or by URI.
-message DocumentContent {
-  oneof source {
-    bytes data = 1;
-    string uri = 2;
-  }
-  // For example "application/pdf".
-  string mime_type = 3;
-  // Resolution of rendered page images.
-  MediaResolution resolution = 4;
-}
-
-// VideoContent is a video, inline or by URI.
-message VideoContent {
-  oneof source {
-    bytes data = 1;
-    string uri = 2;
-  }
-  // For example "video/mp4".
-  string mime_type = 3;
-  MediaResolution resolution = 4;
-  // Name the model can use to refer to the video.
-  string name = 5;
 }
 
 // Tool is a tool the client offers the agent for one interaction, on top of
@@ -377,43 +304,39 @@ enum ThinkingSummaries {
   THINKING_SUMMARIES_NONE = 2;
 }
 
-// InteractionEvent is one event of a streamed interaction. Steps are streamed
-// whole, by index into Interaction.steps: step_start carries a step, and
-// step_stop closes it. Steps are not streamed in parts (the Interactions API's
-// step.delta).
+// InteractionEvent is one event of a streamed interaction, the Interactions
+// API's InteractionSseEvent. Exactly one field of event_type is set; its name
+// is the event type with "_" for "." (interaction_created is
+// "interaction.created"). Steps are not streamed: interaction_completed
+// carries them all.
 message InteractionEvent {
-  reserved 5;
-  reserved "step_delta";
+  reserved 3 to 6;
+  reserved "status_update", "interaction_status_update", "step_start", "step_delta", "step_stop";
 
   // ID of the event, unique within the interaction.
   string event_id = 1;
-  oneof type {
-    // The interaction was created. Its steps are empty.
-    Interaction interaction_created = 2;
-    InteractionStatusUpdate status_update = 3;
-    StepStart step_start = 4;
-    StepStop step_stop = 6;
-    // The interaction stopped; it holds every step.
-    Interaction interaction_completed = 7;
-    InteractionError error = 8;
+  oneof event_type {
+    InteractionCreatedEvent interaction_created = 2;
+    InteractionCompletedEvent interaction_completed = 7;
+    ErrorEvent error = 8;
   }
 }
 
-message InteractionStatusUpdate {
-  string interaction_id = 1;
-  InteractionStatus status = 2;
-  // The interaction's continuation_token, if any.
-  string continuation_token = 3;
+// InteractionCreatedEvent reports that the interaction was created.
+message InteractionCreatedEvent {
+  // The new interaction. Its steps are empty.
+  Interaction interaction = 1;
 }
 
-message StepStart {
-  int32 index = 1;
-  // The complete step.
-  Step step = 2;
+// InteractionCompletedEvent reports that the interaction stopped.
+message InteractionCompletedEvent {
+  // The stopped interaction, with every step.
+  Interaction interaction = 1;
 }
 
-message StepStop {
-  int32 index = 1;
+// ErrorEvent reports that the interaction failed.
+message ErrorEvent {
+  InteractionError error = 1;
 }
 
 // --- RPC Request & Response Messages ---

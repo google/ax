@@ -27,11 +27,6 @@ import (
 func TestCodec_Encode(t *testing.T) {
 	step := &v1alpha1.Step{Type: &v1alpha1.Step_UserInput{UserInput: &v1alpha1.UserInputStep{Content: []*v1alpha1.Content{
 		{Type: &v1alpha1.Content_Text{Text: &v1alpha1.TextContent{Text: "What is this?"}}},
-		{Type: &v1alpha1.Content_Image{Image: &v1alpha1.ImageContent{
-			Source:     &v1alpha1.ImageContent_Data{Data: []byte("png")},
-			MimeType:   "image/png",
-			Resolution: v1alpha1.MediaResolution_MEDIA_RESOLUTION_ULTRA_HIGH,
-		}}},
 	}}}}
 	obj, err := encode(step)
 	if err != nil {
@@ -43,8 +38,7 @@ func TestCodec_Encode(t *testing.T) {
 	}
 	got := mustJSON(t, string(b))
 	want := mustJSON(t, `{"type": "user_input", "content": [
-	  {"type": "text", "text": "What is this?"},
-	  {"type": "image", "data": "cG5n", "mime_type": "image/png", "resolution": "ultra_high"}
+	  {"type": "text", "text": "What is this?"}
 	]}`)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("encode = %s, want %v", b, want)
@@ -58,9 +52,7 @@ func TestCodec_RoundTrip(t *testing.T) {
 	}
 	steps := []*v1alpha1.Step{
 		{Type: &v1alpha1.Step_UserInput{UserInput: &v1alpha1.UserInputStep{Content: []*v1alpha1.Content{
-			{Type: &v1alpha1.Content_Audio{Audio: &v1alpha1.AudioContent{Source: &v1alpha1.AudioContent_Uri{Uri: "gs://a.wav"}, MimeType: "audio/wav", Channels: 2, SampleRate: 16000}}},
-			{Type: &v1alpha1.Content_Document{Document: &v1alpha1.DocumentContent{Source: &v1alpha1.DocumentContent_Data{Data: []byte{0, 1, 2}}, Resolution: v1alpha1.MediaResolution_MEDIA_RESOLUTION_LOW}}},
-			{Type: &v1alpha1.Content_Video{Video: &v1alpha1.VideoContent{Source: &v1alpha1.VideoContent_Uri{Uri: "gs://v.mp4"}, Name: "clip"}}},
+			{Type: &v1alpha1.Content_Text{Text: &v1alpha1.TextContent{Text: "List /src."}}},
 		}}}},
 		{Type: &v1alpha1.Step_ModelOutput{ModelOutput: &v1alpha1.ModelOutputStep{Content: []*v1alpha1.Content{
 			{Type: &v1alpha1.Content_Text{Text: &v1alpha1.TextContent{Text: "Done.", Annotations: []*v1alpha1.Annotation{
@@ -114,7 +106,7 @@ func TestCodec_GenerationConfig(t *testing.T) {
 func TestCodec_DecodeSkipsUnknownTypes(t *testing.T) {
 	got := &v1alpha1.Step{}
 	err := decode(mustJSON(t, `{"type": "model_output", "content": [
-	  {"type": "hologram", "data": "x"},
+	  {"type": "image", "data": "cG5n", "mime_type": "image/png"},
 	  {"type": "text", "text": "Hi.", "unknown_field": 1}
 	]}`), got)
 	if err != nil {

@@ -123,14 +123,15 @@ func (c *chat) send(ctx context.Context, msg string) error {
 		if err != nil {
 			return err
 		}
-		switch e := ev.GetType().(type) {
-		case *v1alpha1.InteractionEvent_StepStart:
-			for _, ct := range e.StepStart.GetStep().GetModelOutput().GetContent() {
-				fmt.Print(ct.GetText().GetText())
-			}
+		switch e := ev.GetEventType().(type) {
 		case *v1alpha1.InteractionEvent_InteractionCompleted:
+			ix := e.InteractionCompleted.GetInteraction()
+			for _, step := range ix.GetSteps() {
+				for _, ct := range step.GetModelOutput().GetContent() {
+					fmt.Print(ct.GetText().GetText())
+				}
+			}
 			fmt.Println()
-			ix := e.InteractionCompleted
 			if ix.GetStatus() != v1alpha1.InteractionStatus_INTERACTION_STATUS_COMPLETED {
 				if ierr := ix.GetError(); ierr != nil {
 					return fmt.Errorf("interaction %s: %s: %s: %s", ix.GetId(), ix.GetStatus(), ierr.GetCode(), ierr.GetMessage())
@@ -140,7 +141,7 @@ func (c *chat) send(ctx context.Context, msg string) error {
 			c.history = append(inputs, ix.GetSteps()...)
 			return nil
 		case *v1alpha1.InteractionEvent_Error:
-			return fmt.Errorf("%s: %s", e.Error.GetCode(), e.Error.GetMessage())
+			return fmt.Errorf("%s: %s", e.Error.GetError().GetCode(), e.Error.GetError().GetMessage())
 		}
 	}
 }
