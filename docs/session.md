@@ -29,3 +29,6 @@ The session ID travels with the task wherever the task goes:
 |---|---|
 | `ax describe task <name>` | A `Session ID:` line |
 | The task pushed to the runner, `AX_TASK_YAML`, and `$AX_METADATA_URL/metadata/v1alpha1/ax/task` | `spec.sessionId` in the task YAML |
+| The environment of the task's command or launcher | `AX_SESSION_ID`, holding the ID itself |
+
+The runner always sets `AX_SESSION_ID` in the command's environment, so an agent reads the ID directly instead of opening a file. Launchers that read the former `AX_SESSION_FILE` must switch to `AX_SESSION_ID`; the runner no longer writes a session file.

@@ -30,10 +30,11 @@ import (
 
 // The launcher contract. The runner hands a task to the program that runs its
 // agent as files, never as container environment, so the ActorTemplate holds
-// no per-task data. Each variable below names one of the files and is set in
-// the environment of the task's command. When spec.commands is empty and the
-// task has a goal, the runner starts the image's launcher at
-// DefaultLauncherPath to consume them.
+// no per-task data. Each *_FILE variable below names one of the files and is
+// set in the environment of the task's command; the session ID is short, so
+// SessionIDEnv carries it directly. When spec.commands is empty and the task
+// has a goal, the runner starts the image's launcher at DefaultLauncherPath to
+// consume them.
 const (
 	// GoalFileEnv names the file holding spec.goal.text.
 	GoalFileEnv = "AX_GOAL_FILE"
@@ -42,8 +43,9 @@ const (
 	// MCPConfigFileEnv names the file holding the Workspace's MCP servers in
 	// the common {"mcpServers": {...}} JSON format.
 	MCPConfigFileEnv = "AX_MCP_CONFIG_FILE"
-	// SessionFileEnv names the file holding spec.session_id.
-	SessionFileEnv = "AX_SESSION_FILE"
+	// SessionIDEnv holds spec.session_id itself, empty when the task has no
+	// session.
+	SessionIDEnv = "AX_SESSION_ID"
 	// OutputFileEnv names the file the launcher writes the agent's answer to.
 	// It is on the workspace volume so it survives suspend, and AX reports it
 	// as status.outcome.output.
@@ -59,8 +61,7 @@ const (
 	// deprecatedLauncherPath is the former DefaultLauncherPath, which the
 	// runner still accepts from images built before the rename.
 	deprecatedLauncherPath = "/usr/local/bin/ax-harness"
-	// DefaultRunDir is where the goal, config, MCP and session files are
-	// written when Config.RunDir is empty. It is rewritten on every start, so
+	// DefaultRunDir is where the goal, config and MCP files are written when Config.RunDir is empty. It is rewritten on every start, so
 	// a sandbox restored from a snapshot never sees a stale goal.
 	DefaultRunDir = "/run/ax"
 
@@ -72,16 +73,16 @@ const (
 
 // launcherFiles are the files written for a task and their digest.
 type launcherFiles struct {
-	// env points the task's command at the files.
+	// env points the task's command at the files and carries the session ID.
 	env []string
 	// digest identifies the goal, config, MCP servers and session, so that a
 	// finished launcher is not started again for the same input.
 	digest string
 }
 
-// writeLauncherFiles writes the task's goal, config, the Workspace's MCP
-// servers and the session ID under runDir, and makes the directory of the
-// output file under wsPath. When runDir is empty, DefaultRunDir (/run/ax) is
+// writeLauncherFiles writes the task's goal, config and the Workspace's MCP
+// servers under runDir, and makes the directory of the output file under
+// wsPath. The session ID goes into the returned environment as SessionIDEnv. When runDir is empty, DefaultRunDir (/run/ax) is
 // used, falling back to a unique temporary directory under os.TempDir() if
 // DefaultRunDir is not writable (for example when a container image runs as a
 // non-root USER).
@@ -106,7 +107,6 @@ func writeLauncherFiles(runDir, wsPath string, task *v1alpha1.Task, ws *v1alpha1
 		{GoalFileEnv, "goal.md", []byte(spec.GetGoal().GetText())},
 		{ConfigFileEnv, "config.json", config},
 		{MCPConfigFileEnv, "mcp.json", mcp},
-		{SessionFileEnv, "session-id", []byte(spec.GetSessionId())},
 	}
 
 	resolvedDir, err := ensureRunDir(runDir)
@@ -125,6 +125,9 @@ func writeLauncherFiles(runDir, wsPath string, task *v1alpha1.Task, ws *v1alpha1
 		out.env = append(out.env, f.env+"="+p)
 		_, _ = fmt.Fprintf(h, "%s=%d:%s;", f.name, len(f.data), f.data)
 	}
+	sessionID := spec.GetSessionId()
+	out.env = append(out.env, SessionIDEnv+"="+sessionID)
+	_, _ = fmt.Fprintf(h, "session-id=%d:%s;", len(sessionID), sessionID)
 	output := outputPath(wsPath)
 	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
 		return launcherFiles{}, fmt.Errorf("creating %s: %w", filepath.Dir(output), err)
