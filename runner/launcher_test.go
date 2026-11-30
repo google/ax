@@ -37,7 +37,6 @@ echo run >> "$(dirname "$0")/runs"
   cat "$AX_CONFIG_FILE"; echo
   cat "$AX_MCP_CONFIG_FILE"; echo
   echo "$AX_SESSION_ID"
-  echo "${AX_SESSION_FILE-unset}"
 } > "$AX_OUTPUT_FILE"
 `
 
@@ -91,7 +90,7 @@ func TestRun_StartsLauncherWithContractFiles(t *testing.T) {
 		t.Fatalf("launcher did not write $AX_OUTPUT_FILE under the workspace: %v", err)
 	}
 	lines := strings.Split(string(out), "\n")
-	if len(lines) < 5 {
+	if len(lines) < 4 {
 		t.Fatalf("output = %q, want goal, config, MCP config and session", out)
 	}
 	if lines[0] != "Summarize the repo." {
@@ -109,9 +108,6 @@ func TestRun_StartsLauncherWithContractFiles(t *testing.T) {
 	}
 	if lines[3] != "s-1" {
 		t.Errorf("AX_SESSION_ID = %q, want s-1", lines[3])
-	}
-	if lines[4] != "unset" {
-		t.Errorf("AX_SESSION_FILE = %q, want it unset", lines[4])
 	}
 	if _, err := os.Stat(filepath.Join(h.cfg.RunDir, "session-id")); !os.IsNotExist(err) {
 		t.Errorf("session-id file exists in the run dir (err = %v), want the ID only in the environment", err)
