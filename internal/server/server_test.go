@@ -120,7 +120,11 @@ func TestServerGRPC(t *testing.T) {
 	}
 	if _, err := client.CreateTask(ctx, &v1alpha1.CreateTaskRequest{Task: &v1alpha1.Task{
 		Metadata: &v1alpha1.ObjectMeta{Name: "grpc-task"},
-		Spec:     &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "alpine"}},
+		Spec: &v1alpha1.TaskSpec{
+			Profile:   &v1alpha1.Profile{Image: "alpine"},
+			Workspace: &v1alpha1.WorkspaceRef{Name: "grpc-ws"},
+			Gateway:   &v1alpha1.GatewayRef{Name: "grpc-gw"},
+		},
 	}}); err != nil {
 		t.Fatalf("CreateTask failed: %v", err)
 	}
@@ -241,7 +245,19 @@ func TestServerGRPC(t *testing.T) {
 		t.Fatalf("expected 1 model in list, got %d", len(listModelsResp.Models))
 	}
 
-	// 8. Delete operations
+	// 8. Delete operations. A workspace or gateway cannot be deleted while a
+	// task binds it, wherever that task is among the atespace's tasks.
+	for i := range 1000 {
+		if err := memStore.SaveTask(ctx, &v1alpha1.Task{Metadata: &v1alpha1.ObjectMeta{Name: fmt.Sprintf("a%04d", i), Atespace: "default"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := client.DeleteWorkspace(ctx, &v1alpha1.DeleteWorkspaceRequest{Atespace: "default", Name: "grpc-ws"}); status.Code(err) != codes.FailedPrecondition {
+		t.Errorf("expected FailedPrecondition deleting a workspace that a task binds, got %v", err)
+	}
+	if _, err := client.DeleteGateway(ctx, &v1alpha1.DeleteGatewayRequest{Atespace: "default", Name: "grpc-gw"}); status.Code(err) != codes.FailedPrecondition {
+		t.Errorf("expected FailedPrecondition deleting a gateway that a task binds, got %v", err)
+	}
 	if _, err := client.DeleteTask(ctx, &v1alpha1.DeleteTaskRequest{Atespace: "default", Name: "grpc-task"}); err != nil {
 		t.Fatalf("DeleteTask failed: %v", err)
 	}
@@ -556,6 +572,15 @@ func (f *failGetGatewayStore) GetGateway(context.Context, string, string) (*v1al
 	return nil, f.err
 }
 
+type failListTasksStore struct {
+	store.Store
+	err error
+}
+
+func (f *failListTasksStore) ListTasks(context.Context, string, int64, int64) ([]*v1alpha1.Task, error) {
+	return nil, f.err
+}
+
 type failGetModelStore struct {
 	store.Store
 	err error
@@ -828,7 +853,8 @@ func TestServer_SuspendTask_RunningTaskWithoutGatewayRules(t *testing.T) {
 }
 
 // A resume or suspend fails while the store cannot read the task's Workspace
-// or Gateway, and does not start the task's actor. A Workspace that no longer
+// or Gateway, and does not start the task's actor. Neither is deleted while
+// the store cannot list the tasks that may bind it. A Workspace that no longer
 // exists is not an error.
 func TestServer_ResumeAndSuspendWithStoreError(t *testing.T) {
 	ctx := context.Background()
@@ -877,6 +903,15 @@ func TestServer_ResumeAndSuspendWithStoreError(t *testing.T) {
 	}
 	if actor, _ := sub.Actor("default", "task"); actor.GetStatus().GetState() != ateapipb.ActorState_ACTOR_STATE_SUSPENDED {
 		t.Errorf("actor state after the failed requests = %v, want suspended", actor.GetStatus().GetState())
+	}
+
+	noList := server.NewServer(&failListTasksStore{Store: mem, err: storeErr}, newTestTaskManager(sub))
+	const listMsg = "listing tasks: store unavailable"
+	if _, err := noList.DeleteWorkspace(ctx, &v1alpha1.DeleteWorkspaceRequest{Name: "ws"}); status.Code(err) != codes.Internal || status.Convert(err).Message() != listMsg {
+		t.Errorf("DeleteWorkspace: got %v, want Internal %q", err, listMsg)
+	}
+	if _, err := noList.DeleteGateway(ctx, &v1alpha1.DeleteGatewayRequest{Name: "gw"}); status.Code(err) != codes.Internal || status.Convert(err).Message() != listMsg {
+		t.Errorf("DeleteGateway: got %v, want Internal %q", err, listMsg)
 	}
 
 	if err := mem.DeleteWorkspace(ctx, "default", "ws"); err != nil {

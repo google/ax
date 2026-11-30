@@ -189,6 +189,13 @@ func (s *Server) DeleteWorkspace(ctx context.Context, req *v1alpha1.DeleteWorksp
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "getting workspace: %v", err)
 	}
+	task, err := s.findTask(ctx, atespace, func(spec *v1alpha1.TaskSpec) bool { return spec.GetWorkspace().GetName() == wsName })
+	if err != nil {
+		return nil, err
+	}
+	if task != "" {
+		return nil, status.Errorf(codes.FailedPrecondition, "workspace %q in atespace %q is still bound by task %q", wsName, atespace, task)
+	}
 
 	if err := s.workspaces.Delete(ctx, atespace, ws.GetMetadata().GetUid()); err != nil {
 		return nil, substrateError(err, "deleting workspace resources on substrate")

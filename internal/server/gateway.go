@@ -130,6 +130,13 @@ func (s *Server) DeleteGateway(ctx context.Context, req *v1alpha1.DeleteGatewayR
 		}
 		return nil, status.Errorf(codes.Internal, "getting gateway: %v", err)
 	}
+	task, err := s.findTask(ctx, atespace, func(spec *v1alpha1.TaskSpec) bool { return spec.GetGateway().GetName() == gwName })
+	if err != nil {
+		return nil, err
+	}
+	if task != "" {
+		return nil, status.Errorf(codes.FailedPrecondition, "gateway %q in atespace %q is still bound by task %q", gwName, atespace, task)
+	}
 	if err := s.store.DeleteGateway(ctx, atespace, gwName); err != nil {
 		return nil, status.Errorf(codes.Internal, "deleting gateway: %v", err)
 	}

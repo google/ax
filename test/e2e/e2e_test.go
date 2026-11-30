@@ -660,8 +660,7 @@ spec:
 //   - ax-server is unreachable even though a rule names it.
 //   - A task without a Gateway reaches nothing.
 //   - A workspace set up through the Gateway reaches the echo server.
-//   - Editing or deleting the Gateway does not affect a task that already
-//     runs with it.
+//   - Editing the Gateway does not affect a task that already runs with it.
 func TestE2E_GatewayEgress(t *testing.T) {
 	ns := defaultAtespace
 	gw := uniqueName("gw-egress")
@@ -766,16 +765,10 @@ func TestE2E_GatewayEgress(t *testing.T) {
 		"Workspace": ws, "Gateway": gw, "Atespace": ns, "URL": echoURL,
 	}))
 
-	// 7. Editing and then deleting the Gateway does not affect the task,
-	// across a suspend and resume. The edited Gateway no longer allows the
-	// echo server.
+	// 7. Editing the Gateway does not affect the task, across a suspend and
+	// resume. The edited Gateway no longer allows the echo server.
 	env.apply(t, ns, renderYAML(t, gatewayCRUDManifest, map[string]string{"Name": gw, "Atespace": ns, "Host": noRuleHost}))
-	for _, change := range []string{"edited", "deleted"} {
-		if change == "deleted" {
-			env.mustRunAX(t, ns, "delete", "gateway", gw)
-		}
-		env.mustRunAX(t, ns, "suspend", "task", bound)
-		env.mustRunAX(t, ns, "resume", "task", bound)
-		assertContains(t, "request received after the gateway was "+change, received(), "Bearer e2e-token")
-	}
+	env.mustRunAX(t, ns, "suspend", "task", bound)
+	env.mustRunAX(t, ns, "resume", "task", bound)
+	assertContains(t, "request received after the gateway was edited", received(), "Bearer e2e-token")
 }

@@ -471,6 +471,25 @@ func (s *Server) listTasks(ctx context.Context, atespace string, limit, offset i
 	return tasks, nil
 }
 
+// findTask returns the name of a task in atespace whose spec match accepts, or
+// "" when there is none.
+func (s *Server) findTask(ctx context.Context, atespace string, match func(*v1alpha1.TaskSpec) bool) (string, error) {
+	for offset := int64(0); ; offset += maxPageSize {
+		tasks, err := s.store.ListTasks(ctx, atespace, maxPageSize, offset)
+		if err != nil {
+			return "", status.Errorf(codes.Internal, "listing tasks: %v", err)
+		}
+		for _, t := range tasks {
+			if match(t.GetSpec()) {
+				return t.GetMetadata().GetName(), nil
+			}
+		}
+		if len(tasks) < maxPageSize {
+			return "", nil
+		}
+	}
+}
+
 // saveTask stores task without its Substrate-owned status. task is not modified.
 func (s *Server) saveTask(ctx context.Context, task *v1alpha1.Task) error {
 	stored := proto.Clone(task).(*v1alpha1.Task)

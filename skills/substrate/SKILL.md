@@ -123,7 +123,8 @@ instead. No mocking library is in `go.mod`.
   policy and the Gateway no longer exists. `SuspendTask` and `ResumeTask`
   treat a deleted Workspace or Gateway as none, and fail before they touch the
   actor when the store cannot read one (`fetchWorkspace`, `fetchGateway` in
-  `internal/server/server.go`).
+  `internal/server/server.go`). `DeleteWorkspace` and `DeleteGateway` refuse
+  while a task binds the object (`findTask`, same file).
 - A Task is stored only once its actor exists. When provisioning or the store
   write fails, `CreateTask` (`internal/server/server.go`) deletes the actor
   and stores nothing (`deleteFailedCreate`).
