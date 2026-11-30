@@ -100,12 +100,13 @@ STEPS=(
   "4. Custom Image Task"
   "5. Remote Cluster Promotion"
 )
-declare -A STATUS
-declare -A NOTE
+# Keyed by step number: stock macOS bash 3.2 has no declare -A.
+STATUS=()
+NOTE=()
 
-mark_pass() { STATUS["$1"]="🟢 PASS"; NOTE["$1"]="$2"; }
-mark_stub() { STATUS["$1"]="🟡 STUB"; NOTE["$1"]="$2"; }
-mark_fail() { STATUS["$1"]="🔴 FAIL"; NOTE["$1"]="$2"; }
+mark_pass() { STATUS[${1%%.*}]="🟢 PASS"; NOTE[${1%%.*}]="$2"; }
+mark_stub() { STATUS[${1%%.*}]="🟡 STUB"; NOTE[${1%%.*}]="$2"; }
+mark_fail() { STATUS[${1%%.*}]="🔴 FAIL"; NOTE[${1%%.*}]="$2"; }
 
 live() { [[ "${RUN_LIVE_STEPS}" == "1" ]]; }
 
@@ -434,6 +435,6 @@ for i in "${!STEPS[@]}"; do
     continue
   fi
   step="${STEPS[$i]}"
-  printf "  %-34s | %-7s | %s\n" "${step}" "${STATUS[$step]}" "${NOTE[$step]}"
+  printf "  %-34s | %-7s | %s\n" "${step}" "${STATUS[i + 1]}" "${NOTE[i + 1]}"
 done
 echo "================================================================================"
