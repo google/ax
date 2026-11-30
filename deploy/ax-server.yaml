@@ -122,7 +122,6 @@ spec:
                 secretKeyRef:
                   name: ax-postgres
                   key: password
-            # Empty runs the runner baked into each task image.
             - name: AX_RUNNER_VOLUME_IMAGE
               value: "${AX_RUNNER_VOLUME_IMAGE}"
           ports:

@@ -40,11 +40,13 @@ func TestRenderPostgres(t *testing.T) {
 
 func TestRenderServer(t *testing.T) {
 	const srvImg = "localhost:5001/ax-server:local@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	const runnerImg = "localhost:5001/ax-runner-volume@sha256:3333333333333333333333333333333333333333333333333333333333333333"
 
 	t.Run("renders the server image", func(t *testing.T) {
 		out, err := RenderServer(ServerConfig{
-			Namespace:   "ax-system",
-			ServerImage: srvImg,
+			Namespace:         "ax-system",
+			ServerImage:       srvImg,
+			RunnerVolumeImage: runnerImg,
 		})
 		if err != nil {
 			t.Fatalf("RenderServer: %v", err)
@@ -57,7 +59,8 @@ func TestRenderServer(t *testing.T) {
 
 	t.Run("rejects malformed image references", func(t *testing.T) {
 		for _, tc := range []ServerConfig{
-			{Namespace: "ax-system", ServerImage: "repo/img:tag\n          evil: true"},
+			{Namespace: "ax-system", ServerImage: "repo/img:tag\n          evil: true", RunnerVolumeImage: runnerImg},
+			{Namespace: "ax-system", ServerImage: srvImg},
 			{Namespace: "ax-system", ServerImage: srvImg, RunnerVolumeImage: "localhost:5001/ax-runner-volume@sha256:short"},
 			{Namespace: "ax-system", ServerImage: srvImg, RunnerVolumeImage: "localhost:5001/ax-runner-volume:latest"},
 		} {
@@ -68,24 +71,22 @@ func TestRenderServer(t *testing.T) {
 	})
 
 	t.Run("renders the runner volume image", func(t *testing.T) {
-		const runnerImg = "localhost:5001/ax-runner-volume@sha256:3333333333333333333333333333333333333333333333333333333333333333"
-		for _, img := range []string{runnerImg, ""} {
-			out, err := RenderServer(ServerConfig{Namespace: "ax-system", ServerImage: srvImg, RunnerVolumeImage: img})
-			if err != nil {
-				t.Fatalf("RenderServer: %v", err)
-			}
-			s := string(out)
-			if want := "name: AX_RUNNER_VOLUME_IMAGE\n              value: \"" + img + "\""; !strings.Contains(s, want) {
-				t.Fatalf("missing %q in rendered server manifest:\n%s", want, s)
-			}
-			assertValidMultiDocYAML(t, out)
+		out, err := RenderServer(ServerConfig{Namespace: "ax-system", ServerImage: srvImg, RunnerVolumeImage: runnerImg})
+		if err != nil {
+			t.Fatalf("RenderServer: %v", err)
 		}
+		s := string(out)
+		if want := "name: AX_RUNNER_VOLUME_IMAGE\n              value: \"" + runnerImg + "\""; !strings.Contains(s, want) {
+			t.Fatalf("missing %q in rendered server manifest:\n%s", want, s)
+		}
+		assertValidMultiDocYAML(t, out)
 	})
 
 	t.Run("renders custom namespace cleanly", func(t *testing.T) {
 		out, err := RenderServer(ServerConfig{
-			Namespace:   "team-a",
-			ServerImage: srvImg,
+			Namespace:         "team-a",
+			ServerImage:       srvImg,
+			RunnerVolumeImage: runnerImg,
 		})
 		if err != nil {
 			t.Fatalf("RenderServer: %v", err)

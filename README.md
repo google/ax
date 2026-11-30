@@ -94,12 +94,6 @@ ax install
 kubectl apply -f examples/workerpool.yaml
 ```
 
-To run [prebuilt agent images](https://github.com/agentexecutor/images), add the runner volume from the [release notes](https://github.com/google/ax/releases):
-
-```bash
-ax local start --runner-volume-image ghcr.io/google/ax/ax-runner-volume@sha256:<digest>
-```
-
 ### Run your first task
 
 From your ax checkout:

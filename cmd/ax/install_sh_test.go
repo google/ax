@@ -85,7 +85,7 @@ func TestInstallShAXVersion(t *testing.T) {
 		case "/releases/download/v0.9.0/checksums.txt":
 			_, _ = fmt.Fprintf(w, "%s  %s\n", archiveSHA, asset)
 		case "/releases/download/v0.9.0/images.env":
-			_, _ = fmt.Fprint(w, "AX_SERVER_IMAGE=ghcr.io/google/ax/ax-server@sha256:s\nAX_RUNNER_IMAGE=ghcr.io/google/ax/ax-runner@sha256:r\nAX_RUNNER_VOLUME_REF=ghcr.io/google/ax/ax-runner-volume@sha256:v\nAX_RUNNER_VOLUME_IMAGE=\n")
+			_, _ = fmt.Fprint(w, "AX_SERVER_IMAGE=ghcr.io/google/ax/ax-server@sha256:s\nAX_RUNNER_IMAGE=ghcr.io/google/ax/ax-runner@sha256:r\nAX_RUNNER_VOLUME_REF=ghcr.io/google/ax/ax-runner-volume@sha256:v\n")
 		case "/releases/download/v0.9.0/install.sh":
 			fetchedScript.Store(true)
 			http.NotFound(w, r)

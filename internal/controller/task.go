@@ -72,11 +72,10 @@ type TaskManager struct {
 	// not ready by then is recorded as still initializing.
 	WorkspaceReadyTimeout time.Duration
 
-	// RunnerVolumeImage, when set, is a digest-pinned runner volume image
+	// RunnerVolumeImage is a digest-pinned runner volume image
 	// (Dockerfile.runner-volume) that task templates mount read-only and run
 	// the runner from, so task images do not need the runner baked in. It is
 	// part of the template name, so a new digest provisions new templates.
-	// Empty keeps running the runner baked into the task image.
 	RunnerVolumeImage string
 
 	// RouterURL is the base URL of atenet-router (no trailing slash), through

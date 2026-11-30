@@ -63,7 +63,7 @@ func main() {
 	flag.BoolVar(&substrateInsecureTLS, "substrate-insecure-tls", false, "Skip Substrate TLS verification")
 	flag.BoolVar(&substratePlaintext, "substrate-plaintext", false, "Use insecure plaintext gRPC connection to Substrate")
 	flag.StringVar(&routerURL, "router-url", "https://atenet-router.ate-system.svc.cluster.local:443", "Agent Substrate router (atenet-router) base URL, no trailing slash")
-	flag.StringVar(&runnerVolumeImage, "runner-volume-image", "", "Digest-pinned runner volume image (Dockerfile.runner-volume) to mount read-only into task containers and run the runner from; empty runs the runner baked into the task image (env: AX_RUNNER_VOLUME_IMAGE)")
+	flag.StringVar(&runnerVolumeImage, "runner-volume-image", "", "Digest-pinned runner volume image (Dockerfile.runner-volume) to mount read-only into task containers and run the runner from (env: AX_RUNNER_VOLUME_IMAGE)")
 	flag.Parse()
 
 	if envAddr := os.Getenv("ADDR"); envAddr != "" {
@@ -194,13 +194,10 @@ func main() {
 	}
 }
 
-// validateRunnerVolumeImage checks that a configured runner volume image is
-// pinned by digest, which Substrate requires of image volumes. Failing at
-// startup beats failing every task's template creation later.
+// validateRunnerVolumeImage checks that the runner volume image is pinned by
+// digest, which Substrate requires of image volumes, so it cannot be empty.
+// Failing at startup beats failing every task's template creation later.
 func validateRunnerVolumeImage(image string) error {
-	if image == "" {
-		return nil
-	}
 	if _, err := name.NewDigest(image); err != nil {
 		return fmt.Errorf("%q must be pinned by digest (name@sha256:...): %w", image, err)
 	}

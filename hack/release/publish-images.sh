@@ -28,8 +28,7 @@
 #   AX_RUNNER_VOLUME_REF=<repo>/ax-runner-volume@sha256:...
 #
 # render-manifests.sh sets the manifest's AX_RUNNER_VOLUME_IMAGE to
-# AX_RUNNER_VOLUME_REF only when AX_RENDER_RUNNER_VOLUME=true; otherwise tasks
-# run the runner baked into their image, as with the Makefile.
+# AX_RUNNER_VOLUME_REF.
 #
 # An image that already exists for <version> on every platform is not rebuilt;
 # its digest is recorded as is, so a rerun never changes the digest of an image

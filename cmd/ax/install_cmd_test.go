@@ -94,6 +94,9 @@ func TestReleaseBuildServerImageDefaultAndUsage(t *testing.T) {
 	if !strings.Contains(localUsage(), "(required, or set $AX_SERVER_IMAGE)") {
 		t.Fatalf("expected dev build usage to mark --server-image required:\n%s", localUsage())
 	}
+	if !strings.Contains(localUsage(), "(required, or set $AX_RUNNER_VOLUME_IMAGE)") {
+		t.Fatalf("expected dev build usage to mark --runner-volume-image required:\n%s", localUsage())
+	}
 
 	origVersion := version.Version
 	origDigest := version.ServerImageDigest

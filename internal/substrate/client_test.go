@@ -321,7 +321,7 @@ func TestClient_DeleteActor_PropagatesRPCError(t *testing.T) {
 }
 
 func TestBuildActorTemplate(t *testing.T) {
-	tmpl := BuildActorTemplate("", "test-tmpl", "ghcr.io/agent@sha256:abc", map[string]string{"FOO": "BAR"}, nil, "", nil)
+	tmpl := BuildActorTemplate("", "test-tmpl", "ghcr.io/agent@sha256:abc", "", map[string]string{"FOO": "BAR"}, "", nil)
 	if tmpl.GetMetadata().GetAtespace() != "default" {
 		t.Errorf("expected default atespace, got %q", tmpl.GetMetadata().GetAtespace())
 	}
@@ -358,7 +358,7 @@ func TestBuildActorTemplate(t *testing.T) {
 	}
 
 	// When snapshotsBucket is explicitly provided, StorageLocation is set.
-	tmplWithBucket := BuildActorTemplate("", "test-tmpl", "", nil, nil, "gs://ate-snapshots/ax/", nil)
+	tmplWithBucket := BuildActorTemplate("", "test-tmpl", "", "", nil, "gs://ate-snapshots/ax/", nil)
 	if tmplWithBucket.GetSnapshotConfig().GetStorageLocation() != "gs://ate-snapshots/ax/" {
 		t.Errorf("expected StorageLocation gs://ate-snapshots/ax/, got %q", tmplWithBucket.GetSnapshotConfig().GetStorageLocation())
 	}
@@ -498,10 +498,9 @@ func TestClient_EnsureActorTemplateWithImage_PropagatesError(t *testing.T) {
 	}
 }
 
-func TestMountRunnerVolume(t *testing.T) {
+func TestBuildActorTemplate_RunnerVolume(t *testing.T) {
 	const runner = "ghcr.io/google/ax/ax-runner-volume@sha256:0123"
-	tmpl := BuildActorTemplate("default", "t", "ghcr.io/agent@sha256:abc", nil, nil, "", nil)
-	MountRunnerVolume(tmpl, runner)
+	tmpl := BuildActorTemplate("default", "t", "ghcr.io/agent@sha256:abc", runner, nil, "", nil)
 
 	var vol *ateapipb.Volume
 	for _, v := range tmpl.GetVolumes() {
@@ -520,18 +519,6 @@ func TestMountRunnerVolume(t *testing.T) {
 		return m.GetName() == RunnerVolumeName && m.GetMountPath() == v1alpha1.RunnerMountPath
 	}) {
 		t.Errorf("container mounts %v, want %s at %s", c.GetVolumeMounts(), RunnerVolumeName, v1alpha1.RunnerMountPath)
-	}
-	if c.GetImage() != "ghcr.io/agent@sha256:abc" {
-		t.Errorf("container image = %q, want the agent image unchanged", c.GetImage())
-	}
-}
-
-func TestMountRunnerVolume_EmptyImageIsNoop(t *testing.T) {
-	tmpl := BuildActorTemplate("default", "t", "img@sha256:abc", nil, nil, "", nil)
-	want := proto.Clone(tmpl)
-	MountRunnerVolume(tmpl, "")
-	if !proto.Equal(tmpl, want) {
-		t.Errorf("MountRunnerVolume with no image changed the template:\n got %v\nwant %v", tmpl, want)
 	}
 }
 
@@ -630,7 +617,7 @@ func TestBuildActorTemplate_Resources(t *testing.T) {
 		CpuMillicores: 2000,
 		MemoryBytes:   4 << 30,
 	}}
-	tmpl := BuildActorTemplate("default", "task-tmpl-01234567", "ghcr.io/my-org/agent@sha256:abc", nil, nil, "", limits)
+	tmpl := BuildActorTemplate("default", "task-tmpl-01234567", "ghcr.io/my-org/agent@sha256:abc", "", nil, "", limits)
 	if !proto.Equal(tmpl.GetResources(), limits) {
 		t.Fatalf("template resources = %v, want %v", tmpl.GetResources(), limits)
 	}
@@ -641,7 +628,7 @@ func TestBuildActorTemplate_Resources(t *testing.T) {
 		CpuMillicores: DefaultCPUMillicores,
 		MemoryBytes:   DefaultMemoryBytes,
 	}}
-	tmpl = BuildActorTemplate("default", "task-tmpl-01234567", "ghcr.io/my-org/agent@sha256:abc", nil, nil, "", nil)
+	tmpl = BuildActorTemplate("default", "task-tmpl-01234567", "ghcr.io/my-org/agent@sha256:abc", "", nil, "", nil)
 	if !proto.Equal(tmpl.GetResources(), wantDefault) {
 		t.Fatalf("template without limits has resources %v, want %v", tmpl.GetResources(), wantDefault)
 	}
@@ -663,7 +650,7 @@ func TestClient_TagsAndEnsureActorFromTag(t *testing.T) {
 	c := &Client{control: mock}
 	ctx := context.Background()
 
-	tmpl := BuildActorTemplate("default", "ax-demo", "us-docker.pkg.dev/p/img@sha256:000", nil, nil, "", nil)
+	tmpl := BuildActorTemplate("default", "ax-demo", "us-docker.pkg.dev/p/img@sha256:000", "", nil, "", nil)
 	ensured, err := c.EnsureActorTemplate(ctx, tmpl)
 	if err != nil {
 		t.Fatalf("EnsureActorTemplate: %v", err)

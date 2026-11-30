@@ -111,9 +111,11 @@ log "Building ax and the AX images into localhost:${REGISTRY_PORT}..."
 )
 server_image="localhost:${REGISTRY_PORT}/ax-server@$(cat "${REPO_ROOT}/bin/ax-server.digest")"
 task_image="localhost:${REGISTRY_PORT}/ax-runner@$(cat "${REPO_ROOT}/bin/ax-runner.digest")"
+runner_volume_image="localhost:${REGISTRY_PORT}/ax-runner-volume@$(cat "${REPO_ROOT}/bin/ax-runner-volume.digest")"
 
 log "Running ax local start with ${server_image}..."
-"${AX}" local start --name "${CLUSTER}" --server-image "${server_image}"
+"${AX}" local start --name "${CLUSTER}" --server-image "${server_image}" \
+  --runner-volume-image "${runner_volume_image}"
 "${AX}" local status --name "${CLUSTER}"
 
 log "Running a task from ${task_image}..."

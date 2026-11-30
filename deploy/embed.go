@@ -39,8 +39,7 @@ type ServerConfig struct {
 	Namespace   string
 	ServerImage string
 	// RunnerVolumeImage is the digest-pinned runner volume image ax-server
-	// mounts into task containers. Empty runs the runner baked into each
-	// task image.
+	// mounts into task containers.
 	RunnerVolumeImage string
 }
 
@@ -97,10 +96,8 @@ func RenderServer(cfg ServerConfig) ([]byte, error) {
 		return nil, fmt.Errorf("invalid server image %q: %w", cfg.ServerImage, err)
 	}
 	runnerImg := strings.TrimSpace(cfg.RunnerVolumeImage)
-	if runnerImg != "" {
-		if _, err := name.NewDigest(runnerImg); err != nil {
-			return nil, fmt.Errorf("runner volume image %q must be digest-pinned (@sha256:...): %w", cfg.RunnerVolumeImage, err)
-		}
+	if _, err := name.NewDigest(runnerImg); err != nil {
+		return nil, fmt.Errorf("runner volume image %q must be digest-pinned (@sha256:...): %w", cfg.RunnerVolumeImage, err)
 	}
 
 	rendered := rawServerYAML

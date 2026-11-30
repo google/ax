@@ -24,7 +24,7 @@ func TestValidateRunnerVolumeImage(t *testing.T) {
 		image   string
 		wantErr bool
 	}{
-		{image: ""},
+		{image: "", wantErr: true},
 		{image: "ghcr.io/google/ax/ax-runner-volume@sha256:" + strings.Repeat("a", 64)},
 		{image: "ghcr.io/google/ax/ax-runner-volume:latest", wantErr: true},
 		{image: "ghcr.io/google/ax/ax-runner-volume", wantErr: true},

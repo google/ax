@@ -269,14 +269,13 @@ func TestResolveImageInputsGateAndEnvFallback(t *testing.T) {
 		t.Fatalf("expected --server-image gate error when unset, got: %v", err)
 	}
 
-	srv, runner, err := ResolveImageInputs("ghcr.io/google/ax/ax-server:v0.1.0", "")
-	if err != nil || srv != "ghcr.io/google/ax/ax-server:v0.1.0" || runner != "" {
-		t.Fatalf("expected server-only input to succeed with the runner volume image empty, got (%q, %q, %v)", srv, runner, err)
+	if _, _, err := ResolveImageInputs("ghcr.io/google/ax/ax-server:v0.1.0", ""); err == nil || !strings.Contains(err.Error(), "--runner-volume-image") {
+		t.Fatalf("expected --runner-volume-image gate error when unset, got: %v", err)
 	}
 
 	t.Setenv("AX_SERVER_IMAGE", "ghcr.io/google/ax/ax-server:v0.1.0")
 	t.Setenv("AX_RUNNER_VOLUME_IMAGE", "ghcr.io/google/ax/ax-runner-volume:v0.1.0")
-	srv, runner, err = ResolveImageInputs("", "")
+	srv, runner, err := ResolveImageInputs("", "")
 	if err != nil {
 		t.Fatalf("ResolveImageInputs from env: %v", err)
 	}
@@ -293,32 +292,38 @@ func TestResolveImageInputsGateAndEnvFallback(t *testing.T) {
 	// Release builds default to their matching version tag while honoring env and flags.
 	origVersion := version.Version
 	origDigest := version.ServerImageDigest
+	origRunnerDigest := version.RunnerVolumeImageDigest
 	version.Version = "v0.4.0-rc.2"
 	version.ServerImageDigest = ""
+	version.RunnerVolumeImageDigest = ""
 	t.Cleanup(func() {
 		version.Version = origVersion
 		version.ServerImageDigest = origDigest
+		version.RunnerVolumeImageDigest = origRunnerDigest
 	})
 
 	t.Setenv("AX_SERVER_IMAGE", "")
 	t.Setenv("AX_RUNNER_VOLUME_IMAGE", "")
-	srv, _, err = ResolveImageInputs("", "")
-	if err != nil || srv != "ghcr.io/google/ax/ax-server:v0.4.0-rc.2" {
-		t.Fatalf("expected tag-only fallback when ServerImageDigest is unset, got (%q, %v)", srv, err)
+	srv, runner, err = ResolveImageInputs("", "")
+	if err != nil || srv != "ghcr.io/google/ax/ax-server:v0.4.0-rc.2" || runner != "ghcr.io/google/ax/ax-runner-volume:v0.4.0-rc.2" {
+		t.Fatalf("expected tag-only fallback when the image digests are unset, got (%q, %q, %v)", srv, runner, err)
 	}
 
-	// When stamped with ServerImageDigest by the release workflow, release builds
-	// default to the digest-pinned reference directly (no runtime tag lookup).
+	// When stamped with the image digests by the release workflow, release builds
+	// default to the digest-pinned references directly (no runtime tag lookup).
 	const stampedDigest = "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+	const stampedRunnerDigest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	version.ServerImageDigest = stampedDigest
+	version.RunnerVolumeImageDigest = stampedRunnerDigest
 	wantPinned := "ghcr.io/google/ax/ax-server:v0.4.0-rc.2@" + stampedDigest
-	srv, _, err = ResolveImageInputs("", "")
-	if err != nil || srv != wantPinned {
-		t.Fatalf("expected digest-pinned release default image, got (%q, %v), want %q", srv, err, wantPinned)
+	wantRunnerPinned := "ghcr.io/google/ax/ax-runner-volume:v0.4.0-rc.2@" + stampedRunnerDigest
+	srv, runner, err = ResolveImageInputs("", "")
+	if err != nil || srv != wantPinned || runner != wantRunnerPinned {
+		t.Fatalf("expected digest-pinned release default images, got (%q, %q, %v), want (%q, %q)", srv, runner, err, wantPinned, wantRunnerPinned)
 	}
-	pinned, _, err := resolveImages(context.Background(), InstallOptions{})
-	if err != nil || pinned != wantPinned {
-		t.Fatalf("expected resolveImages to keep stamped digest without network lookup, got (%q, %v)", pinned, err)
+	pinned, runnerPinned, err := resolveImages(context.Background(), InstallOptions{})
+	if err != nil || pinned != wantPinned || runnerPinned != wantRunnerPinned {
+		t.Fatalf("expected resolveImages to keep stamped digests without network lookup, got (%q, %q, %v)", pinned, runnerPinned, err)
 	}
 
 	t.Setenv("AX_SERVER_IMAGE", "ghcr.io/example/ax-server:custom")

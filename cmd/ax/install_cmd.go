@@ -34,14 +34,11 @@ import (
 	installsubstrate "github.com/google/ax/internal/install/substrate"
 )
 
-func formatImageFlagDefault(def, envVar string, required bool) string {
+func formatImageFlagDefault(def, envVar string) string {
 	if def != "" {
 		return fmt.Sprintf("(default: %q)", def)
 	}
-	if required {
-		return fmt.Sprintf("(required, or set $%s)", envVar)
-	}
-	return fmt.Sprintf("(optional, or set $%s)", envVar)
+	return fmt.Sprintf("(required, or set $%s)", envVar)
 }
 
 func localUsage() string {
@@ -60,12 +57,12 @@ Flags:
   --name string                Local cluster name (default: %q)
   --workers int                Number of gVisor worker replicas (default: 1)
   --server-image string        ax-server image reference, tag or @sha256 %s
-  --runner-volume-image string Runner volume image mounted into tasks; empty runs each image's own runner %s
+  --runner-volume-image string Runner volume image mounted into tasks, tag or @sha256 %s
   -o, --output string          Output format of status; "json" also reports the container host
   -n, --namespace string       Kubernetes namespace for AX (default: "ax-system")`,
 		cluster.DefaultName,
-		formatImageFlagDefault(axdeploy.DefaultServerImage(), "AX_SERVER_IMAGE", true),
-		formatImageFlagDefault(axdeploy.DefaultRunnerVolumeImage, "AX_RUNNER_VOLUME_IMAGE", false),
+		formatImageFlagDefault(axdeploy.DefaultServerImage(), "AX_SERVER_IMAGE"),
+		formatImageFlagDefault(axdeploy.DefaultRunnerVolumeImage(), "AX_RUNNER_VOLUME_IMAGE"),
 	)
 }
 
@@ -80,9 +77,9 @@ Flags:
   --context string             Kubernetes context (defaults to active current-context)
   -n, --namespace string       Kubernetes namespace for AX (default: "ax-system")
   --server-image string        ax-server image reference, tag or @sha256 %s
-  --runner-volume-image string Runner volume image mounted into tasks; empty runs each image's own runner %s`,
-		formatImageFlagDefault(axdeploy.DefaultServerImage(), "AX_SERVER_IMAGE", true),
-		formatImageFlagDefault(axdeploy.DefaultRunnerVolumeImage, "AX_RUNNER_VOLUME_IMAGE", false),
+  --runner-volume-image string Runner volume image mounted into tasks, tag or @sha256 %s`,
+		formatImageFlagDefault(axdeploy.DefaultServerImage(), "AX_SERVER_IMAGE"),
+		formatImageFlagDefault(axdeploy.DefaultRunnerVolumeImage(), "AX_RUNNER_VOLUME_IMAGE"),
 	)
 }
 
@@ -107,7 +104,7 @@ func (f *imageFlags) register(fs *flag.FlagSet) {
 	// Keep CLI flag defaults empty so ResolveImageInputs honors $AX_SERVER_IMAGE
 	// and $AX_RUNNER_VOLUME_IMAGE before falling back to release defaults.
 	fs.StringVar(&f.serverImage, "server-image", "", "ax-server container image reference (repo:tag or repo@sha256:...)")
-	fs.StringVar(&f.runnerVolumeImage, "runner-volume-image", "", "runner volume image ax-server mounts into task containers; empty runs the runner baked into each task image (repo:tag or repo@sha256:...)")
+	fs.StringVar(&f.runnerVolumeImage, "runner-volume-image", "", "runner volume image ax-server mounts into task containers (repo:tag or repo@sha256:...)")
 }
 
 type localFlags struct {
