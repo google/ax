@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/google/ax/internal/controller"
+	"github.com/google/ax/internal/lock"
 	"github.com/google/ax/internal/server"
 	"github.com/google/ax/internal/store"
 	"github.com/google/ax/internal/store/memory"
@@ -1124,9 +1125,13 @@ func TestServer_DeleteTask_ReconcileErrorRetainsTask(t *testing.T) {
 type failSaveTaskStore struct {
 	store.Store
 	failSave bool
+	onSave   func() // runs before a save, if set
 }
 
 func (f *failSaveTaskStore) SaveTask(ctx context.Context, task *v1alpha1.Task) error {
+	if f.onSave != nil {
+		f.onSave()
+	}
 	if f.failSave {
 		return errors.New("simulated store failure")
 	}
@@ -1446,6 +1451,116 @@ func TestServer_CreateTask_FailureLeavesNothing(t *testing.T) {
 		t.Fatalf("CreateTask while the store fails: got %v, want Internal", err)
 	}
 	assertNothingLeft()
+}
+
+// hookLocker runs beforeRLock, if set, before it takes a shared lock, and
+// fails the lock with the error that returns.
+type hookLocker struct {
+	lock.Locker
+	beforeRLock func(kind string) error
+}
+
+func (l *hookLocker) RLock(ctx context.Context, kind, atespace, name string) (func(), error) {
+	if l.beforeRLock != nil {
+		if err := l.beforeRLock(kind); err != nil {
+			return nil, err
+		}
+	}
+	return l.Locker.RLock(ctx, kind, atespace, name)
+}
+
+// DeleteWorkspace and DeleteGateway refuse only an object that a stored task
+// binds, and CreateTask stores its task last. Whichever runs first, no task
+// is left that binds a deleted object.
+func TestCreateTask_CoordinatesWithDeleteWorkspaceAndGateway(t *testing.T) {
+	// A lock that is never released fails the test instead of hanging it.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	mem := memory.NewStore()
+	st := &failSaveTaskStore{Store: mem}
+	locker := &hookLocker{Locker: lock.NewMemoryLocker()}
+	srv := server.NewServer(st, newTestTaskManager(substratetest.NewServer(t)), server.Options{Locker: locker})
+	saveWorkspace := func(uid string) error {
+		return mem.SaveWorkspace(ctx, &v1alpha1.Workspace{Metadata: &v1alpha1.ObjectMeta{Name: "ws", Uid: uid}})
+	}
+	saveGateway := func() error {
+		return mem.SaveGateway(ctx, &v1alpha1.Gateway{Metadata: &v1alpha1.ObjectMeta{Name: "gw"}})
+	}
+	create := func() error {
+		_, err := srv.CreateTask(ctx, &v1alpha1.CreateTaskRequest{Task: &v1alpha1.Task{
+			Metadata: &v1alpha1.ObjectMeta{Name: "task"},
+			Spec: &v1alpha1.TaskSpec{
+				Profile:   &v1alpha1.Profile{Image: "alpine"},
+				Workspace: &v1alpha1.WorkspaceRef{Name: "ws"},
+				Gateway:   &v1alpha1.GatewayRef{Name: "gw"},
+			},
+		}})
+		return err
+	}
+	if err := errors.Join(saveWorkspace("1"), saveGateway()); err != nil {
+		t.Fatalf("saving the workspace and the gateway: %v", err)
+	}
+
+	// 1. The delete runs first, or the object cannot be locked or read again:
+	// the create fails.
+	storeFails := func() error {
+		st.Store = &failGetGatewayStore{Store: mem, err: errors.New("store unavailable")}
+		return nil
+	}
+	for _, tc := range []struct {
+		name      string
+		lock      string // meanwhile runs just before CreateTask takes this lock
+		meanwhile func() error
+		wantCode  codes.Code
+		wantMsg   string
+	}{
+		{name: "lock fails", lock: "workspace", meanwhile: func() error { return errors.New("lock unavailable") }, wantCode: codes.Aborted, wantMsg: "locking workspace default/ws: lock unavailable"},
+		{name: "workspace deleted and created again", lock: "workspace", meanwhile: func() error { return saveWorkspace("2") }, wantCode: codes.FailedPrecondition, wantMsg: `workspace "ws" in atespace "default" was deleted while the task was created`},
+		{name: "store fails", lock: "gateway", meanwhile: storeFails, wantCode: codes.Internal, wantMsg: `getting gateway "gw": store unavailable`},
+		{name: "gateway deleted", lock: "gateway", meanwhile: func() error { return mem.DeleteGateway(ctx, "default", "gw") }, wantCode: codes.FailedPrecondition, wantMsg: `gateway "gw" in atespace "default" was deleted while the task was created`},
+	} {
+		locker.beforeRLock = func(kind string) error {
+			if kind != tc.lock {
+				return nil
+			}
+			return tc.meanwhile()
+		}
+		err := create()
+		st.Store = mem
+		if status.Code(err) != tc.wantCode || status.Convert(err).Message() != tc.wantMsg {
+			t.Fatalf("%s: CreateTask: got %v, want %v %q", tc.name, err, tc.wantCode, tc.wantMsg)
+		}
+	}
+
+	// 2. The create runs first: neither delete can take its lock while the
+	// task is stored, and both are refused once it is.
+	locker.beforeRLock = nil
+	if err := saveGateway(); err != nil {
+		t.Fatalf("SaveGateway: %v", err)
+	}
+	deleteWorkspace := func(ctx context.Context) codes.Code {
+		_, err := srv.DeleteWorkspace(ctx, &v1alpha1.DeleteWorkspaceRequest{Name: "ws"})
+		return status.Code(err)
+	}
+	deleteGateway := func(ctx context.Context) codes.Code {
+		_, err := srv.DeleteGateway(ctx, &v1alpha1.DeleteGatewayRequest{Name: "gw"})
+		return status.Code(err)
+	}
+	st.onSave = func() {
+		for _, del := range []func(context.Context) codes.Code{deleteWorkspace, deleteGateway} {
+			short, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
+			if code := del(short); code != codes.Aborted {
+				t.Errorf("delete while the task is stored: got %v, want Aborted", code)
+			}
+			cancel()
+		}
+	}
+	if err := create(); err != nil {
+		t.Fatalf("CreateTask: %v", err)
+	}
+	if ws, gw := deleteWorkspace(ctx), deleteGateway(ctx); ws != codes.FailedPrecondition || gw != codes.FailedPrecondition {
+		t.Errorf("deletes after the task is stored: got %v and %v, want FailedPrecondition", ws, gw)
+	}
 }
 
 // TestCreateTask_IgnoresServerAssignedFields creates a task from a manifest
