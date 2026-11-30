@@ -13,18 +13,21 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Smoke test of the local installer. It does what "Using Locally Built Images"
-# in docs/local_installer.md describes: it builds the AX images into a registry
-# on localhost, runs `ax local start` with them, and runs a task from a locally
-# built image. The E2E suite installs AX with Substrate's own tools
-# (hack/setup-e2e-kind.sh), so this is the only test that runs `ax local start`
-# on a real cluster.
+# Smoke test of the local installer. By default it does what "Using Locally
+# Built Images" in docs/local_installer.md describes: it builds the AX images
+# into a registry on localhost, runs `ax local start` with them, and runs a task
+# from a locally built image. With AX_VERSION set to a published release tag, it
+# installs that release via install.sh without building anything locally, runs
+# zero-flag `ax local start` and `ax install`, applies the release's
+# postgres.yaml and ax-server.yaml manifests, and runs examples/simple.yaml and
+# a task against the published ghcr.io/google/ax images.
 #
 # The cluster gets its own kubeconfig and AX home below .tmp, so the test does
 # not change ~/.kube/config or ~/.ax. On exit it deletes the cluster, and the
 # registry container if it started one.
 #
 # Configurable environment variables:
+#   AX_VERSION        Published AX release tag to test via install.sh (empty builds from checkout)
 #   AX_LOCAL_CLUSTER  Name of the local cluster (default: ax-smoke)
 #   REGISTRY_PORT     Port of the registry on localhost (default: 5001)
 #   REGISTRY_IMAGE    Image of the registry container
@@ -46,6 +49,7 @@ export CONTAINER_CLI="${CONTAINER_CLI:-docker}"
 export KUBECONFIG="${TMP_DIR}/kubeconfig-${CLUSTER}"
 export AX_HOME="${TMP_DIR}/ax-home-${CLUSTER}"
 unset AX_SERVER AX_SERVER_IMAGE AX_RUNNER_IMAGE AX_RUNNER_VOLUME_IMAGE AX_RUNNER_VOLUME_BUILD_IMAGE
+unset AX_INSTALL_DIR AX_RELEASE_BASE_URL AX_INSTALL_LOCAL_BIN
 
 AX="${TMP_DIR}/bin/ax"
 TASK="local-smoke"
@@ -76,47 +80,80 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The Agent Substrate that `ax local start` installs names the registry that
-# serves the images of localhost to the cluster, and `ax` reads the name from
-# the same manifest.
-endpoint="$(sed -n 's/.*--localhost-registry-replacement=\([^[:space:]"]*\).*/\1/p' \
-  "${REPO_ROOT}/internal/install/substrate/manifests/05-ate-system.yaml" | head -n1)"
-if [[ "${endpoint}" != *:* ]]; then
-  echo "cannot read the local registry from the embedded Substrate manifests (got '${endpoint}')" >&2
-  exit 1
-fi
-registry_name="${endpoint%%:*}"
-registry_container_port="${endpoint##*:}"
+if [[ -n "${AX_VERSION:-}" ]]; then
+  AX="${AX_HOME}/bin/ax"
+  rm -rf "${AX_HOME}/bin"
+  log "Installing ax ${AX_VERSION} via install.sh..."
+  install_out="$(AX_VERSION="${AX_VERSION}" sh "${REPO_ROOT}/install.sh" | tee /dev/stderr)"
+  [[ "$("${AX}" version)" == "ax version ${AX_VERSION} "* ]]
+  task_image="$(awk '$1 == "ax-runner" { print $2 }' <<< "${install_out}")"
+  if [[ -z "${task_image}" ]]; then
+    task_image="$(awk '$1 == "image:" { gsub(/"/, "", $2); print $2; exit }' "${REPO_ROOT}/examples/simple.yaml")"
+  fi
 
-if [[ "$("${CONTAINER_CLI}" inspect -f '{{.State.Running}}' "${registry_name}" 2> /dev/null)" == "true" ]]; then
-  REGISTRY_PORT="$("${CONTAINER_CLI}" port "${registry_name}" "${registry_container_port}/tcp" | head -n1 | sed 's/.*://')"
-  log "Using the running registry container '${registry_name}' on localhost:${REGISTRY_PORT}."
+  log "Running ax local start and ax install (${AX_VERSION})..."
+  "${AX}" local start --name "${CLUSTER}"
+  "${AX}" local status --name "${CLUSTER}"
+  "${AX}" install
+
+  log "Running examples/simple.yaml..."
+  "${AX}" apply -f "${REPO_ROOT}/examples/simple.yaml"
+  "${AX}" resume task simple-task
+  "${AX}" ssh simple-task -- ls -la /workspace > /dev/null
+  "${AX}" suspend task simple-task
+  "${AX}" delete task simple-task
+
+  log "Applying release manifests (${AX_VERSION})..."
+  kubectl_bin="$(command -v kubectl || echo "${AX_HOME}/bin/kubectl")"
+  release_url="https://github.com/google/ax/releases/download/${AX_VERSION}"
+  "${kubectl_bin}" apply -f "${release_url}/postgres.yaml"
+  "${kubectl_bin}" -n ax-system rollout status statefulset/ax-postgres --timeout=180s
+  "${kubectl_bin}" apply -f "${release_url}/ax-server.yaml"
+  "${kubectl_bin}" -n ax-system rollout status deployment/ax-server --timeout=180s
+  "${AX}" tunnel stop > /dev/null 2>&1 || true
 else
-  log "Starting the registry container '${registry_name}' on localhost:${REGISTRY_PORT}..."
-  "${CONTAINER_CLI}" run -d -p "127.0.0.1:${REGISTRY_PORT}:${registry_container_port}" \
-    --name "${registry_name}" "${REGISTRY_IMAGE}" > /dev/null
-  started_registry=true
+  # The Agent Substrate that `ax local start` installs names the registry that
+  # serves the images of localhost to the cluster, and `ax` reads the name from
+  # the same manifest.
+  endpoint="$(sed -n 's/.*--localhost-registry-replacement=\([^[:space:]"]*\).*/\1/p' \
+    "${REPO_ROOT}/internal/install/substrate/manifests/05-ate-system.yaml" | head -n1)"
+  if [[ "${endpoint}" != *:* ]]; then
+    echo "cannot read the local registry from the embedded Substrate manifests (got '${endpoint}')" >&2
+    exit 1
+  fi
+  registry_name="${endpoint%%:*}"
+  registry_container_port="${endpoint##*:}"
+
+  if [[ "$("${CONTAINER_CLI}" inspect -f '{{.State.Running}}' "${registry_name}" 2> /dev/null)" == "true" ]]; then
+    REGISTRY_PORT="$("${CONTAINER_CLI}" port "${registry_name}" "${registry_container_port}/tcp" | head -n1 | sed 's/.*://')"
+    log "Using the running registry container '${registry_name}' on localhost:${REGISTRY_PORT}."
+  else
+    log "Starting the registry container '${registry_name}' on localhost:${REGISTRY_PORT}..."
+    "${CONTAINER_CLI}" run -d -p "127.0.0.1:${REGISTRY_PORT}:${registry_container_port}" \
+      --name "${registry_name}" "${REGISTRY_IMAGE}" > /dev/null
+    started_registry=true
+  fi
+  for _ in $(seq 1 30); do
+    curl -fsS -o /dev/null "http://localhost:${REGISTRY_PORT}/v2/" 2> /dev/null && break
+    sleep 1
+  done
+
+  log "Building ax and the AX images into localhost:${REGISTRY_PORT}..."
+  (
+    cd "${REPO_ROOT}"
+    CGO_ENABLED=0 go build -o "${AX}" ./cmd/ax
+    make images AX_IMAGE_REPO="localhost:${REGISTRY_PORT}" IMAGE_ARCH="$(go env GOARCH)" > "${TMP_DIR}/local-install-images.log" 2>&1 ||
+      { tail -n 40 "${TMP_DIR}/local-install-images.log" >&2; exit 1; }
+  )
+  server_image="localhost:${REGISTRY_PORT}/ax-server@$(cat "${REPO_ROOT}/bin/ax-server.digest")"
+  task_image="localhost:${REGISTRY_PORT}/ax-runner@$(cat "${REPO_ROOT}/bin/ax-runner.digest")"
+  runner_volume_image="localhost:${REGISTRY_PORT}/ax-runner-volume@$(cat "${REPO_ROOT}/bin/ax-runner-volume.digest")"
+
+  log "Running ax local start with ${server_image}..."
+  "${AX}" local start --name "${CLUSTER}" --server-image "${server_image}" \
+    --runner-volume-image "${runner_volume_image}"
+  "${AX}" local status --name "${CLUSTER}"
 fi
-for _ in $(seq 1 30); do
-  curl -fsS -o /dev/null "http://localhost:${REGISTRY_PORT}/v2/" 2> /dev/null && break
-  sleep 1
-done
-
-log "Building ax and the AX images into localhost:${REGISTRY_PORT}..."
-(
-  cd "${REPO_ROOT}"
-  CGO_ENABLED=0 go build -o "${AX}" ./cmd/ax
-  make images AX_IMAGE_REPO="localhost:${REGISTRY_PORT}" IMAGE_ARCH="$(go env GOARCH)" > "${TMP_DIR}/local-install-images.log" 2>&1 ||
-    { tail -n 40 "${TMP_DIR}/local-install-images.log" >&2; exit 1; }
-)
-server_image="localhost:${REGISTRY_PORT}/ax-server@$(cat "${REPO_ROOT}/bin/ax-server.digest")"
-task_image="localhost:${REGISTRY_PORT}/ax-runner@$(cat "${REPO_ROOT}/bin/ax-runner.digest")"
-runner_volume_image="localhost:${REGISTRY_PORT}/ax-runner-volume@$(cat "${REPO_ROOT}/bin/ax-runner-volume.digest")"
-
-log "Running ax local start with ${server_image}..."
-"${AX}" local start --name "${CLUSTER}" --server-image "${server_image}" \
-  --runner-volume-image "${runner_volume_image}"
-"${AX}" local status --name "${CLUSTER}"
 
 log "Running a task from ${task_image}..."
 "${AX}" apply -f - << EOF
@@ -137,11 +174,15 @@ EOF
 "${AX}" resume task "${TASK}"
 # The sandbox expands $GREETING, not this shell.
 # shellcheck disable=SC2016
-got="$("${AX}" ssh "${TASK}" -- sh -c 'echo "ENV=$GREETING"' | tr -d '\r')"
+got="$("${AX}" ssh "${TASK}" -- sh -c 'test -x /opt/ax/ax-runner && echo "ENV=$GREETING"' | tr -d '\r')"
 if [[ "${got}" != "ENV=hello-from-ax" ]]; then
   echo "ax ssh ${TASK} printed '${got}', want 'ENV=hello-from-ax'" >&2
   exit 1
 fi
 "${AX}" delete task "${TASK}"
 
-log "The local install works: ax local start, and a task from a locally built image."
+if [[ -n "${AX_VERSION:-}" ]]; then
+  log "The release install (${AX_VERSION}) works."
+else
+  log "The local install works: ax local start, and a task from a locally built image."
+fi

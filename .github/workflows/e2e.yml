@@ -47,6 +47,11 @@ on:
         required: false
         default: ''
         type: string
+      ax_version:
+        description: 'Published AX release tag to test via install.sh, e.g. v0.4.0 (default: latest release)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -112,3 +117,25 @@ jobs:
     # The script prints the state of the cluster when it fails.
     - name: Run the local install smoke test
       run: make test-local-install
+
+  # Nightly and manual check of install.sh, ax local start, ax install, and
+  # examples/simple.yaml against published GitHub release assets and GHCR images.
+  release-install:
+    name: Release install
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+    - name: Checkout AX
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Verify published release install
+      env:
+        GH_TOKEN: ${{ github.token }}
+        INPUT_VERSION: ${{ inputs.ax_version }}
+      run: |
+        tag="${INPUT_VERSION}"
+        if [[ -z "${tag}" ]]; then
+          tag="$(gh release list --repo google/ax --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')"
+        fi
+        AX_VERSION="${tag}" ./hack/test-local-install.sh
