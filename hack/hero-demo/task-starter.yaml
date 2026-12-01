@@ -42,6 +42,8 @@ spec:
   sessionId: hero-demo-session
   goal:
     text: "Add a subtract(a, b) function to /workspace/app/math_utils.py and a unit test in test_math.py."
+  config:
+    model: "gemini-4-hydrogen-low"
   debug: true # serve guest services so `ax ssh` works; off by default
   # Runs the image's launcher, as the runner does for a task with a goal and no
   # commands, and records how it ended. AX leaves command completion and output
