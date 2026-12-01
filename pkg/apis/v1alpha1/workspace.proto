@@ -38,6 +38,7 @@ message Workspace {
   string kind = 2;
   // +k8s:required
   ObjectMeta metadata = 3;
+  // +k8s:optional
   WorkspaceSpec spec = 4;
   // Set by the server; ignored on input.
   WorkspaceStatus status = 5;
@@ -59,6 +60,8 @@ message WorkspaceSpec {
   // TaskSpec.profile: if a Task sets its own profile and it differs from
   // WorkspaceSpec.profile, the Task uses its own profile as-is and cold-boots
   // workspace setup rather than starting from the pre-warmed snapshot.
+  //
+  // +k8s:optional
   Profile profile = 2;
 
   // Setup steps executed once in a setup actor and captured into the workspace

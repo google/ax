@@ -1575,7 +1575,7 @@ func TestCreateTask_IgnoresServerAssignedFields(t *testing.T) {
 		Task: &v1alpha1.Task{
 			Metadata: &v1alpha1.ObjectMeta{Name: "task-copy", Uid: "copied-uid", CreateTime: copied, DeleteTime: copied},
 			Spec:     &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "alpine"}},
-			Status:   &v1alpha1.TaskStatus{ResolvedArgv: []string{"copied"}},
+			Status:   &v1alpha1.TaskStatus{ResolvedArgv: []string{"copied"}, AteTemplate: &v1alpha1.ObjectRef{}},
 		},
 	})
 	if err != nil {

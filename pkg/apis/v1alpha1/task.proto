@@ -28,8 +28,11 @@ message Task {
   string kind = 2;
   // +k8s:required
   ObjectMeta metadata = 3;
+  // +k8s:optional
   TaskSpec spec = 4;
   // Set by the server; ignored on input.
+  //
+  // +k8s:optional
   TaskStatus status = 5;
 }
 
@@ -48,6 +51,8 @@ message TaskSpec {
   //     WorkspaceSpec.profile, the task cold-boots and runs workspace setup in
   //     its own compute profile instead of starting from the pre-warmed
   //     snapshot.
+  //
+  // +k8s:optional
   Profile profile = 1;
 
   // Command argv; if empty, runs the resolved image's ENTRYPOINT + CMD in its WORKDIR.
@@ -121,6 +126,7 @@ message TaskStatus {
   // actor_uid is the current actor's Substrate UID (ate.actor.uid in telemetry).
   // Read from Substrate, never stored; empty when the actor cannot be read.
   string actor_uid = 2;
+  // +k8s:optional
   ObjectRef ate_template = 3;
   repeated Condition conditions = 4;
   TaskState state = 5;

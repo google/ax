@@ -109,8 +109,11 @@ type Task struct {
 	Kind       string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
 	// +k8s:required
 	Metadata *ObjectMeta `protobuf:"bytes,3,opt,name=metadata,proto3" json:"metadata,omitempty"`
-	Spec     *TaskSpec   `protobuf:"bytes,4,opt,name=spec,proto3" json:"spec,omitempty"`
+	// +k8s:optional
+	Spec *TaskSpec `protobuf:"bytes,4,opt,name=spec,proto3" json:"spec,omitempty"`
 	// Set by the server; ignored on input.
+	//
+	// +k8s:optional
 	Status        *TaskStatus `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -197,6 +200,8 @@ type TaskSpec struct {
 	//     WorkspaceSpec.profile, the task cold-boots and runs workspace setup in
 	//     its own compute profile instead of starting from the pre-warmed
 	//     snapshot.
+	//
+	// +k8s:optional
 	Profile *Profile `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
 	// Command argv; if empty, runs the resolved image's ENTRYPOINT + CMD in its WORKDIR.
 	Commands []string `protobuf:"bytes,2,rep,name=commands,proto3" json:"commands,omitempty"`
@@ -427,7 +432,8 @@ type TaskStatus struct {
 	Actor string                 `protobuf:"bytes,1,opt,name=actor,proto3" json:"actor,omitempty"`
 	// actor_uid is the current actor's Substrate UID (ate.actor.uid in telemetry).
 	// Read from Substrate, never stored; empty when the actor cannot be read.
-	ActorUid    string       `protobuf:"bytes,2,opt,name=actor_uid,json=actorUid,proto3" json:"actor_uid,omitempty"`
+	ActorUid string `protobuf:"bytes,2,opt,name=actor_uid,json=actorUid,proto3" json:"actor_uid,omitempty"`
+	// +k8s:optional
 	AteTemplate *ObjectRef   `protobuf:"bytes,3,opt,name=ate_template,json=ateTemplate,proto3" json:"ate_template,omitempty"`
 	Conditions  []*Condition `protobuf:"bytes,4,rep,name=conditions,proto3" json:"conditions,omitempty"`
 	State       TaskState    `protobuf:"varint,5,opt,name=state,proto3,enum=ax.v1alpha1.TaskState" json:"state,omitempty"`

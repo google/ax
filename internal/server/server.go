@@ -160,6 +160,11 @@ func (s *Server) CreateTask(ctx context.Context, req *v1alpha1.CreateTaskRequest
 	if req == nil {
 		return nil, status.Error(codes.InvalidArgument, "task required")
 	}
+	// status is server-assigned; always ignore any client-supplied value. It
+	// is cleared first, so validation does not check it.
+	if req.Task != nil { // otherwise validation will flag it
+		req.Task.Status = nil
+	}
 	// Validate the request, including the object within it.
 	if errs := apivalidation.ValidateCreateTaskRequest(ctx, req); len(errs) > 0 {
 		return nil, status.Error(codes.InvalidArgument, errs.ToAggregate().Error())
@@ -168,10 +173,9 @@ func (s *Server) CreateTask(ctx context.Context, req *v1alpha1.CreateTaskRequest
 	if task.Metadata == nil {
 		task.Metadata = &v1alpha1.ObjectMeta{}
 	}
-	// metadata.uid, the timestamps, and status are server-assigned; always
-	// ignore any client-supplied value.
+	// metadata.uid and the timestamps are server-assigned; always ignore any
+	// client-supplied value.
 	task.Metadata.Uid, task.Metadata.CreateTime, task.Metadata.DeleteTime = "", nil, nil
-	task.Status = nil
 	atespace := atespaceOrDefault(task.Metadata.Atespace)
 	task.Metadata.Atespace = atespace
 	taskName := task.Metadata.GetName()

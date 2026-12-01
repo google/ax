@@ -42,9 +42,6 @@ func validateWorkspace(w *v1alpha1.Workspace) error {
 	if spec == nil {
 		return nil
 	}
-	if err := validateProfile("spec.profile", spec.GetProfile()); err != nil {
-		return err
-	}
 	return validateSetup(spec.GetSetup(), spec.GetProfile())
 }
 

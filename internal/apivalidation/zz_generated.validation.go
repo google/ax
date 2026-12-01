@@ -315,6 +315,325 @@ func Validate_ObjectMeta(
 	return errs
 }
 
+// Validate_ObjectRef validates an instance of ObjectRef according
+// to declarative validation rules in the API schema.
+func Validate_ObjectRef(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.ObjectRef) (errs field.ErrorList) {
+
+	{ // field v1alpha1.ObjectRef.Name
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			if e := validate.ShortName(ctx, op, fldPath, obj, oldObj); len(e) != 0 {
+				errs = append(errs, e...)
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.ObjectRef) *string {
+				return &oldObj.Name
+			})
+		errs = append(errs, fn(fldPath.Child("name"), &obj.Name, oldVal, oldObj != nil)...)
+	}
+
+	{ // field v1alpha1.ObjectRef.Atespace
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			if e := validate.ShortName(ctx, op, fldPath, obj, oldObj); len(e) != 0 {
+				errs = append(errs, e...)
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.ObjectRef) *string {
+				return &oldObj.Atespace
+			})
+		errs = append(errs, fn(fldPath.Child("atespace"), &obj.Atespace, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
+var zeroOrOneOfMembershipFor_github_com_google_ax_pkg_apis_v1alpha1_Profile_ = validate.NewUnionMembership(validate.NewUnionMember("image"), validate.NewUnionMember("ate_template"))
+
+// Validate_Profile validates an instance of Profile according
+// to declarative validation rules in the API schema.
+func Validate_Profile(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.Profile) (errs field.ErrorList) {
+
+	if e := validate.ZeroOrOneOfUnion(ctx, op, fldPath, obj, oldObj, zeroOrOneOfMembershipFor_github_com_google_ax_pkg_apis_v1alpha1_Profile_,
+		func(obj *v1alpha1.Profile) bool {
+			if obj == nil {
+				return false
+			}
+			var z string
+			return obj.Image != z
+		},
+		func(obj *v1alpha1.Profile) bool {
+			if obj == nil {
+				return false
+			}
+			return obj.AteTemplate != nil
+		}); len(e) != 0 {
+		errs = append(errs, e...)
+	}
+	if e := validate.DependentForbidden(ctx, op, fldPath, obj, oldObj, "ate_template",
+		func(obj *v1alpha1.Profile) bool {
+			if obj == nil {
+				return false
+			}
+			return obj.AteTemplate != nil
+		}, "resources",
+		func(obj *v1alpha1.Profile) bool {
+			if obj == nil {
+				return false
+			}
+			return obj.Resources != nil
+		}); len(e) != 0 {
+		errs = append(errs, e...)
+	}
+	// custom validation
+	if e := ValidateCustom_Profile(ctx, op, fldPath, obj, oldObj); len(e) != 0 {
+		errs = append(errs, e...)
+	}
+
+	{ // field v1alpha1.Profile.Image
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.Profile) *string {
+				return &oldObj.Image
+			})
+		errs = append(errs, fn(fldPath.Child("image"), &obj.Image, oldVal, oldObj != nil)...)
+	}
+
+	{ // field v1alpha1.Profile.Resources
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.ResourcesSpec,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_ResourcesSpec(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.Profile) *v1alpha1.ResourcesSpec {
+				return oldObj.Resources
+			})
+		errs = append(errs, fn(fldPath.Child("resources"), obj.Resources, oldVal, oldObj != nil)...)
+	}
+
+	{ // field v1alpha1.Profile.AteTemplate
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.ObjectRef,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_ObjectRef(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.Profile) *v1alpha1.ObjectRef {
+				return oldObj.AteTemplate
+			})
+		errs = append(errs, fn(fldPath.Child("ate_template"), obj.AteTemplate, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
+// Validate_ResourceList validates an instance of ResourceList according
+// to declarative validation rules in the API schema.
+func Validate_ResourceList(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.ResourceList) (errs field.ErrorList) {
+
+	{ // field v1alpha1.ResourceList.Cpu
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// custom validation
+			if e := ValidateCustom_ResourceList_Cpu(ctx, op, fldPath, obj, oldObj); len(e) != 0 {
+				errs = append(errs, e...)
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.ResourceList) *string {
+				return &oldObj.Cpu
+			})
+		errs = append(errs, fn(fldPath.Child("cpu"), &obj.Cpu, oldVal, oldObj != nil)...)
+	}
+
+	{ // field v1alpha1.ResourceList.Memory
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// custom validation
+			if e := ValidateCustom_ResourceList_Memory(ctx, op, fldPath, obj, oldObj); len(e) != 0 {
+				errs = append(errs, e...)
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.ResourceList) *string {
+				return &oldObj.Memory
+			})
+		errs = append(errs, fn(fldPath.Child("memory"), &obj.Memory, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
+// Validate_ResourcesSpec validates an instance of ResourcesSpec according
+// to declarative validation rules in the API schema.
+func Validate_ResourcesSpec(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.ResourcesSpec) (errs field.ErrorList) {
+
+	{ // field v1alpha1.ResourcesSpec.Limits
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.ResourceList,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_ResourceList(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.ResourcesSpec) *v1alpha1.ResourceList {
+				return oldObj.Limits
+			})
+		errs = append(errs, fn(fldPath.Child("limits"), obj.Limits, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
 // Validate_Task validates an instance of Task according
 // to declarative validation rules in the API schema.
 func Validate_Task(
@@ -355,8 +674,158 @@ func Validate_Task(
 		errs = append(errs, fn(fldPath.Child("metadata"), obj.Metadata, oldVal, oldObj != nil)...)
 	}
 
-	// field v1alpha1.Task.Spec has no validation
-	// field v1alpha1.Task.Status has no validation
+	{ // field v1alpha1.Task.Spec
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.TaskSpec,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_TaskSpec(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.Task) *v1alpha1.TaskSpec {
+				return oldObj.Spec
+			})
+		errs = append(errs, fn(fldPath.Child("spec"), obj.Spec, oldVal, oldObj != nil)...)
+	}
+
+	{ // field v1alpha1.Task.Status
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.TaskStatus,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_TaskStatus(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.Task) *v1alpha1.TaskStatus {
+				return oldObj.Status
+			})
+		errs = append(errs, fn(fldPath.Child("status"), obj.Status, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
+// Validate_TaskSpec validates an instance of TaskSpec according
+// to declarative validation rules in the API schema.
+func Validate_TaskSpec(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.TaskSpec) (errs field.ErrorList) {
+
+	{ // field v1alpha1.TaskSpec.Profile
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.Profile,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_Profile(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.TaskSpec) *v1alpha1.Profile {
+				return oldObj.Profile
+			})
+		errs = append(errs, fn(fldPath.Child("profile"), obj.Profile, oldVal, oldObj != nil)...)
+	}
+
+	// field v1alpha1.TaskSpec.Commands has no validation
+	// field v1alpha1.TaskSpec.Env has no validation
+	// field v1alpha1.TaskSpec.Workspace has no validation
+	// field v1alpha1.TaskSpec.Debug has no validation
+	// field v1alpha1.TaskSpec.Config has no validation
+	// field v1alpha1.TaskSpec.Goal has no validation
+	// field v1alpha1.TaskSpec.Gateway has no validation
+	// field v1alpha1.TaskSpec.SessionId has no validation
+	return errs
+}
+
+// Validate_TaskStatus validates an instance of TaskStatus according
+// to declarative validation rules in the API schema.
+func Validate_TaskStatus(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.TaskStatus) (errs field.ErrorList) {
+
+	// field v1alpha1.TaskStatus.Actor has no validation
+	// field v1alpha1.TaskStatus.ActorUid has no validation
+
+	{ // field v1alpha1.TaskStatus.AteTemplate
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.ObjectRef,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_ObjectRef(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.TaskStatus) *v1alpha1.ObjectRef {
+				return oldObj.AteTemplate
+			})
+		errs = append(errs, fn(fldPath.Child("ate_template"), obj.AteTemplate, oldVal, oldObj != nil)...)
+	}
+
+	// field v1alpha1.TaskStatus.Conditions has no validation
+	// field v1alpha1.TaskStatus.State has no validation
+	// field v1alpha1.TaskStatus.ResolvedArgv has no validation
 	return errs
 }
 
@@ -480,7 +949,78 @@ func Validate_Workspace(
 		errs = append(errs, fn(fldPath.Child("metadata"), obj.Metadata, oldVal, oldObj != nil)...)
 	}
 
-	// field v1alpha1.Workspace.Spec has no validation
+	{ // field v1alpha1.Workspace.Spec
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.WorkspaceSpec,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_WorkspaceSpec(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.Workspace) *v1alpha1.WorkspaceSpec {
+				return oldObj.Spec
+			})
+		errs = append(errs, fn(fldPath.Child("spec"), obj.Spec, oldVal, oldObj != nil)...)
+	}
+
 	// field v1alpha1.Workspace.Status has no validation
+	return errs
+}
+
+// Validate_WorkspaceSpec validates an instance of WorkspaceSpec according
+// to declarative validation rules in the API schema.
+func Validate_WorkspaceSpec(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.WorkspaceSpec) (errs field.ErrorList) {
+
+	// field v1alpha1.WorkspaceSpec.Mcp has no validation
+
+	{ // field v1alpha1.WorkspaceSpec.Profile
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.Profile,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_Profile(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.WorkspaceSpec) *v1alpha1.Profile {
+				return oldObj.Profile
+			})
+		errs = append(errs, fn(fldPath.Child("profile"), obj.Profile, oldVal, oldObj != nil)...)
+	}
+
+	// field v1alpha1.WorkspaceSpec.Setup has no validation
 	return errs
 }

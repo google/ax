@@ -99,7 +99,7 @@ instead. No mocking library is in `go.mod`.
   `TemplateCreationFailed`. `make images` writes
   `bin/ax-server.digest` / `bin/ax-runner.digest` for this reason.
 - There is no server-wide default task image. A set `spec.profile` must name
-  `image` or `ateTemplate.name` (`validateProfile` in
+  `image` or `ateTemplate.name` (`ValidateCustom_Profile` in
   `internal/apivalidation/common.go`), a Workspace with setup steps must set
   one, and a Task that omits it inherits its Workspace's (`EffectiveProfile`);
   `CreateTask` in `internal/server/server.go` rejects a Task with neither.

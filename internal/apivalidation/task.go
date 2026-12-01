@@ -54,9 +54,6 @@ func validateTask(t *v1alpha1.Task) error {
 		return fmt.Errorf("metadata.name: prefix %q is reserved for workspace setup actors", SetupActorPrefix)
 	}
 	spec := t.GetSpec()
-	if err := validateProfile("spec.profile", spec.GetProfile()); err != nil {
-		return err
-	}
 	// A task without a profile uses its Workspace's, which the API server
 	// checks against the stored Workspace.
 	if !ProfileNamesImage(spec.GetProfile()) && spec.GetWorkspace() == nil {

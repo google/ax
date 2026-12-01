@@ -43,11 +43,16 @@ message ObjectMeta {
 }
 
 message ResourcesSpec {
+  // +k8s:optional
   ResourceList limits = 1;
 }
 
 message ResourceList {
+  // +k8s:optional
+  // +k8s:customValidation # a quantity above 0 and below 1000 cores
   string cpu = 1;
+  // +k8s:optional
+  // +k8s:customValidation # a quantity above 0
   string memory = 2;
 }
 
@@ -64,10 +69,17 @@ message Condition {
 // synthesized from a Profile default to ROOTFS snapshot fidelity
 // (SNAPSHOT_FIDELITY_ROOTFS) so root filesystem changes made during workspace
 // setup persist across snapshots.
+//
+// +k8s:customValidation # resources need an image
 message Profile {
   // Container image (Substrate requires @sha256 digest pinning on templates).
+  //
+  // +k8s:optional
+  // +k8s:zeroOrOneOfMember
   string image = 1;
   // Sandbox compute resource limits (CPU and memory).
+  //
+  // +k8s:optional
   ResourcesSpec resources = 2;
   // Optional reference to an existing Substrate ActorTemplate to use directly
   // instead of generating an AX-managed template. Mutually exclusive with
@@ -77,14 +89,24 @@ message Profile {
   // port 80, durable /workspace volume, and the egress-trust-bundle SystemInfo
   // mount at /run/ate/egress-trust-bundle/trust-bundle.pem when outbound HTTPS
   // traverses a Gateway).
+  //
+  // +k8s:optional
+  // +k8s:zeroOrOneOfMember
+  // +k8s:dependentForbidden(resources)
   ObjectRef ate_template = 3;
 }
 
 // ObjectRef names another resource, optionally in a different atespace.
 message ObjectRef {
   // Name of the referenced resource.
+  //
+  // +k8s:required
+  // +k8s:format=k8s-short-name
   string name = 1;
   // Atespace of the referenced resource. Defaults to the referrer's own
   // atespace (metadata.atespace) when empty.
+  //
+  // +k8s:optional
+  // +k8s:format=k8s-short-name
   string atespace = 2;
 }

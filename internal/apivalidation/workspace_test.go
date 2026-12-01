@@ -264,47 +264,6 @@ func TestValidateWorkspace_Errors(t *testing.T) {
 			wantErr: "spec.profile.resources.limits.cpu",
 		},
 		{
-			name: "ateTemplate.atespace invalid name",
-			spec: &v1alpha1.WorkspaceSpec{
-				Profile: &v1alpha1.Profile{AteTemplate: &v1alpha1.ObjectRef{Name: "base-template", Atespace: "Bad_Space"}},
-			},
-			wantErr: "spec.profile.ateTemplate.atespace",
-		},
-		{
-			name: "ateTemplate.name empty",
-			spec: &v1alpha1.WorkspaceSpec{
-				Profile: &v1alpha1.Profile{AteTemplate: &v1alpha1.ObjectRef{Atespace: "shared"}},
-			},
-			wantErr: "spec.profile.ateTemplate.name: must be set",
-		},
-		{
-			name: "invalid_ateTemplate.name",
-			spec: &v1alpha1.WorkspaceSpec{
-				Profile: &v1alpha1.Profile{AteTemplate: &v1alpha1.ObjectRef{Name: "Bad_Name"}},
-			},
-			wantErr: "spec.profile.ateTemplate.name",
-		},
-		{
-			name: "ateTemplate.name_combined_with_image",
-			spec: &v1alpha1.WorkspaceSpec{
-				Profile: &v1alpha1.Profile{
-					AteTemplate: &v1alpha1.ObjectRef{Name: "base-template"},
-					Image:       "us-docker.pkg.dev/p/img@sha256:abc",
-				},
-			},
-			wantErr: "cannot be combined with image or resources",
-		},
-		{
-			name: "ateTemplate.name_combined_with_resources",
-			spec: &v1alpha1.WorkspaceSpec{
-				Profile: &v1alpha1.Profile{
-					AteTemplate: &v1alpha1.ObjectRef{Name: "base-template"},
-					Resources:   &v1alpha1.ResourcesSpec{Limits: &v1alpha1.ResourceList{Cpu: "1"}},
-				},
-			},
-			wantErr: "cannot be combined with image or resources",
-		},
-		{
 			name: "invalid_setup_gateway",
 			spec: &v1alpha1.WorkspaceSpec{
 				Setup: &v1alpha1.WorkspaceSetup{
@@ -340,7 +299,6 @@ func TestValidateWorkspace_ProfileImage(t *testing.T) {
 		{name: "setup_with_image", spec: &v1alpha1.WorkspaceSpec{Profile: img, Setup: &v1alpha1.WorkspaceSetup{Commands: []string{"npm ci"}}}},
 		{name: "ateTemplate", spec: &v1alpha1.WorkspaceSpec{Profile: &v1alpha1.Profile{AteTemplate: &v1alpha1.ObjectRef{Name: "tpl"}}}},
 		{name: "setup_without_profile", spec: &v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Commands: []string{"npm ci"}}}, wantErr: true},
-		{name: "profile_without_image", spec: &v1alpha1.WorkspaceSpec{Profile: &v1alpha1.Profile{Resources: &v1alpha1.ResourcesSpec{Limits: &v1alpha1.ResourceList{Cpu: "2"}}}}, wantErr: true},
 		{name: "setup_gateway_only", spec: &v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Gateway: &v1alpha1.GatewayRef{Name: "gw"}}}},
 		{name: "git_without_profile", spec: &v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Git: []*v1alpha1.GitRepo{{Repo: "https://github.com/google/ax"}}}}, wantErr: true},
 	}

@@ -15,6 +15,7 @@
 package apivalidation
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -23,6 +24,7 @@ import (
 	"github.com/google/ax/internal/resources"
 	"github.com/google/ax/pkg/apis/v1alpha1"
 	"google.golang.org/protobuf/proto"
+	"k8s.io/apimachinery/pkg/api/operation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 )
 
@@ -80,64 +82,45 @@ func ValidateName(s string) error {
 // than zero, and a cpu limit below 1000 cores. Checking them here means a bad
 // value fails at apply time instead of when the template is created.
 
-// ValidateResources reports the first problem with a profile's resource
+// ValidateResources reports the problems with a profile's resource
 // requirements. A nil or empty value is valid: omitted cpu and memory limits
 // default to 1 CPU (1000m) and 512Mi when the ActorTemplate is built.
-func ValidateResources(reqs *v1alpha1.ResourcesSpec) error {
-	return validateResources("spec.profile.resources", reqs)
+func ValidateResources(ctx context.Context, reqs *v1alpha1.ResourcesSpec) field.ErrorList {
+	if reqs == nil {
+		return nil
+	}
+	// Call the generated validation.
+	op := operation.Operation{Type: operation.Create}
+	return Validate_ResourcesSpec(ctx, op, field.NewPath("spec", "profile", "resources"), reqs, nil)
 }
 
-func validateResources(field string, reqs *v1alpha1.ResourcesSpec) error {
-	limits := reqs.GetLimits()
-	if cpu := limits.GetCpu(); cpu != "" {
-		if _, err := resources.ParseCPUMillicores(cpu); err != nil {
-			return fmt.Errorf("%s.limits.cpu: %w", field, err)
-		}
-	}
-	if memory := limits.GetMemory(); memory != "" {
-		if _, err := resources.ParseMemoryBytes(memory); err != nil {
-			return fmt.Errorf("%s.limits.memory: %w", field, err)
-		}
+// This is needed because DV doesn't have a format for resource quantities.
+func ValidateCustom_ResourceList_Cpu(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ *string) field.ErrorList {
+	if _, err := resources.ParseCPUMillicores(*value); err != nil {
+		return field.ErrorList{field.Invalid(fldPath, field.OmitValueType{}, err.Error())}
 	}
 	return nil
 }
 
-// validateProfile reports the first problem with a profile. A nil or empty
-// profile is valid and means the profile is omitted. A profile that sets any
-// field must name the container image to run, through image or
-// ateTemplate.name, because there is no server-wide default image.
-func validateProfile(field string, p *v1alpha1.Profile) error {
-	if p == nil {
-		return nil
+// This is needed because DV doesn't have a format for resource quantities.
+func ValidateCustom_ResourceList_Memory(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ *string) field.ErrorList {
+	if _, err := resources.ParseMemoryBytes(*value); err != nil {
+		return field.ErrorList{field.Invalid(fldPath, field.OmitValueType{}, err.Error())}
 	}
-	if ate := p.GetAteTemplate(); ate != nil {
-		if ate.GetName() == "" {
-			return fmt.Errorf("%s.ateTemplate.name: must be set", field)
-		}
-		if err := ValidateName(ate.GetName()); err != nil {
-			return fmt.Errorf("%s.ateTemplate.name: invalid value %q: %w", field, ate.GetName(), err)
-		}
-		if atespace := ate.GetAtespace(); atespace != "" {
-			if err := ValidateName(atespace); err != nil {
-				return fmt.Errorf("%s.ateTemplate.atespace: invalid value %q: %w", field, atespace, err)
-			}
-		}
-		if p.GetImage() != "" || p.GetResources() != nil {
-			return fmt.Errorf("%s.ateTemplate: cannot be combined with image or resources", field)
-		}
-		return nil
-	}
-	if err := validateResources(field+".resources", p.GetResources()); err != nil {
-		return err
-	}
-	if p.GetImage() == "" && p.GetResources() != nil {
-		return fmt.Errorf("%s: image or ateTemplate.name is required", field)
+	return nil
+}
+
+// A profile that sets resources must name the image they apply to, because
+// there is no server-wide default image.
+func ValidateCustom_Profile(_ context.Context, _ operation.Operation, fldPath *field.Path, p, _ *v1alpha1.Profile) field.ErrorList {
+	if p.GetResources() != nil && p.GetImage() == "" && p.GetAteTemplate() == nil {
+		return field.ErrorList{field.Required(fldPath.Child("image"), "must be set when resources is set")}
 	}
 	return nil
 }
 
 // ProfileNamesImage reports whether p names the container image to run, either
-// directly or through an existing ActorTemplate. After validateProfile, it is
+// directly or through an existing ActorTemplate. On a valid profile, it is
 // true exactly when p is set.
 func ProfileNamesImage(p *v1alpha1.Profile) bool {
 	return p.GetImage() != "" || p.GetAteTemplate().GetName() != ""
