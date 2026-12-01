@@ -17,30 +17,30 @@ package defaultagent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"unicode"
 
 	"github.com/google/ax/internal/model"
 	"github.com/google/ax/internal/store"
+	"github.com/google/ax/pkg/apis/v1alpha1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
-// Agent is what the default agent needs to know about an agent to run its
-// interactions.
+// Agent is what the default agent needs to know about an agent to run it.
 type Agent struct {
 	// Model is the Gemini model, for example "gemini-3.8-flash".
 	Model string
 	// APIKey authenticates to the Gemini API.
 	APIKey string
-	// SystemInstruction is sent before the request's system instruction.
+	// SystemInstruction is the model's system instruction.
 	SystemInstruction string
-	// GenerationConfig is the agent's Interactions API generation_config,
-	// which the request's generation_config overrides field by field.
+	// GenerationConfig is the Gemini Interactions API generation_config.
 	GenerationConfig map[string]any
 }
 
-// AgentResolver looks up the agent an interaction is for. Errors should be
+// AgentResolver looks up the agent an execution is for. Errors should be
 // gRPC status errors; they are returned to the client as they are.
 type AgentResolver interface {
 	ResolveAgent(ctx context.Context, atespace, name string) (*Agent, error)
@@ -51,6 +51,10 @@ type SecretFunc func(ctx context.Context, namespace, name, key string) (string, 
 
 // StoreResolver resolves agents from the Agent resources in a store. The
 // agent's API key is in the Secret spec.model.secretKey of its atespace.
+//
+// The agent named "" is the default agent. It uses the atespace's
+// "default-model" Model, as Tasks do, or the default model with the API key
+// in the default Secret if there is no such Model.
 type StoreResolver struct {
 	Store store.Store
 	// Secret reads the API key. If nil, it is model.GetKubernetesSecret.
@@ -59,6 +63,9 @@ type StoreResolver struct {
 
 // ResolveAgent implements AgentResolver.
 func (r *StoreResolver) ResolveAgent(ctx context.Context, atespace, name string) (*Agent, error) {
+	if name == "" {
+		return r.resolveDefault(ctx, atespace)
+	}
 	a, err := r.Store.GetAgent(ctx, atespace, name)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, status.Errorf(codes.NotFound, "agent %q not found in atespace %q", name, atespace)
@@ -66,9 +73,25 @@ func (r *StoreResolver) ResolveAgent(ctx context.Context, atespace, name string)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "getting agent %q: %v", name, err)
 	}
-	spec := a.GetSpec().GetModel()
+	return r.fromModelSpec(ctx, atespace, fmt.Sprintf("agent %q", name), a.GetSpec().GetModel())
+}
+
+func (r *StoreResolver) resolveDefault(ctx context.Context, atespace string) (*Agent, error) {
+	m, err := r.Store.GetModel(ctx, atespace, model.DefaultModelResourceName)
+	if errors.Is(err, store.ErrNotFound) {
+		return r.fromModelSpec(ctx, atespace, "the default agent", &v1alpha1.ModelSpec{Provider: model.ProviderGoogle, Model: model.DefaultModel})
+	}
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "getting model %q: %v", model.DefaultModelResourceName, err)
+	}
+	return r.fromModelSpec(ctx, atespace, fmt.Sprintf("the default agent (model %q)", model.DefaultModelResourceName), m.GetSpec())
+}
+
+// fromModelSpec builds the agent that spec configures; who names it in
+// errors.
+func (r *StoreResolver) fromModelSpec(ctx context.Context, atespace, who string, spec *v1alpha1.ModelSpec) (*Agent, error) {
 	if p := spec.GetProvider(); p != model.ProviderGoogle {
-		return nil, status.Errorf(codes.FailedPrecondition, "agent %q: model provider %q is not supported, only %q", name, p, model.ProviderGoogle)
+		return nil, status.Errorf(codes.FailedPrecondition, "%s: model provider %q is not supported, only %q", who, p, model.ProviderGoogle)
 	}
 	secretName, secretKey := model.DefaultSecretName, model.DefaultSecretKey
 	if ref := spec.GetSecretKey(); ref != nil {
@@ -80,7 +103,7 @@ func (r *StoreResolver) ResolveAgent(ctx context.Context, atespace, name string)
 	}
 	apiKey, err := secret(ctx, atespace, secretName, secretKey)
 	if err != nil || apiKey == "" {
-		return nil, status.Errorf(codes.FailedPrecondition, "agent %q: reading API key %s/%s: %v", name, secretName, secretKey, err)
+		return nil, status.Errorf(codes.FailedPrecondition, "%s: reading API key %s/%s: %v", who, secretName, secretKey, err)
 	}
 
 	agent := &Agent{
@@ -90,7 +113,7 @@ func (r *StoreResolver) ResolveAgent(ctx context.Context, atespace, name string)
 	if agent.Model == "" {
 		agent.Model = model.DefaultModel
 	}
-	// spec.model.parameters are the camelCase generateContent settings, such as
+	// spec.parameters are the camelCase generateContent settings, such as
 	// maxOutputTokens. A systemInstruction entry is the system instruction, as
 	// for the model client.
 	for k, v := range spec.GetParameters().AsMap() {
@@ -122,14 +145,4 @@ func snakeCase(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
-}
-
-func joinInstructions(a, b string) string {
-	switch {
-	case a == "":
-		return b
-	case b == "":
-		return a
-	}
-	return a + "\n\n" + b
 }

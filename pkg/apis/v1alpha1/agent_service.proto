@@ -1,0 +1,227 @@
+// Copyright 2026 Google LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package ax.v1alpha1;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
+
+// AgentService runs the built-in agent that serves an Agent resource.
+//
+// An execution is long-running: CreateExecution starts it and returns at
+// once, and the client follows StreamExecution for the steps the agent adds
+// until the execution is no longer RUNNING. The agent calls the model
+// (thought, model_output), runs its own MCP tools (mcp_server_tool_call
+// followed by mcp_server_tool_result) and calls the model again, until the
+// model answers or calls a client function. A call to a client function
+// pauses the execution in REQUIRES_ACTION until the client submits a
+// function_result for each function_call with SubmitInputs. The same RPC
+// continues an execution that ended with a new user_input, so one execution
+// can hold a whole conversation.
+service AgentService {
+  // Creates an execution and starts the agent on its steps. It returns the
+  // execution in RUNNING without waiting for the agent.
+  rpc CreateExecution(CreateExecutionRequest) returns (Execution);
+
+  // Streams an execution as the agent works: first the execution with the
+  // steps from step_offset on, then the execution again each time it
+  // changes, with only the steps added since the last message. The stream
+  // ends after the execution is no longer RUNNING; to follow an execution that
+  // went back to RUNNING, such as after SubmitInputs, stream it again from
+  // the steps received so far.
+  rpc StreamExecution(StreamExecutionRequest) returns (stream Execution);
+
+  // Adds the client's steps to an execution that is not RUNNING and runs the
+  // agent on them: function_result steps answering every function_call of an
+  // execution in REQUIRES_ACTION, or a user_input continuing a COMPLETED or
+  // INCOMPLETE execution. The execution goes back to RUNNING.
+  rpc SubmitInputs(SubmitInputsRequest) returns (google.protobuf.Empty);
+
+  // Cancels an execution that is RUNNING or in REQUIRES_ACTION.
+  rpc CancelExecution(CancelExecutionRequest) returns (google.protobuf.Empty);
+}
+
+// Execution is the agent working on a conversation.
+message Execution {
+  // Server-assigned ID, unique within the atespace.
+  string id = 1;
+  // Atespace of the execution and its Agent.
+  string atespace = 2;
+  // Name of the Agent (its metadata.name), or empty for the default agent.
+  string agent = 3;
+  ExecutionState state = 4;
+  // Steps added during the execution, in order, from
+  // StreamExecutionRequest.step_offset on: the agent's steps and the steps
+  // submitted with SubmitInputs. They follow the steps of the
+  // CreateExecutionRequest.
+  repeated Step steps = 5;
+  // Index of the last step added during the execution so far, or -1 if there
+  // is none. To stream only the steps after it, set step_offset to
+  // last_step_index + 1.
+  int32 last_step_index = 6;
+  // Why the execution failed, when state is EXECUTION_STATE_FAILED.
+  string error = 7;
+  google.protobuf.Timestamp create_time = 8;
+  google.protobuf.Timestamp update_time = 9;
+}
+
+enum ExecutionState {
+  EXECUTION_STATE_UNSPECIFIED = 0;
+  // The agent is working.
+  EXECUTION_STATE_RUNNING = 1;
+  // The last steps are function_call steps; the execution waits for their
+  // function_result steps in SubmitInputs.
+  EXECUTION_STATE_REQUIRES_ACTION = 2;
+  // The agent answered.
+  EXECUTION_STATE_COMPLETED = 3;
+  // The model stopped at its output token limit.
+  EXECUTION_STATE_INCOMPLETE = 4;
+  EXECUTION_STATE_FAILED = 5;
+  EXECUTION_STATE_CANCELLED = 6;
+}
+
+// Step is one step of the conversation. Exactly one field is set; its name is
+// the step type.
+message Step {
+  oneof type {
+    // Sent by the client.
+    UserInputStep user_input = 1;
+    // Produced by the agent.
+    ModelOutputStep model_output = 2;
+    // Produced by the agent. The client sends it back unchanged.
+    ThoughtStep thought = 3;
+    // Produced by the agent; the client runs the function.
+    FunctionCallStep function_call = 4;
+    // Sent by the client.
+    FunctionResultStep function_result = 5;
+    // Produced by the agent, which runs the tool itself.
+    McpServerToolCallStep mcp_server_tool_call = 6;
+    // Produced by the agent.
+    McpServerToolResultStep mcp_server_tool_result = 7;
+  }
+}
+
+message UserInputStep {
+  repeated Content content = 1;
+}
+
+message ModelOutputStep {
+  repeated Content content = 1;
+}
+
+message ThoughtStep {
+  // Opaque signature the model needs to continue its reasoning.
+  string signature = 1;
+  // Readable summary of the thought, when the agent's model has thought
+  // summaries on (thinkingSummaries: auto in its parameters).
+  repeated Content summary = 2;
+}
+
+message FunctionCallStep {
+  // ID that the matching FunctionResultStep refers to.
+  string id = 1;
+  string name = 2;
+  google.protobuf.Struct arguments = 3;
+}
+
+message FunctionResultStep {
+  // ID of the FunctionCallStep this answers.
+  string call_id = 1;
+  string name = 2;
+  google.protobuf.Value result = 3;
+  // The call failed; result describes the failure.
+  bool is_error = 4;
+}
+
+message McpServerToolCallStep {
+  // ID that the matching McpServerToolResultStep refers to.
+  string id = 1;
+  // Name of the MCP server.
+  string server_name = 2;
+  // Name of the tool.
+  string name = 3;
+  google.protobuf.Struct arguments = 4;
+}
+
+message McpServerToolResultStep {
+  // ID of the McpServerToolCallStep this answers.
+  string call_id = 1;
+  string server_name = 2;
+  string name = 3;
+  google.protobuf.Value result = 4;
+  bool is_error = 5;
+}
+
+// Content is one part of a step. Text only for now.
+message Content {
+  oneof type {
+    string text = 1;
+  }
+}
+
+// FunctionDeclaration declares a function the client runs.
+message FunctionDeclaration {
+  string name = 1;
+  string description = 2;
+  // JSON Schema of the arguments.
+  google.protobuf.Struct parameters = 3;
+}
+
+// --- RPC Request & Response Messages ---
+
+message CreateExecutionRequest {
+  // Atespace of the Agent.
+  string atespace = 1;
+  // Name of the Agent (its metadata.name). Empty means the default agent,
+  // which uses the atespace's "default-model" Model, or gemini-3.8-flash with
+  // the API key in Secret gemini-api-secret if there is no such Model.
+  string agent = 2;
+  // The conversation so far, oldest first. It ends with a user_input step,
+  // or with a function_result step for each function_call at its end.
+  // +k8s:required
+  repeated Step steps = 3;
+  // Functions the client runs. A call to one pauses the execution in
+  // EXECUTION_STATE_REQUIRES_ACTION.
+  repeated FunctionDeclaration functions = 4;
+}
+
+message StreamExecutionRequest {
+  string atespace = 1;
+  // +k8s:required
+  string id = 2;
+  // Stream only the steps from this index on.
+  int32 step_offset = 3;
+}
+
+message SubmitInputsRequest {
+  string atespace = 1;
+  // +k8s:required
+  string id = 2;
+  // user_input and function_result steps to add to the execution. After them,
+  // every function_call of the execution has a function_result, and the last
+  // step is a user_input or function_result.
+  // +k8s:required
+  repeated Step steps = 3;
+}
+
+message CancelExecutionRequest {
+  string atespace = 1;
+  // +k8s:required
+  string id = 2;
+}

@@ -12,15 +12,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Command agent chats with an Agent over InteractionsService.
+// Command agent chats with an agent over AgentService.
 //
-// It reaches ax-server the way the ax CLI does, through the port-forward of
-// the current kubeconfig context, and streams each interaction. Interactions
-// are stateless, so it keeps the conversation and sends it with every new
-// message.
+// It reaches ax-server the way the ax CLI does, through the port-forward of the
+// current kubeconfig context. The first message creates an execution, and each
+// later message continues it with SubmitInputs; after each, it follows the
+// execution with StreamExecution and prints the agent's text as steps are
+// added.
+//
+// Without -agent, it chats with the default agent, which needs only the API
+// key:
 //
 //	kubectl create secret generic gemini-api-secret \
 //	  --from-literal=GEMINI_API_KEY="$GEMINI_API_KEY"
+//	go run ./examples/agent
+//
+// To chat with the Agent in agent.yaml instead:
+//
 //	ax apply -f examples/agent/agent.yaml
 //	go run ./examples/agent -agent test-agent
 //
@@ -45,7 +53,7 @@ import (
 
 func main() {
 	var (
-		agent     = flag.String("agent", "test-agent", "name of the Agent")
+		agent     = flag.String("agent", "", "name of the Agent (default: the default agent)")
 		atespace  = flag.String("atespace", "default", "atespace of the Agent")
 		kubeCtx   = flag.String("context", "", "kubeconfig context (default: current context)")
 		serverURL = flag.String("server", "", "ax-server address, such as http://127.0.0.1:8080, instead of a port-forward")
@@ -61,9 +69,9 @@ func main() {
 		log.Fatalf("connecting to ax-server: %v", err)
 	}
 	defer conn.Close()
-	interactions := v1alpha1.NewInteractionsServiceClient(conn)
+	agents := v1alpha1.NewAgentServiceClient(conn)
 
-	c := &chat{client: interactions, atespace: *atespace, agent: *agent}
+	c := &chat{client: agents, atespace: *atespace, agent: *agent}
 	in := bufio.NewScanner(os.Stdin)
 	for {
 		fmt.Print("> ")
@@ -86,66 +94,77 @@ func main() {
 	}
 }
 
-// chat is a conversation with one agent.
+// chat is a conversation with one agent, held in one execution.
 type chat struct {
-	client   v1alpha1.InteractionsServiceClient
+	client   v1alpha1.AgentServiceClient
 	atespace string
 	agent    string
-	// history is every step so far: user inputs and the agent's steps,
-	// including thoughts, whose signatures the model needs to continue.
-	history []*v1alpha1.Step
+	// executionID is the conversation's execution, once the first message created it.
+	executionID string
+	// seen is the number of the execution's steps already printed.
+	seen int
 }
 
-// send runs one interaction with msg as the new user input, printing the
-// agent's text as it arrives. The conversation is kept only if the
-// interaction completes.
+// send adds msg to the conversation and prints the agent's text as its steps
+// are added. The first message creates the execution; later ones continue it.
 func (c *chat) send(ctx context.Context, msg string) error {
 	user := &v1alpha1.Step{Type: &v1alpha1.Step_UserInput{UserInput: &v1alpha1.UserInputStep{
-		Content: []*v1alpha1.Content{text(msg)},
+		Content: []*v1alpha1.Content{{Type: &v1alpha1.Content_Text{Text: msg}}},
 	}}}
-	inputs := append(append([]*v1alpha1.Step(nil), c.history...), user)
-
-	stream, err := c.client.StreamInteraction(ctx, &v1alpha1.StreamInteractionRequest{
-		Request: &v1alpha1.CreateInteractionRequest{
+	if c.executionID == "" {
+		created, err := c.client.CreateExecution(ctx, &v1alpha1.CreateExecutionRequest{
 			Atespace: c.atespace,
 			Agent:    c.agent,
-			Inputs:   inputs,
-		},
+			Steps:    []*v1alpha1.Step{user},
+		})
+		if err != nil {
+			return err
+		}
+		c.executionID = created.GetId()
+	} else if _, err := c.client.SubmitInputs(ctx, &v1alpha1.SubmitInputsRequest{
+		Atespace: c.atespace,
+		Id:       c.executionID,
+		Steps:    []*v1alpha1.Step{user},
+	}); err != nil {
+		return err
+	}
+
+	// Follow the execution until it stops, printing the agent's text as steps
+	// are added.
+	stream, err := c.client.StreamExecution(ctx, &v1alpha1.StreamExecutionRequest{
+		Atespace:   c.atespace,
+		Id:         c.executionID,
+		StepOffset: int32(c.seen),
 	})
 	if err != nil {
 		return err
 	}
+	var execution *v1alpha1.Execution
 	for {
-		ev, err := stream.Recv()
+		next, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
-			return errors.New("stream ended before the interaction completed")
+			break
 		}
 		if err != nil {
 			return err
 		}
-		switch e := ev.GetEventType().(type) {
-		case *v1alpha1.InteractionEvent_InteractionCompleted:
-			ix := e.InteractionCompleted.GetInteraction()
-			for _, step := range ix.GetSteps() {
-				for _, ct := range step.GetModelOutput().GetContent() {
-					fmt.Print(ct.GetText().GetText())
-				}
+		execution = next
+		for _, step := range execution.GetSteps() {
+			for _, ct := range step.GetModelOutput().GetContent() {
+				fmt.Print(ct.GetText())
 			}
-			fmt.Println()
-			if ix.GetStatus() != v1alpha1.InteractionStatus_INTERACTION_STATUS_COMPLETED {
-				if ierr := ix.GetError(); ierr != nil {
-					return fmt.Errorf("interaction %s: %s: %s: %s", ix.GetId(), ix.GetStatus(), ierr.GetCode(), ierr.GetMessage())
-				}
-				return fmt.Errorf("interaction %s: %s", ix.GetId(), ix.GetStatus())
-			}
-			c.history = append(inputs, ix.GetSteps()...)
-			return nil
-		case *v1alpha1.InteractionEvent_Error:
-			return fmt.Errorf("%s: %s", e.Error.GetError().GetCode(), e.Error.GetError().GetMessage())
 		}
+		c.seen += len(execution.GetSteps())
 	}
-}
-
-func text(s string) *v1alpha1.Content {
-	return &v1alpha1.Content{Type: &v1alpha1.Content_Text{Text: &v1alpha1.TextContent{Text: s}}}
+	fmt.Println()
+	switch execution.GetState() {
+	case v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED:
+		return nil
+	case v1alpha1.ExecutionState_EXECUTION_STATE_FAILED:
+		// A failed execution cannot be continued; the next message starts over.
+		c.executionID, c.seen = "", 0
+		return fmt.Errorf("execution failed, starting a new conversation: %s", execution.GetError())
+	default:
+		return fmt.Errorf("execution %s stopped: %s", c.executionID, execution.GetState())
+	}
 }

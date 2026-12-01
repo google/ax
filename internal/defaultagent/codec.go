@@ -14,11 +14,12 @@
 
 package defaultagent
 
-// The codec converts the InteractionsService messages to and from the JSON of
-// the Gemini Interactions API. The two differ only in shape:
-//   - A oneof named type is a "type" key holding the set field's name, and the
-//     fields of the set message sit next to it: {"text":{"text":"hi"}} is
-//     {"type":"text","text":"hi"}.
+// The codec converts the AgentService messages to and from the JSON of the
+// Gemini Interactions API. The two differ only in shape:
+//   - A oneof named type is a "type" key holding the set field's name. The
+//     fields of a set message sit next to it, so {"user_input":{"content":[]}}
+//     is {"type":"user_input","content":[]}; a set scalar keeps its key, so
+//     {"text":"hi"} is {"type":"text","text":"hi"}.
 //   - Enums are their value name without the prefix of the UNSPECIFIED value,
 //     lowercased: MEDIA_RESOLUTION_ULTRA_HIGH is "ultra_high".
 //   - Keys are the proto field names, bytes are base64, and google.protobuf
@@ -56,7 +57,13 @@ func decode(obj map[string]any, m proto.Message) error {
 
 func isTypeOneof(fd protoreflect.FieldDescriptor) bool {
 	od := fd.ContainingOneof()
-	return od != nil && od.Name() == typeKey && fd.Message() != nil
+	return od != nil && od.Name() == typeKey
+}
+
+// isFlattened reports whether fd is a message of a type oneof, whose fields
+// sit next to the "type" key.
+func isFlattened(fd protoreflect.FieldDescriptor) bool {
+	return isTypeOneof(fd) && fd.Message() != nil
 }
 
 func isWellKnown(md protoreflect.MessageDescriptor) bool {
@@ -68,12 +75,14 @@ func encodeMessage(m protoreflect.Message) (map[string]any, error) {
 	var err error
 	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
 		if isTypeOneof(fd) {
+			out[typeKey] = string(fd.Name())
+		}
+		if isFlattened(fd) {
 			var inner map[string]any
 			if inner, err = encodeMessage(v.Message()); err != nil {
 				return false
 			}
 			maps.Copy(out, inner)
-			out[typeKey] = string(fd.Name())
 			return true
 		}
 		var ev any
@@ -157,10 +166,12 @@ func decodeMessage(obj map[string]any, m protoreflect.Message) error {
 	if t, ok := obj[typeKey].(string); ok {
 		if od := m.Descriptor().Oneofs().ByName(typeKey); od != nil {
 			fd := od.Fields().ByName(protoreflect.Name(t))
-			if fd == nil || fd.Message() == nil {
+			if fd == nil {
 				return fmt.Errorf("%w %q for %s", errUnknownType, t, m.Descriptor().FullName())
 			}
-			inner = m.Mutable(fd).Message()
+			if fd.Message() != nil {
+				inner = m.Mutable(fd).Message()
+			}
 		}
 	}
 	for k, v := range obj {
@@ -169,7 +180,7 @@ func decodeMessage(obj map[string]any, m protoreflect.Message) error {
 		}
 		target := m
 		fd := fields.ByName(protoreflect.Name(k))
-		if fd != nil && isTypeOneof(fd) {
+		if fd != nil && isFlattened(fd) {
 			fd = nil
 		}
 		if fd == nil && inner != nil {

@@ -18,12 +18,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
 
 	"github.com/google/ax/pkg/apis/v1alpha1"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // DefaultBaseURL is the Gemini API endpoint.
@@ -32,7 +33,7 @@ const DefaultBaseURL = "https://generativelanguage.googleapis.com"
 // maxErrorBody bounds how much of an error response is read.
 const maxErrorBody = 64 << 10
 
-// geminiClient calls the Gemini Interactions API. It runs every interaction
+// geminiClient calls the Gemini Interactions API. It runs every turn
 // stateless (store=false), sending the whole conversation as input steps, so
 // Gemini keeps no state that AX would have to delete.
 type geminiClient struct {
@@ -40,77 +41,79 @@ type geminiClient struct {
 	http    *http.Client
 }
 
-// geminiRequest is one interaction for Gemini to run to its end.
+// geminiRequest is one model turn.
 type geminiRequest struct {
 	apiKey            string
 	model             string
 	systemInstruction string
-	inputs            []*v1alpha1.Step
-	tools             []*v1alpha1.Tool
+	steps             []*v1alpha1.Step
+	functions         []*v1alpha1.FunctionDeclaration
 	generationConfig  map[string]any
-	continuationToken string
 }
 
-// geminiResult is how a Gemini interaction stopped.
+// geminiResult is the steps of a model turn and the state it leaves the
+// execution in.
 type geminiResult struct {
-	status            v1alpha1.InteractionStatus
-	steps             []*v1alpha1.Step
-	continuationToken string
-	err               *v1alpha1.InteractionError
+	state v1alpha1.ExecutionState
+	steps []*v1alpha1.Step
 }
 
 type geminiInteraction struct {
-	Status            string           `json:"status"`
-	Steps             []map[string]any `json:"steps"`
-	ContinuationToken string           `json:"continuation_token"`
+	Status string           `json:"status"`
+	Steps  []map[string]any `json:"steps"`
 }
 
 type geminiError struct {
 	Error struct {
 		Message string `json:"message"`
-		Status  string `json:"status"`
 	} `json:"error"`
 }
 
-// create runs req on Gemini. An error is a failure of the request itself;
-// failures Gemini reports are in the result.
+// create runs one model turn. Errors are gRPC status errors.
 func (c *geminiClient) create(ctx context.Context, req *geminiRequest) (*geminiResult, error) {
 	body, err := req.body()
 	if err != nil {
-		return nil, err
+		return nil, status.Errorf(codes.InvalidArgument, "encoding the Gemini request: %v", err)
 	}
 	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(c.baseURL, "/")+"/v1beta/interactions", bytes.NewReader(body))
 	if err != nil {
-		return nil, err
+		return nil, status.Error(codes.Internal, err.Error())
 	}
 	hr.Header.Set("Content-Type", "application/json")
 	hr.Header.Set("x-goog-api-key", req.apiKey)
 	resp, err := c.http.Do(hr)
 	if err != nil {
-		return nil, err
+		if ctx.Err() != nil {
+			return nil, status.FromContextError(ctx.Err()).Err()
+		}
+		return nil, status.Errorf(codes.Unavailable, "calling Gemini: %v", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
+		msg := strings.TrimSpace(string(b))
 		var ge geminiError
-		ierr := &v1alpha1.InteractionError{Code: http.StatusText(resp.StatusCode), Message: strings.TrimSpace(string(b))}
 		if json.Unmarshal(b, &ge) == nil && ge.Error.Message != "" {
-			ierr.Message = ge.Error.Message
-			if ge.Error.Status != "" {
-				ierr.Code = ge.Error.Status
-			}
+			msg = ge.Error.Message
 		}
-		return &geminiResult{status: v1alpha1.InteractionStatus_INTERACTION_STATUS_FAILED, err: ierr}, nil
+		return nil, status.Errorf(httpCode(resp.StatusCode), "gemini: %s", msg)
 	}
 
 	var gi geminiInteraction
 	if err := json.NewDecoder(resp.Body).Decode(&gi); err != nil {
-		return nil, fmt.Errorf("decoding Gemini interaction: %w", err)
+		return nil, status.Errorf(codes.Internal, "decoding the Gemini response: %v", err)
 	}
-	res := &geminiResult{
-		status:            v1alpha1.InteractionStatus(enumNumber(v1alpha1.InteractionStatus(0).Descriptor(), gi.Status)),
-		continuationToken: gi.ContinuationToken,
+	res := &geminiResult{}
+	switch gi.Status {
+	case "completed":
+		res.state = v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED
+	case "requires_action":
+		res.state = v1alpha1.ExecutionState_EXECUTION_STATE_REQUIRES_ACTION
+	case "incomplete":
+		res.state = v1alpha1.ExecutionState_EXECUTION_STATE_INCOMPLETE
+	default:
+		return nil, status.Errorf(codes.Internal, "gemini interaction stopped with status %q", gi.Status)
 	}
 	for _, obj := range gi.Steps {
 		s := &v1alpha1.Step{}
@@ -120,45 +123,62 @@ func (c *geminiClient) create(ctx context.Context, req *geminiRequest) (*geminiR
 		}
 		res.steps = append(res.steps, s)
 	}
-	if res.status == v1alpha1.InteractionStatus_INTERACTION_STATUS_UNSPECIFIED {
-		return nil, fmt.Errorf("gemini interaction has unknown status %q", gi.Status)
-	}
 	return res, nil
 }
 
+// httpCode maps the HTTP status of a Gemini error to a gRPC code.
+func httpCode(code int) codes.Code {
+	switch code {
+	case http.StatusBadRequest:
+		return codes.InvalidArgument
+	case http.StatusUnauthorized:
+		return codes.Unauthenticated
+	case http.StatusForbidden:
+		return codes.PermissionDenied
+	case http.StatusNotFound:
+		return codes.NotFound
+	case http.StatusTooManyRequests:
+		return codes.ResourceExhausted
+	case http.StatusGatewayTimeout:
+		return codes.DeadlineExceeded
+	}
+	if code >= 500 {
+		return codes.Unavailable
+	}
+	return codes.Unknown
+}
+
 func (req *geminiRequest) body() ([]byte, error) {
-	inputs := make([]any, 0, len(req.inputs))
-	for _, s := range req.inputs {
+	input := make([]any, 0, len(req.steps))
+	for _, s := range req.steps {
 		obj, err := encode(s)
 		if err != nil {
 			return nil, err
 		}
-		inputs = append(inputs, obj)
+		input = append(input, obj)
 	}
 	body := map[string]any{
 		"model": req.model,
-		"input": inputs,
+		"input": input,
 		"store": false,
 	}
 	if req.systemInstruction != "" {
 		body["system_instruction"] = req.systemInstruction
 	}
-	if len(req.tools) > 0 {
-		tools := make([]any, 0, len(req.tools))
-		for _, t := range req.tools {
-			obj, err := encode(t)
+	if len(req.functions) > 0 {
+		tools := make([]any, 0, len(req.functions))
+		for _, f := range req.functions {
+			obj, err := encode(f)
 			if err != nil {
 				return nil, err
 			}
+			obj[typeKey] = "function"
 			tools = append(tools, obj)
 		}
 		body["tools"] = tools
 	}
 	if len(req.generationConfig) > 0 {
 		body["generation_config"] = req.generationConfig
-	}
-	if req.continuationToken != "" {
-		body["continuation_token"] = req.continuationToken
 	}
 	return json.Marshal(body)
 }

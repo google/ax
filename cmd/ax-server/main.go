@@ -152,7 +152,13 @@ func main() {
 		Locker:           backend,
 		WorkspaceManager: workspaces,
 	})
-	v1alpha1.RegisterInteractionsServiceServer(srv.GRPCServer(), defaultagent.NewServer(&defaultagent.StoreResolver{Store: backend}))
+	agents := defaultagent.NewServer(&defaultagent.StoreResolver{Store: backend}, backend)
+	v1alpha1.RegisterAgentServiceServer(srv.GRPCServer(), agents)
+	resumeCtx, resumeCancel := context.WithTimeout(context.Background(), time.Minute)
+	if err := agents.Resume(resumeCtx); err != nil {
+		slog.Warn("resuming agent executions", "error", err)
+	}
+	resumeCancel()
 
 	httpServer := &http.Server{
 		Addr:    listenAddr,

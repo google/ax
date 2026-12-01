@@ -43,6 +43,7 @@ type MemoryStore struct {
 	workspaces map[string]*v1alpha1.Workspace
 	gateways   map[string]*v1alpha1.Gateway
 	agents     map[string]*v1alpha1.Agent
+	executions map[string]*store.ExecutionRecord
 }
 
 var _ store.Store = (*MemoryStore)(nil)
@@ -55,6 +56,7 @@ func NewStore() *MemoryStore {
 		workspaces: make(map[string]*v1alpha1.Workspace),
 		gateways:   make(map[string]*v1alpha1.Gateway),
 		agents:     make(map[string]*v1alpha1.Agent),
+		executions: make(map[string]*store.ExecutionRecord),
 	}
 }
 
@@ -418,4 +420,72 @@ func (s *MemoryStore) DeleteAgent(ctx context.Context, atespace, name string) er
 
 func (s *MemoryStore) Close() error {
 	return nil
+}
+
+func executionKey(atespace, id string) string {
+	if atespace == "" {
+		atespace = v1alpha1.DefaultAtespace
+	}
+	return atespace + "/" + id
+}
+
+func cloneExecution(rec *store.ExecutionRecord) *store.ExecutionRecord {
+	return &store.ExecutionRecord{Request: clone(rec.Request), Execution: clone(rec.Execution), Version: rec.Version}
+}
+
+// CreateExecution implements store.Store.
+func (s *MemoryStore) CreateExecution(ctx context.Context, rec *store.ExecutionRecord) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := executionKey(rec.Execution.GetAtespace(), rec.Execution.GetId())
+	if _, ok := s.executions[key]; ok {
+		return fmt.Errorf("execution %s already exists", key)
+	}
+	rec.Version = 1
+	s.executions[key] = cloneExecution(rec)
+	return nil
+}
+
+// GetExecution implements store.Store.
+func (s *MemoryStore) GetExecution(ctx context.Context, atespace, id string) (*store.ExecutionRecord, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rec, ok := s.executions[executionKey(atespace, id)]
+	if !ok {
+		return nil, store.ErrNotFound
+	}
+	return cloneExecution(rec), nil
+}
+
+// UpdateExecution implements store.Store.
+func (s *MemoryStore) UpdateExecution(ctx context.Context, rec *store.ExecutionRecord) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := executionKey(rec.Execution.GetAtespace(), rec.Execution.GetId())
+	cur, ok := s.executions[key]
+	if !ok {
+		return store.ErrNotFound
+	}
+	if cur.Version != rec.Version {
+		return store.ErrConflict
+	}
+	rec.Version++
+	s.executions[key] = cloneExecution(rec)
+	return nil
+}
+
+// ListExecutions implements store.Store.
+func (s *MemoryStore) ListExecutions(ctx context.Context, state v1alpha1.ExecutionState) ([]*store.ExecutionRecord, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var out []*store.ExecutionRecord
+	for _, rec := range s.executions {
+		if rec.Execution.GetState() == state {
+			out = append(out, cloneExecution(rec))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return executionKey(out[i].Execution.GetAtespace(), out[i].Execution.GetId()) < executionKey(out[j].Execution.GetAtespace(), out[j].Execution.GetId())
+	})
+	return out, nil
 }

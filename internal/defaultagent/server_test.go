@@ -20,10 +20,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/google/ax/internal/store"
+	"github.com/google/ax/internal/store/memory"
 	"github.com/google/ax/pkg/apis/v1alpha1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -88,14 +92,24 @@ func (r staticResolver) ResolveAgent(_ context.Context, atespace, name string) (
 
 func newTestServer(t *testing.T, respond func(map[string]any) (int, string)) (*Server, *fakeGemini) {
 	t.Helper()
+	s, g, _ := newTestServerWithStore(t, respond)
+	return s, g
+}
+
+func newTestServerWithStore(t *testing.T, respond func(map[string]any) (int, string)) (*Server, *fakeGemini, *memory.MemoryStore) {
+	t.Helper()
 	g := &fakeGemini{t: t, respond: respond}
+	st := memory.NewStore()
 	agents := staticResolver{"default/bot": {
 		Model:             "gemini-test",
 		APIKey:            "key-1",
 		SystemInstruction: "Review code.",
-		GenerationConfig:  map[string]any{"max_output_tokens": 100.0, "temperature": 0.2},
+		GenerationConfig:  map[string]any{"max_output_tokens": 100.0},
 	}}
-	return NewServer(agents, WithBaseURL("https://gemini.test"), WithHTTPClient(&http.Client{Transport: g})), g
+	s := NewServer(agents, st, WithBaseURL("https://gemini.test"), WithHTTPClient(&http.Client{Transport: g}))
+	s.retryBackoff = time.Millisecond
+	t.Cleanup(s.wg.Wait)
+	return s, g, st
 }
 
 func reply(code int, body string) func(map[string]any) (int, string) {
@@ -104,7 +118,7 @@ func reply(code int, body string) func(map[string]any) (int, string) {
 
 func userText(s string) *v1alpha1.Step {
 	return &v1alpha1.Step{Type: &v1alpha1.Step_UserInput{UserInput: &v1alpha1.UserInputStep{
-		Content: []*v1alpha1.Content{{Type: &v1alpha1.Content_Text{Text: &v1alpha1.TextContent{Text: s}}}},
+		Content: []*v1alpha1.Content{{Type: &v1alpha1.Content_Text{Text: s}}},
 	}}}
 }
 
@@ -117,82 +131,28 @@ func mustJSON(t *testing.T, s string) map[string]any {
 	return m
 }
 
-const completedReply = `{
-  "id": "upstream-1",
-  "status": "completed",
-  "steps": [
-    {"type": "thought", "signature": "sig", "summary": [{"type": "text", "text": "Thinking."}]},
-    {"type": "google_search_call", "id": "gs1", "arguments": {"queries": ["x"]}},
-    {"type": "model_output", "content": [{"type": "text", "text": "Hello.", "annotations": [
-      {"type": "url_citation", "start_index": 0, "end_index": 6, "url": "https://example.com", "title": "Example"}
-    ]}]}
-  ]
-}`
+// executeToEnd creates an execution for req, waits for its turn to end, and
+// returns it.
+func executeToEnd(t *testing.T, s *Server, req *v1alpha1.CreateExecutionRequest) (*v1alpha1.Execution, error) {
+	t.Helper()
+	execution, err := s.CreateExecution(context.Background(), req)
+	if err != nil {
+		return nil, err
+	}
+	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING || execution.GetId() == "" || execution.GetLastStepIndex() != -1 {
+		t.Errorf("created execution = %v, want RUNNING with an ID and no steps", execution)
+	}
+	s.wg.Wait()
+	return getExecution(t, s, execution.GetId(), 0), nil
+}
 
-func TestCreateInteraction_Completed(t *testing.T) {
-	s, g := newTestServer(t, reply(http.StatusOK, completedReply))
-	params, err := structpb.NewStruct(map[string]any{"type": "object"})
+func getExecution(t *testing.T, s *Server, id string, offset int32) *v1alpha1.Execution {
+	t.Helper()
+	rec, err := s.executions.GetExecution(context.Background(), "default", id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := &v1alpha1.CreateInteractionRequest{
-		Agent:             "bot",
-		Inputs:            []*v1alpha1.Step{userText("Hi.")},
-		Model:             "gemini-other",
-		SystemInstruction: "Be brief.",
-		Tools: []*v1alpha1.Tool{{Type: &v1alpha1.Tool_Function{Function: &v1alpha1.FunctionDeclaration{
-			Name: "lookup", Description: "Looks up.", Parameters: params,
-		}}}},
-		GenerationConfig: &v1alpha1.GenerationConfig{
-			Temperature:   0.7,
-			ThinkingLevel: v1alpha1.ThinkingLevel_THINKING_LEVEL_HIGH,
-		},
-	}
-	ix, err := s.CreateInteraction(context.Background(), req)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	wantBody := mustJSON(t, `{
-	  "model": "gemini-other",
-	  "store": false,
-	  "system_instruction": "Review code.\n\nBe brief.",
-	  "input": [{"type": "user_input", "content": [{"type": "text", "text": "Hi."}]}],
-	  "tools": [{"type": "function", "name": "lookup", "description": "Looks up.", "parameters": {"type": "object"}}],
-	  "generation_config": {"max_output_tokens": 100, "temperature": 0.7, "thinking_level": "high"}
-	}`)
-	if got := g.requests(); len(got) != 1 || !reflect.DeepEqual(got[0], wantBody) {
-		t.Errorf("Gemini request = %v, want %v", got, wantBody)
-	}
-	if g.keys[0] != "key-1" {
-		t.Errorf("x-goog-api-key = %q, want key-1", g.keys[0])
-	}
-
-	if ix.GetStatus() != v1alpha1.InteractionStatus_INTERACTION_STATUS_COMPLETED || ix.GetModel() != "gemini-other" || ix.GetAtespace() != "default" || ix.GetId() == "" {
-		t.Errorf("interaction = %v", ix)
-	}
-	wantSteps := []*v1alpha1.Step{
-		{Type: &v1alpha1.Step_Thought{Thought: &v1alpha1.ThoughtStep{
-			Signature: "sig",
-			Summary:   []*v1alpha1.Content{{Type: &v1alpha1.Content_Text{Text: &v1alpha1.TextContent{Text: "Thinking."}}}},
-		}}},
-		{Type: &v1alpha1.Step_ModelOutput{ModelOutput: &v1alpha1.ModelOutputStep{
-			Content: []*v1alpha1.Content{{Type: &v1alpha1.Content_Text{Text: &v1alpha1.TextContent{
-				Text: "Hello.",
-				Annotations: []*v1alpha1.Annotation{{
-					StartIndex: 0, EndIndex: 6,
-					Type: &v1alpha1.Annotation_UrlCitation{UrlCitation: &v1alpha1.UrlCitation{Url: "https://example.com", Title: "Example"}},
-				}},
-			}}}},
-		}}},
-	}
-	assertSteps(t, ix.GetSteps(), wantSteps)
-
-	got, err := s.GetInteraction(context.Background(), &v1alpha1.GetInteractionRequest{Agent: "bot", Id: ix.GetId()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertSteps(t, got.GetSteps(), append([]*v1alpha1.Step{userText("Hi.")}, wantSteps...))
+	return view(rec.Execution, int(offset))
 }
 
 func assertSteps(t *testing.T, got, want []*v1alpha1.Step) {
@@ -207,216 +167,517 @@ func assertSteps(t *testing.T, got, want []*v1alpha1.Step) {
 	}
 }
 
-func TestCreateInteraction_RequiresActionThenCancel(t *testing.T) {
-	s, _ := newTestServer(t, reply(http.StatusOK, `{"id": "u", "status": "requires_action", "steps": [
-	  {"type": "function_call", "id": "c1", "name": "lookup", "arguments": {"q": "x"}}
-	]}`))
-	ix, err := s.CreateInteraction(context.Background(), &v1alpha1.CreateInteractionRequest{Agent: "bot", Inputs: []*v1alpha1.Step{userText("Look up x.")}})
+func TestRun_Completed(t *testing.T) {
+	s, g := newTestServer(t, reply(http.StatusOK, `{
+	  "id": "upstream-1",
+	  "status": "completed",
+	  "steps": [
+	    {"type": "thought", "signature": "sig", "summary": [{"type": "text", "text": "Thinking."}]},
+	    {"type": "google_search_call", "id": "gs1", "arguments": {"queries": ["x"]}},
+	    {"type": "model_output", "content": [
+	      {"type": "image", "data": "cG5n", "mime_type": "image/png"},
+	      {"type": "text", "text": "Hello.", "annotations": [{"type": "url_citation", "url": "https://example.com"}]}
+	    ]}
+	  ]
+	}`))
+	params, err := structpb.NewStruct(map[string]any{"type": "object"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ix.GetStatus() != v1alpha1.InteractionStatus_INTERACTION_STATUS_REQUIRES_ACTION {
-		t.Fatalf("status = %v, want REQUIRES_ACTION", ix.GetStatus())
+	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{
+		Agent: "bot",
+		Steps: []*v1alpha1.Step{userText("Hi.")},
+		Functions: []*v1alpha1.FunctionDeclaration{
+			{Name: "lookup", Description: "Looks up.", Parameters: params},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	call := ix.GetSteps()[0].GetFunctionCall()
+
+	wantBody := mustJSON(t, `{
+	  "model": "gemini-test",
+	  "store": false,
+	  "system_instruction": "Review code.",
+	  "input": [{"type": "user_input", "content": [{"type": "text", "text": "Hi."}]}],
+	  "tools": [{"type": "function", "name": "lookup", "description": "Looks up.", "parameters": {"type": "object"}}],
+	  "generation_config": {"max_output_tokens": 100}
+	}`)
+	if got := g.requests(); len(got) != 1 || !reflect.DeepEqual(got[0], wantBody) {
+		t.Errorf("Gemini request = %v, want %v", got, wantBody)
+	}
+	if g.keys[0] != "key-1" {
+		t.Errorf("x-goog-api-key = %q, want key-1", g.keys[0])
+	}
+
+	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || execution.GetAtespace() != "default" || execution.GetAgent() != "bot" || execution.GetLastStepIndex() != 1 {
+		t.Errorf("execution = %v, want COMPLETED with 2 steps", execution)
+	}
+	// Unknown step and content types and annotations are dropped.
+	output := &v1alpha1.Step{Type: &v1alpha1.Step_ModelOutput{ModelOutput: &v1alpha1.ModelOutputStep{
+		Content: []*v1alpha1.Content{{Type: &v1alpha1.Content_Text{Text: "Hello."}}},
+	}}}
+	assertSteps(t, execution.GetSteps(), []*v1alpha1.Step{
+		{Type: &v1alpha1.Step_Thought{Thought: &v1alpha1.ThoughtStep{
+			Signature: "sig",
+			Summary:   []*v1alpha1.Content{{Type: &v1alpha1.Content_Text{Text: "Thinking."}}},
+		}}},
+		output,
+	})
+
+	// Streaming from an offset returns only the later steps; past the end,
+	// none.
+	for offset, want := range map[int32][]*v1alpha1.Step{1: {output}, 5: nil} {
+		stream, done := streamInBackground(s, execution.GetId(), offset)
+		waitDone(t, done)
+		got := stream.received()
+		if len(got) != 1 || got[0].GetLastStepIndex() != 1 {
+			t.Fatalf("StreamExecution from %d = %v, want one execution with last_step_index 1", offset, got)
+		}
+		assertSteps(t, got[0].GetSteps(), want)
+	}
+}
+
+func resultStep(r *v1alpha1.FunctionResultStep) *v1alpha1.Step {
+	return &v1alpha1.Step{Type: &v1alpha1.Step_FunctionResult{FunctionResult: r}}
+}
+
+func TestRun_DefaultAgent(t *testing.T) {
+	g := &fakeGemini{t: t, respond: reply(http.StatusOK, `{"status": "completed", "steps": []}`)}
+	agents := staticResolver{"default/": {Model: "gemini-default", APIKey: "key-0"}}
+	s := NewServer(agents, memory.NewStore(), WithBaseURL("https://gemini.test"), WithHTTPClient(&http.Client{Transport: g}))
+	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Steps: []*v1alpha1.Step{userText("Hi.")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || execution.GetAgent() != "" {
+		t.Errorf("execution = %v, want COMPLETED for the default agent", execution)
+	}
+	if got := g.requests()[0]["model"]; got != "gemini-default" || g.keys[0] != "key-0" {
+		t.Errorf("Gemini model = %v with key %q, want the default agent's", got, g.keys[0])
+	}
+}
+
+func TestRun_FunctionCallAndResults(t *testing.T) {
+	s, g := newTestServer(t, func(body map[string]any) (int, string) {
+		if len(body["input"].([]any)) == 1 {
+			return http.StatusOK, `{"status": "requires_action", "steps": [
+			  {"type": "function_call", "id": "c1", "name": "lookup", "arguments": {"q": "x"}}
+			]}`
+		}
+		return http.StatusOK, `{"status": "completed", "steps": [
+		  {"type": "model_output", "content": [{"type": "text", "text": "x is 1."}]}
+		]}`
+	})
+	ctx := context.Background()
+	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Look up x.")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_REQUIRES_ACTION {
+		t.Fatalf("state = %v, want REQUIRES_ACTION", execution.GetState())
+	}
+	call := execution.GetSteps()[0].GetFunctionCall()
 	if call.GetId() != "c1" || call.GetName() != "lookup" || call.GetArguments().GetFields()["q"].GetStringValue() != "x" {
 		t.Errorf("function call = %v", call)
 	}
 
-	cancelReq := &v1alpha1.CancelInteractionRequest{Agent: "bot", Id: ix.GetId()}
-	got, err := s.CancelInteraction(context.Background(), cancelReq)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.GetStatus() != v1alpha1.InteractionStatus_INTERACTION_STATUS_CANCELLED {
-		t.Errorf("status = %v, want CANCELLED", got.GetStatus())
-	}
-	if _, err := s.CancelInteraction(context.Background(), cancelReq); status.Code(err) != codes.FailedPrecondition {
-		t.Errorf("second cancel: error = %v, want FailedPrecondition", err)
-	}
-}
-
-func TestCreateInteraction_GeminiError(t *testing.T) {
-	s, _ := newTestServer(t, reply(http.StatusTooManyRequests, `{"error": {"code": 429, "message": "Quota exceeded.", "status": "RESOURCE_EXHAUSTED"}}`))
-	ix, err := s.CreateInteraction(context.Background(), &v1alpha1.CreateInteractionRequest{Agent: "bot", Inputs: []*v1alpha1.Step{userText("Hi.")}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := &v1alpha1.InteractionError{Code: "RESOURCE_EXHAUSTED", Message: "Quota exceeded."}
-	if ix.GetStatus() != v1alpha1.InteractionStatus_INTERACTION_STATUS_FAILED || !proto.Equal(ix.GetError(), want) {
-		t.Errorf("interaction = %v, want FAILED with %v", ix, want)
-	}
-}
-
-func waitForStatus(t *testing.T, s *Server, id string, want v1alpha1.InteractionStatus) *v1alpha1.Interaction {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		ix, err := s.GetInteraction(context.Background(), &v1alpha1.GetInteractionRequest{Agent: "bot", Id: id})
-		if err != nil {
-			t.Fatal(err)
+	for name, steps := range map[string][]*v1alpha1.Step{
+		"result for an unknown call":    {resultStep(&v1alpha1.FunctionResultStep{CallId: "c9"})},
+		"user input without the result": {userText("Never mind.")},
+		"an agent step":                 {{Type: &v1alpha1.Step_ModelOutput{ModelOutput: &v1alpha1.ModelOutputStep{}}}},
+	} {
+		if _, err := s.SubmitInputs(ctx, &v1alpha1.SubmitInputsRequest{Id: execution.GetId(), Steps: steps}); status.Code(err) != codes.InvalidArgument {
+			t.Errorf("%s: error = %v, want InvalidArgument", name, err)
 		}
-		if ix.GetStatus() == want {
-			return ix
+	}
+	result := resultStep(&v1alpha1.FunctionResultStep{CallId: "c1", Name: "lookup", Result: structpb.NewNumberValue(1)})
+	if _, err := s.SubmitInputs(ctx, &v1alpha1.SubmitInputsRequest{Id: execution.GetId(), Steps: []*v1alpha1.Step{result}}); err != nil {
+		t.Fatal(err)
+	}
+	s.wg.Wait()
+	execution = getExecution(t, s, execution.GetId(), 0)
+	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || execution.GetLastStepIndex() != 2 {
+		t.Errorf("execution = %v, want COMPLETED with 3 steps", execution)
+	}
+	want := []any{
+		map[string]any{"type": "user_input", "content": []any{map[string]any{"type": "text", "text": "Look up x."}}},
+		map[string]any{"type": "function_call", "id": "c1", "name": "lookup", "arguments": map[string]any{"q": "x"}},
+		map[string]any{"type": "function_result", "call_id": "c1", "name": "lookup", "result": 1.0},
+	}
+	if got := g.requests()[1]["input"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("second Gemini input = %v, want %v", got, want)
+	}
+}
+
+func TestRun_ContinueWithUserInput(t *testing.T) {
+	s, g := newTestServer(t, func(body map[string]any) (int, string) {
+		if len(body["input"].([]any)) == 1 {
+			return http.StatusOK, `{"status": "completed", "steps": [{"type": "model_output", "content": [{"type": "text", "text": "Hi, Jaana."}]}]}`
 		}
-		if time.Now().After(deadline) {
-			t.Fatalf("status = %v, want %v", ix.GetStatus(), want)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-}
-
-func TestCreateInteraction_Background(t *testing.T) {
-	s, g := newTestServer(t, reply(http.StatusOK, completedReply))
-	g.block = make(chan struct{})
-	ctx, cancel := context.WithCancel(context.Background())
-	ix, err := s.CreateInteraction(ctx, &v1alpha1.CreateInteractionRequest{Agent: "bot", Inputs: []*v1alpha1.Step{userText("Hi.")}, Background: true})
+		return http.StatusOK, `{"status": "completed", "steps": [{"type": "model_output", "content": [{"type": "text", "text": "Jaana."}]}]}`
+	})
+	ctx := context.Background()
+	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("I am Jaana.")}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The interaction outlives the request.
-	cancel()
-	if ix.GetStatus() != v1alpha1.InteractionStatus_INTERACTION_STATUS_IN_PROGRESS || len(ix.GetSteps()) != 0 {
-		t.Errorf("interaction = %v, want in progress with no steps", ix)
+	if _, err := s.SubmitInputs(ctx, &v1alpha1.SubmitInputsRequest{Id: execution.GetId(), Steps: []*v1alpha1.Step{userText("Who am I?")}}); err != nil {
+		t.Fatal(err)
 	}
-	for len(g.requests()) == 0 {
-		time.Sleep(10 * time.Millisecond)
+	s.wg.Wait()
+	execution = getExecution(t, s, execution.GetId(), 2)
+	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || execution.GetLastStepIndex() != 2 {
+		t.Errorf("execution = %v, want COMPLETED with 3 steps", execution)
 	}
-	if _, ok := g.requests()[0]["background"]; ok {
-		t.Error("background was sent to Gemini")
+	if text := execution.GetSteps()[0].GetModelOutput().GetContent()[0].GetText(); text != "Jaana." {
+		t.Errorf("answer = %q, want Jaana.", text)
 	}
-	close(g.block)
-	got := waitForStatus(t, s, ix.GetId(), v1alpha1.InteractionStatus_INTERACTION_STATUS_COMPLETED)
-	if len(got.GetSteps()) != 3 {
-		t.Errorf("got %d steps, want the input and 2 steps", len(got.GetSteps()))
+	if got := g.requests()[1]["input"].([]any); len(got) != 3 {
+		t.Errorf("second Gemini input has %d steps, want the whole conversation of 3: %v", len(got), got)
 	}
 }
 
-func TestCancelInteraction_Background(t *testing.T) {
-	s, g := newTestServer(t, reply(http.StatusOK, completedReply))
-	g.block = make(chan struct{})
-	defer close(g.block)
-	ix, err := s.CreateInteraction(context.Background(), &v1alpha1.CreateInteractionRequest{Agent: "bot", Background: true})
+func TestRun_Incomplete(t *testing.T) {
+	s, _ := newTestServer(t, reply(http.StatusOK, `{"status": "incomplete", "steps": []}`))
+	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.CancelInteraction(context.Background(), &v1alpha1.CancelInteractionRequest{Agent: "bot", Id: ix.GetId()})
-	if err != nil {
-		t.Fatal(err)
+	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_INCOMPLETE {
+		t.Errorf("state = %v, want INCOMPLETE", execution.GetState())
 	}
-	if got.GetStatus() != v1alpha1.InteractionStatus_INTERACTION_STATUS_CANCELLED {
-		t.Errorf("status = %v, want CANCELLED", got.GetStatus())
-	}
-	// The cancelled Gemini request does not overwrite the status.
-	time.Sleep(50 * time.Millisecond)
-	waitForStatus(t, s, ix.GetId(), v1alpha1.InteractionStatus_INTERACTION_STATUS_CANCELLED)
 }
 
-type fakeStream struct {
-	grpc.ServerStream
-	ctx    context.Context
-	events []*v1alpha1.InteractionEvent
-}
-
-func (f *fakeStream) Context() context.Context { return f.ctx }
-
-func (f *fakeStream) Send(ev *v1alpha1.InteractionEvent) error {
-	f.events = append(f.events, ev)
-	return nil
-}
-
-func eventType(ev *v1alpha1.InteractionEvent) string {
-	return string(ev.ProtoReflect().WhichOneof(ev.ProtoReflect().Descriptor().Oneofs().ByName("event_type")).Name())
-}
-
-func TestStreamInteraction(t *testing.T) {
+func TestRun_GeminiErrors(t *testing.T) {
 	tests := []struct {
 		name      string
 		code      int
 		body      string
-		wantTypes []string
+		wantError string
 	}{
-		{
-			name:      "completed",
-			code:      http.StatusOK,
-			body:      completedReply,
-			wantTypes: []string{"interaction_created", "interaction_completed"},
-		},
-		{
-			name:      "failed",
-			code:      http.StatusInternalServerError,
-			body:      `{"error": {"code": 500, "message": "Boom.", "status": "INTERNAL"}}`,
-			wantTypes: []string{"interaction_created", "error"},
-		},
+		{"quota", http.StatusTooManyRequests, `{"error": {"code": 429, "message": "Quota exceeded.", "status": "RESOURCE_EXHAUSTED"}}`, "ResourceExhausted: gemini: Quota exceeded."},
+		{"bad key", http.StatusForbidden, `{"error": {"message": "API key not valid."}}`, "PermissionDenied: gemini: API key not valid."},
+		{"server error after retries", http.StatusInternalServerError, `oops`, "Unavailable: gemini: oops"},
+		{"failed status", http.StatusOK, `{"status": "failed"}`, `Internal: gemini interaction stopped with status "failed"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, _ := newTestServer(t, reply(tt.code, tt.body))
-			stream := &fakeStream{ctx: context.Background()}
-			req := &v1alpha1.StreamInteractionRequest{Request: &v1alpha1.CreateInteractionRequest{Agent: "bot", Inputs: []*v1alpha1.Step{userText("Hi.")}}}
-			if err := s.StreamInteraction(req, stream); err != nil {
+			execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}})
+			if err != nil {
 				t.Fatal(err)
 			}
-			var gotTypes []string
-			for i, ev := range stream.events {
-				gotTypes = append(gotTypes, eventType(ev))
-				if want := string(rune('1' + i)); ev.GetEventId() != want {
-					t.Errorf("event %d: id = %q, want %q", i, ev.GetEventId(), want)
-				}
-			}
-			if !reflect.DeepEqual(gotTypes, tt.wantTypes) {
-				t.Errorf("events = %v, want %v", gotTypes, tt.wantTypes)
-			}
-			if tt.name == "completed" {
-				if got := stream.events[1].GetInteractionCompleted().GetInteraction(); len(got.GetSteps()) != 2 {
-					t.Errorf("interaction_completed has %d steps, want 2", len(got.GetSteps()))
-				}
+			if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_FAILED || execution.GetError() != tt.wantError {
+				t.Errorf("execution = %v, want FAILED with error %q", execution, tt.wantError)
 			}
 		})
 	}
 }
 
-func TestRequestErrors(t *testing.T) {
-	s, _ := newTestServer(t, reply(http.StatusOK, completedReply))
+func TestCancelExecution(t *testing.T) {
+	s, g := newTestServer(t, reply(http.StatusOK, `{"status": "completed", "steps": []}`))
+	g.block = make(chan struct{})
 	ctx := context.Background()
+	execution, err := s.CreateExecution(ctx, &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CancelExecution(ctx, &v1alpha1.CancelExecutionRequest{Id: execution.GetId()}); err != nil {
+		t.Fatal(err)
+	}
+	if st := getExecution(t, s, execution.GetId(), 0).GetState(); st != v1alpha1.ExecutionState_EXECUTION_STATE_CANCELLED {
+		t.Errorf("state = %v, want CANCELLED", st)
+	}
+	// The cancelled turn ends without overwriting the state.
+	s.wg.Wait()
+	if st := getExecution(t, s, execution.GetId(), 0).GetState(); st != v1alpha1.ExecutionState_EXECUTION_STATE_CANCELLED {
+		t.Errorf("state after the turn = %v, want CANCELLED", st)
+	}
+	if _, err := s.CancelExecution(ctx, &v1alpha1.CancelExecutionRequest{Id: execution.GetId()}); status.Code(err) != codes.FailedPrecondition {
+		t.Errorf("second cancel: error = %v, want FailedPrecondition", err)
+	}
+	if _, err := s.SubmitInputs(ctx, &v1alpha1.SubmitInputsRequest{Id: execution.GetId(), Steps: []*v1alpha1.Step{userText("Again.")}}); status.Code(err) != codes.FailedPrecondition {
+		t.Errorf("input to a cancelled execution: error = %v, want FailedPrecondition", err)
+	}
+}
+
+func TestRun_RetriesUnavailable(t *testing.T) {
+	var calls int
+	s, g := newTestServer(t, func(map[string]any) (int, string) {
+		calls++
+		if calls < 3 {
+			return http.StatusServiceUnavailable, `{"error": {"message": "High demand."}}`
+		}
+		return http.StatusOK, `{"status": "completed", "steps": []}`
+	})
+	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || len(g.requests()) != 3 {
+		t.Errorf("execution = %v after %d calls, want COMPLETED after 3", execution, len(g.requests()))
+	}
+	// Errors other than Unavailable are not retried.
+	s, g = newTestServer(t, reply(http.StatusTooManyRequests, `{"error": {"message": "Quota exceeded."}}`))
+	if _, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.requests()) != 1 {
+		t.Errorf("ResourceExhausted was called %d times, want 1", len(g.requests()))
+	}
+}
+
+func TestRun_TurnTimeout(t *testing.T) {
+	g := &fakeGemini{t: t, respond: reply(http.StatusOK, `{"status": "completed"}`), block: make(chan struct{})}
+	agents := staticResolver{"default/bot": {Model: "gemini-test", APIKey: "key-1"}}
+	s := NewServer(agents, memory.NewStore(), WithBaseURL("https://gemini.test"), WithHTTPClient(&http.Client{Transport: g}), WithTurnTimeout(10*time.Millisecond))
+	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_FAILED || !strings.HasPrefix(execution.GetError(), "DeadlineExceeded") {
+		t.Errorf("execution = %v, want FAILED with DeadlineExceeded", execution)
+	}
+}
+
+func TestResume(t *testing.T) {
+	s, _, st := newTestServerWithStore(t, reply(http.StatusOK, `{"status": "completed", "steps": [
+	  {"type": "model_output", "content": [{"type": "text", "text": "Back."}]}
+	]}`))
+	ctx := context.Background()
+	// An execution that a stopped server left RUNNING, and one that had
+	// finished.
+	for id, state := range map[string]v1alpha1.ExecutionState{"left": v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING, "done": v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED} {
+		if err := st.CreateExecution(ctx, &store.ExecutionRecord{
+			Request:   &v1alpha1.CreateExecutionRequest{Atespace: "default", Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}},
+			Execution: &v1alpha1.Execution{Id: id, Atespace: "default", Agent: "bot", State: state},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Resume(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s.wg.Wait()
+	if execution := getExecution(t, s, "left", 0); execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || execution.GetLastStepIndex() != 0 {
+		t.Errorf("resumed execution = %v, want COMPLETED with 1 step", execution)
+	}
+	if execution := getExecution(t, s, "done", 0); execution.GetLastStepIndex() != -1 {
+		t.Errorf("finished execution = %v, want it untouched", execution)
+	}
+}
+
+func TestRequestErrors(t *testing.T) {
+	call := &v1alpha1.Step{Type: &v1alpha1.Step_FunctionCall{FunctionCall: &v1alpha1.FunctionCallStep{Id: "c1", Name: "f"}}}
+	result := func(id string) *v1alpha1.Step {
+		return &v1alpha1.Step{Type: &v1alpha1.Step_FunctionResult{FunctionResult: &v1alpha1.FunctionResultStep{CallId: id, Name: "f"}}}
+	}
+	output := &v1alpha1.Step{Type: &v1alpha1.Step_ModelOutput{ModelOutput: &v1alpha1.ModelOutputStep{}}}
+	hi := []*v1alpha1.Step{userText("Hi.")}
 	tests := []struct {
-		name string
-		call func() error
-		want codes.Code
+		name     string
+		call     func(*Server) error
+		wantCode codes.Code
+		wantMsg  string
 	}{
-		{"create without agent", func() error {
-			_, err := s.CreateInteraction(ctx, &v1alpha1.CreateInteractionRequest{})
+		{"no steps", create(&v1alpha1.CreateExecutionRequest{Agent: "bot"}), codes.InvalidArgument, "steps"},
+		{"untyped step", create(&v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{{}}}), codes.InvalidArgument, "no type"},
+		{"ends with model output", create(&v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi."), output}}), codes.InvalidArgument, "the last step is model_output"},
+		{"unanswered call", create(&v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi."), call, userText("And?")}}), codes.InvalidArgument, `function_call "c1" has no function_result`},
+		{"result without call", create(&v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi."), result("c9")}}), codes.InvalidArgument, `function_result "c9" answers no function_call`},
+		{"unknown agent", create(&v1alpha1.CreateExecutionRequest{Agent: "nobody", Steps: hi}), codes.NotFound, "nobody"},
+		{"other atespace", create(&v1alpha1.CreateExecutionRequest{Atespace: "other", Agent: "bot", Steps: hi}), codes.NotFound, "bot"},
+		{"submit without steps", func(s *Server) error {
+			_, err := s.SubmitInputs(context.Background(), &v1alpha1.SubmitInputsRequest{Id: "r"})
 			return err
-		}, codes.InvalidArgument},
-		{"create for unknown agent", func() error {
-			_, err := s.CreateInteraction(ctx, &v1alpha1.CreateInteractionRequest{Agent: "nobody"})
+		}, codes.InvalidArgument, "steps"},
+		{"cancel unknown", func(s *Server) error {
+			_, err := s.CancelExecution(context.Background(), &v1alpha1.CancelExecutionRequest{Id: "nope"})
 			return err
-		}, codes.NotFound},
-		{"create in another atespace", func() error {
-			_, err := s.CreateInteraction(ctx, &v1alpha1.CreateInteractionRequest{Atespace: "other", Agent: "bot"})
-			return err
-		}, codes.NotFound},
-		{"stream without request", func() error {
-			return s.StreamInteraction(&v1alpha1.StreamInteractionRequest{}, &fakeStream{ctx: ctx})
-		}, codes.InvalidArgument},
-		{"get without id", func() error {
-			_, err := s.GetInteraction(ctx, &v1alpha1.GetInteractionRequest{Agent: "bot"})
-			return err
-		}, codes.InvalidArgument},
-		{"get unknown", func() error {
-			_, err := s.GetInteraction(ctx, &v1alpha1.GetInteractionRequest{Agent: "bot", Id: "nope"})
-			return err
-		}, codes.NotFound},
-		{"cancel unknown", func() error {
-			_, err := s.CancelInteraction(ctx, &v1alpha1.CancelInteractionRequest{Agent: "bot", Id: "nope"})
-			return err
-		}, codes.NotFound},
+		}, codes.NotFound, "nope"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := status.Code(tt.call()); got != tt.want {
-				t.Errorf("code = %v, want %v", got, tt.want)
+			s, g := newTestServer(t, reply(http.StatusOK, `{"status": "completed"}`))
+			err := tt.call(s)
+			if status.Code(err) != tt.wantCode || !strings.Contains(err.Error(), tt.wantMsg) {
+				t.Errorf("error = %v, want %v containing %q", err, tt.wantCode, tt.wantMsg)
+			}
+			s.wg.Wait()
+			if len(g.requests()) != 0 {
+				t.Error("an invalid request reached Gemini")
 			}
 		})
+	}
+}
+
+func create(req *v1alpha1.CreateExecutionRequest) func(*Server) error {
+	return func(s *Server) error {
+		_, err := s.CreateExecution(context.Background(), req)
+		return err
+	}
+}
+
+// fakeExecutionStream records the executions StreamExecution sends.
+type fakeExecutionStream struct {
+	grpc.ServerStream
+	ctx context.Context
+
+	mu         sync.Mutex
+	executions []*v1alpha1.Execution
+	// sent receives after each Send.
+	sent chan struct{}
+}
+
+func newFakeExecutionStream(ctx context.Context) *fakeExecutionStream {
+	return &fakeExecutionStream{ctx: ctx, sent: make(chan struct{}, 100)}
+}
+
+func (f *fakeExecutionStream) Context() context.Context { return f.ctx }
+
+func (f *fakeExecutionStream) Send(r *v1alpha1.Execution) error {
+	f.mu.Lock()
+	f.executions = append(f.executions, r)
+	f.mu.Unlock()
+	f.sent <- struct{}{}
+	return nil
+}
+
+func (f *fakeExecutionStream) received() []*v1alpha1.Execution {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.executions)
+}
+
+// streamInBackground executions StreamExecution for id and returns its stream
+// and a channel with its result.
+func streamInBackground(s *Server, id string, offset int32) (*fakeExecutionStream, <-chan error) {
+	stream := newFakeExecutionStream(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- s.StreamExecution(&v1alpha1.StreamExecutionRequest{Id: id, StepOffset: offset}, stream)
+	}()
+	return stream, done
+}
+
+func waitSent(t *testing.T, stream *fakeExecutionStream) {
+	t.Helper()
+	select {
+	case <-stream.sent:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for StreamExecution to send")
+	}
+}
+
+func waitDone(t *testing.T, done <-chan error) {
+	t.Helper()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for StreamExecution to end")
+	}
+}
+
+const twoStepReply = `{"status": "completed", "steps": [
+  {"type": "thought", "signature": "sig"},
+  {"type": "model_output", "content": [{"type": "text", "text": "Hello."}]}
+]}`
+
+func TestStreamExecution_FollowsRun(t *testing.T) {
+	s, g := newTestServer(t, reply(http.StatusOK, twoStepReply))
+	g.block = make(chan struct{})
+	execution, err := s.CreateExecution(context.Background(), &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, done := streamInBackground(s, execution.GetId(), 0)
+	waitSent(t, stream) // the execution as it is: RUNNING, no steps
+	close(g.block)
+	waitDone(t, done)
+
+	got := stream.received()
+	if len(got) != 2 {
+		t.Fatalf("got %d messages %v, want the running execution and the completed execution", len(got), got)
+	}
+	if got[0].GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING || len(got[0].GetSteps()) != 0 {
+		t.Errorf("first message = %v, want RUNNING with no steps", got[0])
+	}
+	if got[1].GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || len(got[1].GetSteps()) != 2 || got[1].GetLastStepIndex() != 1 {
+		t.Errorf("last message = %v, want COMPLETED with the 2 new steps", got[1])
+	}
+}
+
+func TestStreamExecution_FinishedRun(t *testing.T) {
+	s, _ := newTestServer(t, reply(http.StatusOK, twoStepReply))
+	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, done := streamInBackground(s, execution.GetId(), 1)
+	waitDone(t, done)
+	got := stream.received()
+	if len(got) != 1 || got[0].GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || len(got[0].GetSteps()) != 1 || got[0].GetLastStepIndex() != 1 {
+		t.Errorf("messages = %v, want one COMPLETED execution with the steps from offset 1", got)
+	}
+}
+
+func TestStreamExecution_Cancelled(t *testing.T) {
+	s, g := newTestServer(t, reply(http.StatusOK, twoStepReply))
+	g.block = make(chan struct{})
+	execution, err := s.CreateExecution(context.Background(), &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, done := streamInBackground(s, execution.GetId(), 0)
+	waitSent(t, stream)
+	if _, err := s.CancelExecution(context.Background(), &v1alpha1.CancelExecutionRequest{Id: execution.GetId()}); err != nil {
+		t.Fatal(err)
+	}
+	waitDone(t, done)
+	got := stream.received()
+	if last := got[len(got)-1]; last.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_CANCELLED {
+		t.Errorf("last message = %v, want CANCELLED", last)
+	}
+}
+
+func TestStreamExecution_OtherReplica(t *testing.T) {
+	// Replica a executes the execution; replica b, sharing the store, streams
+	// it and learns of the change by polling.
+	a, g, st := newTestServerWithStore(t, reply(http.StatusOK, twoStepReply))
+	g.block = make(chan struct{})
+	b := NewServer(staticResolver{}, st)
+	b.pollInterval = 10 * time.Millisecond
+	execution, err := a.CreateExecution(context.Background(), &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, done := streamInBackground(b, execution.GetId(), 0)
+	waitSent(t, stream)
+	close(g.block)
+	waitDone(t, done)
+	got := stream.received()
+	if last := got[len(got)-1]; last.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || last.GetLastStepIndex() != 1 {
+		t.Errorf("last message = %v, want COMPLETED with 2 steps", last)
+	}
+}
+
+func TestStreamExecution_Errors(t *testing.T) {
+	s, _ := newTestServer(t, reply(http.StatusOK, twoStepReply))
+	for _, tt := range []struct {
+		name string
+		req  *v1alpha1.StreamExecutionRequest
+		want codes.Code
+	}{
+		{"no id", &v1alpha1.StreamExecutionRequest{}, codes.InvalidArgument},
+		{"negative offset", &v1alpha1.StreamExecutionRequest{Id: "r", StepOffset: -1}, codes.InvalidArgument},
+		{"unknown", &v1alpha1.StreamExecutionRequest{Id: "nope"}, codes.NotFound},
+	} {
+		if err := s.StreamExecution(tt.req, newFakeExecutionStream(context.Background())); status.Code(err) != tt.want {
+			t.Errorf("%s: error = %v, want %v", tt.name, err, tt.want)
+		}
 	}
 }

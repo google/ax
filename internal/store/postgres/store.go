@@ -483,3 +483,101 @@ func (s *Store) DeleteModel(ctx context.Context, atespace, name string) error {
 	}
 	return nil
 }
+
+// --- Executions ---
+
+// CreateExecution implements store.Store.
+func (s *Store) CreateExecution(ctx context.Context, rec *store.ExecutionRecord) error {
+	req, err := protojson.Marshal(rec.Request)
+	if err != nil {
+		return fmt.Errorf("marshaling execution request: %w", err)
+	}
+	data, err := protojson.Marshal(rec.Execution)
+	if err != nil {
+		return fmt.Errorf("marshaling execution: %w", err)
+	}
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO executions (atespace, id, state, version, request, data, saved_at)
+		VALUES ($1, $2, $3, 1, $4, $5, clock_timestamp())`,
+		defaultAtespace(rec.Execution.GetAtespace()), rec.Execution.GetId(), rec.Execution.GetState().String(), string(req), string(data)); err != nil {
+		return fmt.Errorf("creating execution: %w", err)
+	}
+	rec.Version = 1
+	return nil
+}
+
+// GetExecution implements store.Store.
+func (s *Store) GetExecution(ctx context.Context, atespace, id string) (*store.ExecutionRecord, error) {
+	rows, err := s.pool.Query(ctx, `SELECT request, data, version FROM executions WHERE atespace = $1 AND id = $2`,
+		defaultAtespace(atespace), id)
+	if err != nil {
+		return nil, fmt.Errorf("getting execution: %w", err)
+	}
+	recs, err := collectExecutions(rows)
+	if err != nil {
+		return nil, err
+	}
+	if len(recs) == 0 {
+		return nil, store.ErrNotFound
+	}
+	return recs[0], nil
+}
+
+// UpdateExecution implements store.Store.
+func (s *Store) UpdateExecution(ctx context.Context, rec *store.ExecutionRecord) error {
+	data, err := protojson.Marshal(rec.Execution)
+	if err != nil {
+		return fmt.Errorf("marshaling execution: %w", err)
+	}
+	atespace := defaultAtespace(rec.Execution.GetAtespace())
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE executions SET data = $1, state = $2, version = version + 1, saved_at = clock_timestamp()
+		WHERE atespace = $3 AND id = $4 AND version = $5`,
+		string(data), rec.Execution.GetState().String(), atespace, rec.Execution.GetId(), rec.Version)
+	if err != nil {
+		return fmt.Errorf("updating execution: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		var exists bool
+		if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM executions WHERE atespace = $1 AND id = $2)`, atespace, rec.Execution.GetId()).Scan(&exists); err != nil {
+			return fmt.Errorf("updating execution: %w", err)
+		}
+		if !exists {
+			return store.ErrNotFound
+		}
+		return store.ErrConflict
+	}
+	rec.Version++
+	return nil
+}
+
+// ListExecutions implements store.Store.
+func (s *Store) ListExecutions(ctx context.Context, state v1alpha1.ExecutionState) ([]*store.ExecutionRecord, error) {
+	rows, err := s.pool.Query(ctx, `SELECT request, data, version FROM executions WHERE state = $1 ORDER BY atespace, id`, state.String())
+	if err != nil {
+		return nil, fmt.Errorf("listing executions: %w", err)
+	}
+	return collectExecutions(rows)
+}
+
+// collectExecutions reads rows of (request, data, version).
+func collectExecutions(rows pgx.Rows) ([]*store.ExecutionRecord, error) {
+	recs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*store.ExecutionRecord, error) {
+		var req, data []byte
+		rec := &store.ExecutionRecord{Request: &v1alpha1.CreateExecutionRequest{}, Execution: &v1alpha1.Execution{}}
+		if err := row.Scan(&req, &data, &rec.Version); err != nil {
+			return nil, err
+		}
+		if err := unmarshalOpts.Unmarshal(req, rec.Request); err != nil {
+			return nil, fmt.Errorf("unmarshaling execution request: %w", err)
+		}
+		if err := unmarshalOpts.Unmarshal(data, rec.Execution); err != nil {
+			return nil, fmt.Errorf("unmarshaling execution: %w", err)
+		}
+		return rec, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reading executions: %w", err)
+	}
+	return recs, nil
+}

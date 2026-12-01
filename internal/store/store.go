@@ -23,7 +23,20 @@ import (
 
 var (
 	ErrNotFound = errors.New("resource not found")
+	// ErrConflict reports that a resource changed since it was read.
+	ErrConflict = errors.New("resource changed since it was read")
 )
+
+// ExecutionRecord is an AgentService execution as the store keeps it.
+type ExecutionRecord struct {
+	// Request is the request that created the execution.
+	Request *v1alpha1.CreateExecutionRequest
+	// Execution is the execution, with all its steps.
+	Execution *v1alpha1.Execution
+	// Version is 1 when the execution is created and increments on every
+	// UpdateExecution.
+	Version int64
+}
 
 // TODO(jbd): Better pagination.
 
@@ -56,6 +69,18 @@ type Store interface {
 	GetAgent(ctx context.Context, atespace, name string) (*v1alpha1.Agent, error)
 	ListAgents(ctx context.Context, atespace string) ([]*v1alpha1.Agent, error)
 	DeleteAgent(ctx context.Context, atespace, name string) error
+
+	// CreateExecution stores a new execution, keyed by rec.Execution's atespace
+	// and id, and sets rec.Version to 1.
+	CreateExecution(ctx context.Context, rec *ExecutionRecord) error
+	// GetExecution returns ErrNotFound if the execution does not exist.
+	GetExecution(ctx context.Context, atespace, id string) (*ExecutionRecord, error)
+	// UpdateExecution replaces the stored execution with rec.Execution if the
+	// stored version is still rec.Version, and increments rec.Version. It
+	// returns ErrConflict if the execution was updated since rec was read.
+	UpdateExecution(ctx context.Context, rec *ExecutionRecord) error
+	// ListExecutions returns the executions in state, across all atespaces.
+	ListExecutions(ctx context.Context, state v1alpha1.ExecutionState) ([]*ExecutionRecord, error)
 
 	Close() error
 }

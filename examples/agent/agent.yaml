@@ -12,9 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# An Agent served by ax-server's built-in default agent over
-# InteractionsService, with the Gateway its traffic goes through. Each
-# interaction is one Gemini model turn.
+# An Agent served by ax-server's built-in default agent over AgentService,
+# with the Gateway its traffic goes through.
 #
 # Create the Secret with the Gemini API key first; the Agent and the Gateway
 # read it:
@@ -28,12 +27,26 @@
 # shows its local port):
 #
 #   grpcurl -plaintext -import-path . \
-#     -proto pkg/apis/v1alpha1/interactions_service.proto \
-#     -d '{"atespace":"default","agent":"test-agent","inputs":[{"userInput":{"content":[{"text":{"text":"What is the capital of France?"}}]}}]}' \
-#     localhost:<port> ax.v1alpha1.InteractionsService/CreateInteraction
+#     -proto pkg/apis/v1alpha1/agent_service.proto \
+#     -d '{"agent":"test-agent","steps":[{"userInput":{"content":[{"text":"What is the capital of France?"}]}}]}' \
+#     localhost:<port> ax.v1alpha1.AgentService/CreateExecution
 #
-# Interactions are stateless: to continue a conversation, send the earlier
-# userInput and modelOutput steps followed by the new userInput.
+# CreateExecution returns the execution at once, RUNNING. Follow it as the agent adds
+# steps until it is not:
+#
+#   grpcurl -plaintext -import-path . \
+#     -proto pkg/apis/v1alpha1/agent_service.proto \
+#     -d '{"id":"<execution id>"}' \
+#     localhost:<port> ax.v1alpha1.AgentService/StreamExecution
+#
+# To continue the conversation once the execution is completed, submit a new
+# userInput to the same execution, and follow it again:
+#
+#   grpcurl -plaintext -import-path . \
+#     -proto pkg/apis/v1alpha1/agent_service.proto \
+#     -d '{"id":"<execution id>","steps":[{"userInput":{"content":[{"text":"And of Italy?"}]}}]}' \
+#     localhost:<port> ax.v1alpha1.AgentService/SubmitInputs
+#
 # examples/agent/main.go is a Go client that does this:
 #
 #   go run ./examples/agent -agent test-agent
@@ -70,5 +83,7 @@ spec:
       key: GEMINI_API_KEY
     parameters:
       systemInstruction: You are a terse assistant. Answer in one sentence.
+      # Return readable summaries of the model's thoughts in thought steps.
+      thinkingSummaries: auto
   gateway:
     name: test-agent-gw
