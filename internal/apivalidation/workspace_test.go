@@ -140,3 +140,19 @@ func TestValidateCreateWorkspaceRequest(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateListWorkspacesRequest(t *testing.T) {
+	tests := []struct {
+		name string
+		req  *v1alpha1.ListWorkspacesRequest
+		want field.ErrorList
+	}{
+		{name: "zero page size", req: &v1alpha1.ListWorkspacesRequest{}},
+		{name: "negative page size", req: &v1alpha1.ListWorkspacesRequest{PageSize: -1}, want: field.ErrorList{field.Invalid(field.NewPath("page_size"), nil, "").WithOrigin("minimum")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assertValidateErr(t, apivalidation.ValidateListWorkspacesRequest(context.Background(), tt.req), tt.want)
+		})
+	}
+}

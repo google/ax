@@ -128,3 +128,19 @@ func TestValidateCreateTaskRequest(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateListTasksRequest(t *testing.T) {
+	tests := []struct {
+		name string
+		req  *v1alpha1.ListTasksRequest
+		want field.ErrorList
+	}{
+		{name: "zero page size", req: &v1alpha1.ListTasksRequest{}},
+		{name: "negative page size", req: &v1alpha1.ListTasksRequest{PageSize: -1}, want: field.ErrorList{field.Invalid(field.NewPath("page_size"), nil, "").WithOrigin("minimum")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assertValidateErr(t, apivalidation.ValidateListTasksRequest(context.Background(), tt.req), tt.want)
+		})
+	}
+}

@@ -22,6 +22,12 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation/field"
 )
 
+func ValidateListModelsRequest(ctx context.Context, req *v1alpha1.ListModelsRequest) field.ErrorList {
+	// Call the generated validation.
+	op := operation.Operation{Type: operation.Create}
+	return Validate_ListModelsRequest(ctx, op, nil, req, nil)
+}
+
 func ValidateUpdateModelRequest(ctx context.Context, req *v1alpha1.UpdateModelRequest) field.ErrorList {
 	// Call the generated validation.
 	// We model this as a create rather than an update because updates assume

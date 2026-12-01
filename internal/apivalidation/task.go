@@ -39,6 +39,12 @@ func ValidateCreateTaskRequest(ctx context.Context, req *v1alpha1.CreateTaskRequ
 	return Validate_CreateTaskRequest(ctx, op, nil, req, nil)
 }
 
+func ValidateListTasksRequest(ctx context.Context, req *v1alpha1.ListTasksRequest) field.ErrorList {
+	// Call the generated validation.
+	op := operation.Operation{Type: operation.Create}
+	return Validate_ListTasksRequest(ctx, op, nil, req, nil)
+}
+
 // ValidateCustom_CreateTaskRequest_Task holds the rules that span more than
 // one field of a task.
 func ValidateCustom_CreateTaskRequest_Task(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ *v1alpha1.Task) field.ErrorList {

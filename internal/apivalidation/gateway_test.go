@@ -84,6 +84,22 @@ func TestValidateCreateGatewayRequest(t *testing.T) {
 	}
 }
 
+func TestValidateListGatewaysRequest(t *testing.T) {
+	tests := []struct {
+		name string
+		req  *v1alpha1.ListGatewaysRequest
+		want field.ErrorList
+	}{
+		{name: "zero page size", req: &v1alpha1.ListGatewaysRequest{}},
+		{name: "negative page size", req: &v1alpha1.ListGatewaysRequest{PageSize: -1}, want: field.ErrorList{field.Invalid(field.NewPath("page_size"), nil, "").WithOrigin("minimum")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assertValidateErr(t, apivalidation.ValidateListGatewaysRequest(context.Background(), tt.req), tt.want)
+		})
+	}
+}
+
 func TestValidateUpdateGatewayRequest(t *testing.T) {
 	tests := []struct {
 		name string

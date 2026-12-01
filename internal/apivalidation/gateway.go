@@ -31,6 +31,12 @@ func ValidateCreateGatewayRequest(ctx context.Context, req *v1alpha1.CreateGatew
 	return Validate_CreateGatewayRequest(ctx, op, nil, req, nil)
 }
 
+func ValidateListGatewaysRequest(ctx context.Context, req *v1alpha1.ListGatewaysRequest) field.ErrorList {
+	// Call the generated validation.
+	op := operation.Operation{Type: operation.Create}
+	return Validate_ListGatewaysRequest(ctx, op, nil, req, nil)
+}
+
 func ValidateUpdateGatewayRequest(ctx context.Context, req *v1alpha1.UpdateGatewayRequest) field.ErrorList {
 	// Call the generated validation.
 	// We model this as a create rather than an update because updates assume

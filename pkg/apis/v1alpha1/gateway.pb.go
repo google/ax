@@ -272,6 +272,9 @@ type ListGatewaysRequest struct {
 	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
 	// Maximum number of gateways to return; the server may return fewer. If unset,
 	// at most 50 are returned. Values above 1000 are coerced to 1000.
+	//
+	// +k8s:optional
+	// +k8s:minimum=1
 	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// Page token from a previous ListGateways response. Leave empty for the first
 	// page.

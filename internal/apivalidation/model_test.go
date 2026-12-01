@@ -23,6 +23,22 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation/field"
 )
 
+func TestValidateListModelsRequest(t *testing.T) {
+	tests := []struct {
+		name string
+		req  *v1alpha1.ListModelsRequest
+		want field.ErrorList
+	}{
+		{name: "zero page size", req: &v1alpha1.ListModelsRequest{}},
+		{name: "negative page size", req: &v1alpha1.ListModelsRequest{PageSize: -1}, want: field.ErrorList{field.Invalid(field.NewPath("page_size"), nil, "").WithOrigin("minimum")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assertValidateErr(t, apivalidation.ValidateListModelsRequest(context.Background(), tt.req), tt.want)
+		})
+	}
+}
+
 func TestValidateUpdateModelRequest(t *testing.T) {
 	tests := []struct {
 		name string

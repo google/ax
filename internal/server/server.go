@@ -142,6 +142,9 @@ func (s *Server) GetTask(ctx context.Context, req *v1alpha1.GetTaskRequest) (*v1
 }
 
 func (s *Server) ListTasks(ctx context.Context, req *v1alpha1.ListTasksRequest) (*v1alpha1.ListTasksResponse, error) {
+	if errs := apivalidation.ValidateListTasksRequest(ctx, req); len(errs) > 0 {
+		return nil, status.Error(codes.InvalidArgument, errs.ToAggregate().Error())
+	}
 	atespace := req.GetAtespace()
 	offset, size, err := pageStart(atespace, req.GetPageSize(), req.GetPageToken())
 	if err != nil {
@@ -774,6 +777,9 @@ func (s *Server) GetModel(ctx context.Context, req *v1alpha1.GetModelRequest) (*
 }
 
 func (s *Server) ListModels(ctx context.Context, req *v1alpha1.ListModelsRequest) (*v1alpha1.ListModelsResponse, error) {
+	if errs := apivalidation.ValidateListModelsRequest(ctx, req); len(errs) > 0 {
+		return nil, status.Error(codes.InvalidArgument, errs.ToAggregate().Error())
+	}
 	atespace := req.GetAtespace()
 	offset, size, err := pageStart(atespace, req.GetPageSize(), req.GetPageToken())
 	if err != nil {
@@ -879,9 +885,6 @@ type pageToken struct {
 // An unset page size is defaultPageSize, and one above maxPageSize is coerced
 // down to it.
 func pageStart(atespace string, pageSize int32, token string) (offset, size int64, err error) {
-	if pageSize < 0 {
-		return 0, 0, status.Error(codes.InvalidArgument, "page_size must not be negative")
-	}
 	size = min(int64(pageSize), maxPageSize)
 	if size == 0 {
 		size = defaultPageSize

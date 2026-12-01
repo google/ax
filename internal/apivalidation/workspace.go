@@ -30,6 +30,12 @@ func ValidateCreateWorkspaceRequest(ctx context.Context, req *v1alpha1.CreateWor
 	return Validate_CreateWorkspaceRequest(ctx, op, nil, req, nil)
 }
 
+func ValidateListWorkspacesRequest(ctx context.Context, req *v1alpha1.ListWorkspacesRequest) field.ErrorList {
+	// Call the generated validation.
+	op := operation.Operation{Type: operation.Create}
+	return Validate_ListWorkspacesRequest(ctx, op, nil, req, nil)
+}
+
 // ValidateCustom_CreateWorkspaceRequest_Workspace holds the rules that span
 // more than one field of a workspace. Setup steps run in a sandbox started
 // from the workspace's profile when the Workspace is pre-warmed, so a
