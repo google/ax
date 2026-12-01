@@ -163,6 +163,11 @@ func TestRunPromote(t *testing.T) {
 	if err := source.store.SaveTask(t.Context(), task); err != nil {
 		t.Fatal(err)
 	}
+	// The task is saved without CreateTask, which would have made its actor.
+	source.sub.SetActor(&ateapipb.Actor{
+		Metadata: &ateapipb.ResourceMetadata{Atespace: "dev", Name: "demo"},
+		Status:   &ateapipb.ActorStatus{State: ateapipb.ActorState_ACTOR_STATE_SUSPENDED},
+	})
 	if _, err := source.srv.ResumeTask(t.Context(), &v1alpha1.ResumeTaskRequest{Atespace: "dev", Name: "demo"}); err != nil {
 		t.Fatal(err)
 	}
