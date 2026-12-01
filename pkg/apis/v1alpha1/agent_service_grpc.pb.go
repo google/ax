@@ -47,6 +47,9 @@ const (
 //
 // AgentService runs the built-in agent that serves an Agent resource.
 //
+// AgentService is a preview and is not stable yet: its RPCs and messages may
+// change in any release without a compatibility guarantee.
+//
 // An execution is long-running: CreateExecution starts it and returns at
 // once, and the client follows StreamExecution for the steps the agent adds
 // until the execution is no longer RUNNING. The agent calls the model
@@ -151,6 +154,9 @@ func (c *agentServiceClient) DeleteExecution(ctx context.Context, in *DeleteExec
 // for forward compatibility.
 //
 // AgentService runs the built-in agent that serves an Agent resource.
+//
+// AgentService is a preview and is not stable yet: its RPCs and messages may
+// change in any release without a compatibility guarantee.
 //
 // An execution is long-running: CreateExecution starts it and returns at
 // once, and the client follows StreamExecution for the steps the agent adds

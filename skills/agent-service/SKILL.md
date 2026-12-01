@@ -11,6 +11,9 @@ description: >
 resource. `internal/defaultagent` implements it, and ax-server serves it next
 to `AX` on the same gRPC port (`cmd/ax-server/main.go`).
 
+> **Preview:** AgentService is not stable yet. Its RPCs and messages may
+> change in any release without a compatibility guarantee.
+
 ## The protocol
 
 An execution is long-running. There are four RPCs:
