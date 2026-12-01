@@ -1,0 +1,76 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: Hero Demo
+
+on:
+  schedule:
+  - cron: '0 8 * * *'  # every day at 08:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hero-demo:
+    name: Hero demo (live)
+    if: github.repository == 'google/ax' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - name: Checkout AX
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+
+    - name: Start local AX cluster
+      env:
+        AX_LOCAL_CLUSTER: ax-hero-demo
+        CONTAINER_CLI: docker
+      run: |
+        ./hack/build-local-cluster.sh
+        kubectl -n ate-system wait --for=condition=complete job/rustfs-bucket-init --timeout=120s
+
+    - name: Configure Gateway Gemini secret
+      env:
+        GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      run: |
+        if [[ -z "${GEMINI_API_KEY}" ]]; then
+          echo "GEMINI_API_KEY secret is not configured" >&2
+          exit 1
+        fi
+        printf '%s' "${GEMINI_API_KEY}" |
+          kubectl -n ax-system create secret generic hero-demo-gemini \
+            --from-file=api-key=/dev/stdin
+        kubectl -n ax-system label secret hero-demo-gemini ax.io/credential=true
+
+    - name: Run hero demo live steps
+      env:
+        AX_BIN: ./bin/ax
+        RUN_LIVE_STEPS: '1'
+        VERBOSE: '1'
+      run: ./hack/hero-demo/run.sh
+
+    - name: Collect cluster diagnostics on failure
+      if: failure()
+      run: |
+        kubectl get pods -A -o wide || true
+        kubectl -n ax-system logs deployment/ax-server --tail=200 || true
+        kubectl -n ate-system logs deployment/ate-api-server --all-containers --tail=200 || true
+        kubectl -n ate-workers logs deployment/ax-workers --tail=200 || true

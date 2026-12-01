@@ -30,6 +30,7 @@
 #   STARTER_IMAGE   Starter image digest override for Step 3 / Step 5
 #   REMOTE_CONTEXT  kube context of a remote cluster for Step 5 (same as --remote-context)
 #   AX_TIMEOUT      seconds allowed per ax call in live mode (default: 300)
+#   VERBOSE         1 to print task goals, outputs, and test logs (default: 0)
 
 set -uo pipefail
 
@@ -47,6 +48,7 @@ RUN_LIVE_STEPS="${RUN_LIVE_STEPS:-0}"
 STARTER_IMAGE="${STARTER_IMAGE:-}"
 REMOTE_CONTEXT="${REMOTE_CONTEXT:-}"
 AX_TIMEOUT="${AX_TIMEOUT:-300}"
+VERBOSE="${VERBOSE:-0}"
 ONLY_STEP=""
 
 WORKSPACE_MANIFEST="${HERO_DIR}/workspace.yaml"
@@ -264,6 +266,10 @@ finish_task() {
     mark_fail "${step}" "${task_name} finished without output in ${OUTPUT_FILE}"
     return 1
   fi
+  if [[ "${VERBOSE}" == "1" ]]; then
+    printf '  [%s output]\n' "${task_name}"
+    printf '%s\n' "${output}" | sed 's/^/    /'
+  fi
 }
 
 # ------------------------------------------------------------------------------
@@ -320,9 +326,23 @@ verify_starter_work() {
   local step="$1" task_name="$2"
   shift 2
   local ax_flags="${*:+ $*}"
-  if ! sandbox "${task_name}" "$@" -- sh -c 'grep -q "def subtract" "${AX_WORKSPACE}/app/math_utils.py" && python3 -m unittest discover -s "${AX_WORKSPACE}/app" -p "test_*.py"' >/dev/null; then
+  local out
+  if ! out="$(sandbox "${task_name}" "$@" -- sh -c '
+    grep -q "def subtract" "${AX_WORKSPACE}/app/math_utils.py" &&
+    for f in math_utils.py test_math.py; do
+      printf -- "--- %s ---\n" "${f}"
+      cat "${AX_WORKSPACE}/app/${f}"
+    done &&
+    printf -- "--- unittest ---\n" &&
+    python3 -m unittest discover -v -s "${AX_WORKSPACE}/app" -p "test_*.py" 2>&1
+  ')"; then
+    [[ -n "${out}" ]] && printf '%s\n' "${out}" | grep -v '^$' | tail -n 20 | sed 's/^/    /' >&2
     mark_fail "${step}" "${task_name} did not add passing subtract() tests; see 'ax${ax_flags} ssh ${task_name}'"
     return 1
+  fi
+  if [[ "${VERBOSE}" == "1" ]]; then
+    printf '  [%s workspace & unit tests]\n' "${task_name}"
+    printf '%s\n' "${out}" | sed 's/^/    /'
   fi
 }
 
@@ -345,6 +365,14 @@ step3_starter_task_session() {
   local tmp_manifest
   tmp_manifest="$(mktemp)"
   render_starter_manifest "${tmp_manifest}"
+  if [[ "${VERBOSE}" == "1" ]]; then
+    printf '  [%s goal & config]\n' "${STARTER_TASK}"
+    awk '
+      /^  (goal|config):([[:space:]]|$)/ { show = 1 }
+      /^  [a-zA-Z]/ && !/^  (goal|config):([[:space:]]|$)/ { show = 0 }
+      show && !/^[[:space:]]*#/ { sub(/^  /, "    "); print }
+    ' "${tmp_manifest}"
+  fi
   start_task "${step}" "${STARTER_TASK}" "${tmp_manifest}" task-starter.yaml
   local rc=$?
   rm -f "${tmp_manifest}"
