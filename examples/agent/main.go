@@ -12,12 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Command agent chats with an Agent over InteractionsService.
+// Command agent chats with an Agent over AgentService.
 //
 // It reaches ax-server the way the ax CLI does, through the port-forward of
-// the current kubeconfig context, and streams each interaction. Interactions
-// are stateless, so it keeps the conversation and sends it with every new
-// message.
+// the current kubeconfig context. The first message creates a run, and each
+// later message continues it with SubmitInputSteps; after each, it polls the
+// run and prints the agent's text as steps are added.
 //
 //	kubectl create secret generic gemini-api-secret \
 //	  --from-literal=GEMINI_API_KEY="$GEMINI_API_KEY"
@@ -30,14 +30,13 @@ package main
 import (
 	"bufio"
 	"context"
-	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"log"
 	"os"
 	"os/signal"
 	"strings"
+	"time"
 
 	"github.com/google/ax/client"
 	"github.com/google/ax/pkg/apis/v1alpha1"
@@ -61,9 +60,9 @@ func main() {
 		log.Fatalf("connecting to ax-server: %v", err)
 	}
 	defer conn.Close()
-	interactions := v1alpha1.NewInteractionsServiceClient(conn)
+	agents := v1alpha1.NewAgentServiceClient(conn)
 
-	c := &chat{client: interactions, atespace: *atespace, agent: *agent}
+	c := &chat{client: agents, atespace: *atespace, agent: *agent}
 	in := bufio.NewScanner(os.Stdin)
 	for {
 		fmt.Print("> ")
@@ -86,66 +85,83 @@ func main() {
 	}
 }
 
-// chat is a conversation with one agent.
+// chat is a conversation with one agent, held in one run.
 type chat struct {
-	client   v1alpha1.InteractionsServiceClient
+	client   v1alpha1.AgentServiceClient
 	atespace string
 	agent    string
-	// history is every step so far: user inputs and the agent's steps,
-	// including thoughts, whose signatures the model needs to continue.
-	history []*v1alpha1.Step
+	// runID is the conversation's run, once the first message created it.
+	runID string
+	// seen is the number of the run's steps already printed.
+	seen int
 }
 
-// send runs one interaction with msg as the new user input, printing the
-// agent's text as it arrives. The conversation is kept only if the
-// interaction completes.
+// send adds msg to the conversation and prints the agent's text as its steps
+// are added. The first message creates the run; later ones continue it.
 func (c *chat) send(ctx context.Context, msg string) error {
 	user := &v1alpha1.Step{Type: &v1alpha1.Step_UserInput{UserInput: &v1alpha1.UserInputStep{
-		Content: []*v1alpha1.Content{text(msg)},
+		Content: []*v1alpha1.Content{{Type: &v1alpha1.Content_Text{Text: msg}}},
 	}}}
-	inputs := append(append([]*v1alpha1.Step(nil), c.history...), user)
-
-	stream, err := c.client.StreamInteraction(ctx, &v1alpha1.StreamInteractionRequest{
-		Request: &v1alpha1.CreateInteractionRequest{
+	var run *v1alpha1.Run
+	var err error
+	if c.runID == "" {
+		run, err = c.client.CreateRun(ctx, &v1alpha1.CreateRunRequest{
 			Atespace: c.atespace,
 			Agent:    c.agent,
-			Inputs:   inputs,
-		},
-	})
+			Steps:    []*v1alpha1.Step{user},
+		})
+	} else {
+		run, err = c.client.SubmitInputSteps(ctx, &v1alpha1.SubmitInputStepsRequest{
+			Atespace: c.atespace,
+			Id:       c.runID,
+			Steps:    []*v1alpha1.Step{user},
+		})
+	}
 	if err != nil {
 		return err
 	}
+	c.runID = run.GetId()
+	// Create and submit return every step; skip those already printed.
+	steps := run.GetSteps()[min(c.seen, len(run.GetSteps())):]
+
+	// Poll for the steps the agent adds until the run stops.
 	for {
-		ev, err := stream.Recv()
-		if errors.Is(err, io.EOF) {
-			return errors.New("stream ended before the interaction completed")
+		for _, step := range steps {
+			for _, ct := range step.GetModelOutput().GetContent() {
+				fmt.Print(ct.GetText())
+			}
 		}
+		c.seen += len(steps)
+		if run.GetState() != v1alpha1.RunState_RUN_STATE_RUNNING {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(pollInterval):
+		}
+		run, err = c.client.GetRun(ctx, &v1alpha1.GetRunRequest{
+			Atespace:   c.atespace,
+			Id:         c.runID,
+			StepOffset: int32(c.seen),
+		})
 		if err != nil {
 			return err
 		}
-		switch e := ev.GetEventType().(type) {
-		case *v1alpha1.InteractionEvent_InteractionCompleted:
-			ix := e.InteractionCompleted.GetInteraction()
-			for _, step := range ix.GetSteps() {
-				for _, ct := range step.GetModelOutput().GetContent() {
-					fmt.Print(ct.GetText().GetText())
-				}
-			}
-			fmt.Println()
-			if ix.GetStatus() != v1alpha1.InteractionStatus_INTERACTION_STATUS_COMPLETED {
-				if ierr := ix.GetError(); ierr != nil {
-					return fmt.Errorf("interaction %s: %s: %s: %s", ix.GetId(), ix.GetStatus(), ierr.GetCode(), ierr.GetMessage())
-				}
-				return fmt.Errorf("interaction %s: %s", ix.GetId(), ix.GetStatus())
-			}
-			c.history = append(inputs, ix.GetSteps()...)
-			return nil
-		case *v1alpha1.InteractionEvent_Error:
-			return fmt.Errorf("%s: %s", e.Error.GetError().GetCode(), e.Error.GetError().GetMessage())
-		}
+		steps = run.GetSteps()
+	}
+	fmt.Println()
+	switch run.GetState() {
+	case v1alpha1.RunState_RUN_STATE_COMPLETED:
+		return nil
+	case v1alpha1.RunState_RUN_STATE_FAILED:
+		// A failed run cannot be continued; the next message starts over.
+		c.runID, c.seen = "", 0
+		return fmt.Errorf("run failed, starting a new conversation: %s", run.GetError())
+	default:
+		return fmt.Errorf("run %s stopped: %s", c.runID, run.GetState())
 	}
 }
 
-func text(s string) *v1alpha1.Content {
-	return &v1alpha1.Content{Type: &v1alpha1.Content_Text{Text: &v1alpha1.TextContent{Text: s}}}
-}
+// pollInterval is how often send polls a running run.
+const pollInterval = 500 * time.Millisecond

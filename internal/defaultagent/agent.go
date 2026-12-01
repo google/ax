@@ -26,21 +26,19 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// Agent is what the default agent needs to know about an agent to run its
-// interactions.
+// Agent is what the default agent needs to know about an agent to run it.
 type Agent struct {
 	// Model is the Gemini model, for example "gemini-3.8-flash".
 	Model string
 	// APIKey authenticates to the Gemini API.
 	APIKey string
-	// SystemInstruction is sent before the request's system instruction.
+	// SystemInstruction is the model's system instruction.
 	SystemInstruction string
-	// GenerationConfig is the agent's Interactions API generation_config,
-	// which the request's generation_config overrides field by field.
+	// GenerationConfig is the Gemini Interactions API generation_config.
 	GenerationConfig map[string]any
 }
 
-// AgentResolver looks up the agent an interaction is for. Errors should be
+// AgentResolver looks up the agent a run is for. Errors should be
 // gRPC status errors; they are returned to the client as they are.
 type AgentResolver interface {
 	ResolveAgent(ctx context.Context, atespace, name string) (*Agent, error)
@@ -122,14 +120,4 @@ func snakeCase(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
-}
-
-func joinInstructions(a, b string) string {
-	switch {
-	case a == "":
-		return b
-	case b == "":
-		return a
-	}
-	return a + "\n\n" + b
 }

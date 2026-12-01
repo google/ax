@@ -319,4 +319,4 @@ spec:
 
 Agents are served by ax-server and kept in its store, like the other kinds; AX does not create any Kubernetes object for them. An Agent is only stored for now: applying one does not start Tasks.
 
-[`examples/agent`](../examples/agent) has an Agent you can talk to through `InteractionsService` and a Go client that chats with it.
+[`examples/agent`](../examples/agent) has an Agent you can talk to through `AgentService` (`pkg/apis/v1alpha1/agent_service.proto`) and a Go client that chats with it.

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/google/ax/internal/store"
+	"github.com/google/ax/internal/store/storetest"
 	"github.com/google/ax/pkg/apis/v1alpha1"
 )
 
@@ -45,7 +46,7 @@ func openTest(t *testing.T, opts Options) *Store {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	if _, err := s.pool.Exec(ctx, `TRUNCATE tasks, workspaces, gateways, models, locks`); err != nil {
+	if _, err := s.pool.Exec(ctx, `TRUNCATE tasks, workspaces, gateways, models, agents, runs, locks`); err != nil {
 		t.Fatalf("truncating tables: %v", err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
@@ -55,7 +56,7 @@ func openTest(t *testing.T, opts Options) *Store {
 func TestCreateSchemaConcurrent(t *testing.T) {
 	s := openTest(t, Options{})
 	ctx := context.Background()
-	if _, err := s.pool.Exec(ctx, `DROP TABLE tasks, workspaces, gateways, models, locks`); err != nil {
+	if _, err := s.pool.Exec(ctx, `DROP TABLE tasks, workspaces, gateways, models, agents, runs, locks`); err != nil {
 		t.Fatal(err)
 	}
 	// Simulate several replicas starting at once.
@@ -416,4 +417,9 @@ func TestAgentCRUD(t *testing.T) {
 	if _, err := s.GetAgent(ctx, "default", "a"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("GetAgent after delete = %v, want ErrNotFound", err)
 	}
+}
+
+func TestRuns(t *testing.T) {
+	s := openTest(t, Options{})
+	storetest.TestRuns(t, s)
 }

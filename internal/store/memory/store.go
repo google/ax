@@ -43,6 +43,7 @@ type MemoryStore struct {
 	workspaces map[string]*v1alpha1.Workspace
 	gateways   map[string]*v1alpha1.Gateway
 	agents     map[string]*v1alpha1.Agent
+	runs       map[string]*store.RunRecord
 }
 
 var _ store.Store = (*MemoryStore)(nil)
@@ -55,6 +56,7 @@ func NewStore() *MemoryStore {
 		workspaces: make(map[string]*v1alpha1.Workspace),
 		gateways:   make(map[string]*v1alpha1.Gateway),
 		agents:     make(map[string]*v1alpha1.Agent),
+		runs:       make(map[string]*store.RunRecord),
 	}
 }
 
@@ -418,4 +420,72 @@ func (s *MemoryStore) DeleteAgent(ctx context.Context, atespace, name string) er
 
 func (s *MemoryStore) Close() error {
 	return nil
+}
+
+func runKey(atespace, id string) string {
+	if atespace == "" {
+		atespace = v1alpha1.DefaultAtespace
+	}
+	return atespace + "/" + id
+}
+
+func cloneRun(rec *store.RunRecord) *store.RunRecord {
+	return &store.RunRecord{Request: clone(rec.Request), Run: clone(rec.Run), Version: rec.Version}
+}
+
+// CreateRun implements store.Store.
+func (s *MemoryStore) CreateRun(ctx context.Context, rec *store.RunRecord) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := runKey(rec.Run.GetAtespace(), rec.Run.GetId())
+	if _, ok := s.runs[key]; ok {
+		return fmt.Errorf("run %s already exists", key)
+	}
+	rec.Version = 1
+	s.runs[key] = cloneRun(rec)
+	return nil
+}
+
+// GetRun implements store.Store.
+func (s *MemoryStore) GetRun(ctx context.Context, atespace, id string) (*store.RunRecord, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rec, ok := s.runs[runKey(atespace, id)]
+	if !ok {
+		return nil, store.ErrNotFound
+	}
+	return cloneRun(rec), nil
+}
+
+// UpdateRun implements store.Store.
+func (s *MemoryStore) UpdateRun(ctx context.Context, rec *store.RunRecord) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := runKey(rec.Run.GetAtespace(), rec.Run.GetId())
+	cur, ok := s.runs[key]
+	if !ok {
+		return store.ErrNotFound
+	}
+	if cur.Version != rec.Version {
+		return store.ErrConflict
+	}
+	rec.Version++
+	s.runs[key] = cloneRun(rec)
+	return nil
+}
+
+// ListRuns implements store.Store.
+func (s *MemoryStore) ListRuns(ctx context.Context, state v1alpha1.RunState) ([]*store.RunRecord, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var out []*store.RunRecord
+	for _, rec := range s.runs {
+		if rec.Run.GetState() == state {
+			out = append(out, cloneRun(rec))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return runKey(out[i].Run.GetAtespace(), out[i].Run.GetId()) < runKey(out[j].Run.GetAtespace(), out[j].Run.GetId())
+	})
+	return out, nil
 }

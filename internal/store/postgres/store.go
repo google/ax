@@ -483,3 +483,101 @@ func (s *Store) DeleteModel(ctx context.Context, atespace, name string) error {
 	}
 	return nil
 }
+
+// --- Runs ---
+
+// CreateRun implements store.Store.
+func (s *Store) CreateRun(ctx context.Context, rec *store.RunRecord) error {
+	req, err := protojson.Marshal(rec.Request)
+	if err != nil {
+		return fmt.Errorf("marshaling run request: %w", err)
+	}
+	data, err := protojson.Marshal(rec.Run)
+	if err != nil {
+		return fmt.Errorf("marshaling run: %w", err)
+	}
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO runs (atespace, id, state, version, request, data, saved_at)
+		VALUES ($1, $2, $3, 1, $4, $5, clock_timestamp())`,
+		defaultAtespace(rec.Run.GetAtespace()), rec.Run.GetId(), rec.Run.GetState().String(), string(req), string(data)); err != nil {
+		return fmt.Errorf("creating run: %w", err)
+	}
+	rec.Version = 1
+	return nil
+}
+
+// GetRun implements store.Store.
+func (s *Store) GetRun(ctx context.Context, atespace, id string) (*store.RunRecord, error) {
+	rows, err := s.pool.Query(ctx, `SELECT request, data, version FROM runs WHERE atespace = $1 AND id = $2`,
+		defaultAtespace(atespace), id)
+	if err != nil {
+		return nil, fmt.Errorf("getting run: %w", err)
+	}
+	recs, err := collectRuns(rows)
+	if err != nil {
+		return nil, err
+	}
+	if len(recs) == 0 {
+		return nil, store.ErrNotFound
+	}
+	return recs[0], nil
+}
+
+// UpdateRun implements store.Store.
+func (s *Store) UpdateRun(ctx context.Context, rec *store.RunRecord) error {
+	data, err := protojson.Marshal(rec.Run)
+	if err != nil {
+		return fmt.Errorf("marshaling run: %w", err)
+	}
+	atespace := defaultAtespace(rec.Run.GetAtespace())
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE runs SET data = $1, state = $2, version = version + 1, saved_at = clock_timestamp()
+		WHERE atespace = $3 AND id = $4 AND version = $5`,
+		string(data), rec.Run.GetState().String(), atespace, rec.Run.GetId(), rec.Version)
+	if err != nil {
+		return fmt.Errorf("updating run: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		var exists bool
+		if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs WHERE atespace = $1 AND id = $2)`, atespace, rec.Run.GetId()).Scan(&exists); err != nil {
+			return fmt.Errorf("updating run: %w", err)
+		}
+		if !exists {
+			return store.ErrNotFound
+		}
+		return store.ErrConflict
+	}
+	rec.Version++
+	return nil
+}
+
+// ListRuns implements store.Store.
+func (s *Store) ListRuns(ctx context.Context, state v1alpha1.RunState) ([]*store.RunRecord, error) {
+	rows, err := s.pool.Query(ctx, `SELECT request, data, version FROM runs WHERE state = $1 ORDER BY atespace, id`, state.String())
+	if err != nil {
+		return nil, fmt.Errorf("listing runs: %w", err)
+	}
+	return collectRuns(rows)
+}
+
+// collectRuns reads rows of (request, data, version).
+func collectRuns(rows pgx.Rows) ([]*store.RunRecord, error) {
+	recs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*store.RunRecord, error) {
+		var req, data []byte
+		rec := &store.RunRecord{Request: &v1alpha1.CreateRunRequest{}, Run: &v1alpha1.Run{}}
+		if err := row.Scan(&req, &data, &rec.Version); err != nil {
+			return nil, err
+		}
+		if err := unmarshalOpts.Unmarshal(req, rec.Request); err != nil {
+			return nil, fmt.Errorf("unmarshaling run request: %w", err)
+		}
+		if err := unmarshalOpts.Unmarshal(data, rec.Run); err != nil {
+			return nil, fmt.Errorf("unmarshaling run: %w", err)
+		}
+		return rec, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reading runs: %w", err)
+	}
+	return recs, nil
+}

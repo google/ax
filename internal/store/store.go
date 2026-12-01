@@ -23,7 +23,20 @@ import (
 
 var (
 	ErrNotFound = errors.New("resource not found")
+	// ErrConflict reports that a resource changed since it was read.
+	ErrConflict = errors.New("resource changed since it was read")
 )
+
+// RunRecord is an AgentService run as the store keeps it.
+type RunRecord struct {
+	// Request is the request that created the run.
+	Request *v1alpha1.CreateRunRequest
+	// Run is the run, with all its steps.
+	Run *v1alpha1.Run
+	// Version is 1 when the run is created and increments on every
+	// UpdateRun.
+	Version int64
+}
 
 // TODO(jbd): Better pagination.
 
@@ -56,6 +69,18 @@ type Store interface {
 	GetAgent(ctx context.Context, atespace, name string) (*v1alpha1.Agent, error)
 	ListAgents(ctx context.Context, atespace string) ([]*v1alpha1.Agent, error)
 	DeleteAgent(ctx context.Context, atespace, name string) error
+
+	// CreateRun stores a new run, keyed by rec.Run's atespace and id, and
+	// sets rec.Version to 1.
+	CreateRun(ctx context.Context, rec *RunRecord) error
+	// GetRun returns ErrNotFound if the run does not exist.
+	GetRun(ctx context.Context, atespace, id string) (*RunRecord, error)
+	// UpdateRun replaces the stored run with rec.Run if the stored version is
+	// still rec.Version, and increments rec.Version. It returns ErrConflict
+	// if the run was updated since rec was read.
+	UpdateRun(ctx context.Context, rec *RunRecord) error
+	// ListRuns returns the runs in state, across all atespaces.
+	ListRuns(ctx context.Context, state v1alpha1.RunState) ([]*RunRecord, error)
 
 	Close() error
 }

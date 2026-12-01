@@ -12,9 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# An Agent served by ax-server's built-in default agent over
-# InteractionsService, with the Gateway its traffic goes through. Each
-# interaction is one Gemini model turn.
+# An Agent served by ax-server's built-in default agent over AgentService,
+# with the Gateway its traffic goes through.
 #
 # Create the Secret with the Gemini API key first; the Agent and the Gateway
 # read it:
@@ -28,12 +27,25 @@
 # shows its local port):
 #
 #   grpcurl -plaintext -import-path . \
-#     -proto pkg/apis/v1alpha1/interactions_service.proto \
-#     -d '{"atespace":"default","agent":"test-agent","inputs":[{"userInput":{"content":[{"text":{"text":"What is the capital of France?"}}]}}]}' \
-#     localhost:<port> ax.v1alpha1.InteractionsService/CreateInteraction
+#     -proto pkg/apis/v1alpha1/agent_service.proto \
+#     -d '{"agent":"test-agent","steps":[{"userInput":{"content":[{"text":"What is the capital of France?"}]}}]}' \
+#     localhost:<port> ax.v1alpha1.AgentService/CreateRun
 #
-# Interactions are stateless: to continue a conversation, send the earlier
-# userInput and modelOutput steps followed by the new userInput.
+# CreateRun returns the run at once, RUNNING. Poll it until it is not:
+#
+#   grpcurl -plaintext -import-path . \
+#     -proto pkg/apis/v1alpha1/agent_service.proto \
+#     -d '{"id":"<run id>"}' \
+#     localhost:<port> ax.v1alpha1.AgentService/GetRun
+#
+# To continue the conversation once the run is completed, submit a new
+# userInput to the same run, and poll it again:
+#
+#   grpcurl -plaintext -import-path . \
+#     -proto pkg/apis/v1alpha1/agent_service.proto \
+#     -d '{"id":"<run id>","steps":[{"userInput":{"content":[{"text":"And of Italy?"}]}}]}' \
+#     localhost:<port> ax.v1alpha1.AgentService/SubmitInputSteps
+#
 # examples/agent/main.go is a Go client that does this:
 #
 #   go run ./examples/agent -agent test-agent

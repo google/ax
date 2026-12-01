@@ -22,6 +22,7 @@ import (
 
 	"github.com/google/ax/internal/store"
 	"github.com/google/ax/internal/store/memory"
+	"github.com/google/ax/internal/store/storetest"
 	"github.com/google/ax/pkg/apis/v1alpha1"
 )
 
@@ -196,4 +197,8 @@ func TestAgentCRUD(t *testing.T) {
 	if _, err := s.GetAgent(ctx, "default", "a"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("GetAgent after delete = %v, want ErrNotFound", err)
 	}
+}
+
+func TestRuns(t *testing.T) {
+	storetest.TestRuns(t, memory.NewStore())
 }

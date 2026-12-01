@@ -12,29 +12,38 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package defaultagent is the built-in agent: it serves InteractionsService
-// by running each interaction on a Gemini model through the Gemini
-// Interactions API.
+// Package defaultagent is the built-in agent: it serves AgentService by
+// running the conversation on a Gemini model through the Gemini Interactions
+// API.
 //
-// The agent is a single model turn. The model's output, thought, and
-// function_call steps are the interaction's steps; a function_call to a
-// client tool stops the interaction with status requires_action, and the
-// client answers in a new interaction. Interactions are kept in memory and are
-// lost when the server restarts.
+// Runs are kept in the store and executed in the background, one model turn
+// at a time: the agent does not run MCP tools yet. A turn's thought,
+// model_output and function_call steps are added when it ends. A
+// function_call to a client function pauses the run in
+// RUN_STATE_REQUIRES_ACTION; SubmitInputSteps adds the client's steps and runs
+// another turn.
+//
+// Because a run is its steps, a run left RUNNING by a stopped ax-server is
+// resumed by Resume. Every update to a run is conditional on the version it
+// read, so a run that is cancelled, or executed twice by two replicas, keeps
+// a single consistent history.
 package defaultagent
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
-	"strconv"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/google/ax/internal/apivalidation"
+	"github.com/google/ax/internal/store"
 	"github.com/google/ax/pkg/apis/v1alpha1"
 	"github.com/google/uuid"
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -43,29 +52,41 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation/field"
 )
 
-// Server implements v1alpha1.InteractionsServiceServer.
+// Server implements v1alpha1.AgentServiceServer.
 type Server struct {
-	v1alpha1.UnimplementedInteractionsServiceServer
+	v1alpha1.UnimplementedAgentServiceServer
 
-	agents AgentResolver
-	gemini *geminiClient
-	now    func() time.Time
+	agents      AgentResolver
+	runs        store.Store
+	gemini      *geminiClient
+	now         func() time.Time
+	turnTimeout time.Duration
+	// retryBackoff is the wait before the first retry of a model call that
+	// failed with Unavailable; it doubles with every retry.
+	retryBackoff time.Duration
 
-	mu           sync.Mutex
-	interactions map[interactionKey]*interaction
+	mu sync.Mutex
+	// running cancels the turns this server is executing, by run key.
+	running map[string]context.CancelFunc
+	wg      sync.WaitGroup
 }
 
-type interactionKey struct{ atespace, agent, id string }
+// DefaultTurnTimeout bounds a model turn, including its retries, so that a
+// run whose model call never returns fails instead of staying RUNNING.
+const DefaultTurnTimeout = 5 * time.Minute
 
-type interaction struct {
-	inputs []*v1alpha1.Step
-	cancel context.CancelFunc
-	// ix is guarded by Server.mu.
-	ix *v1alpha1.Interaction
-}
+// maxAttempts is how many times a turn calls the model when it is
+// Unavailable, for example overloaded.
+const maxAttempts = 5
 
 // Option configures a Server.
 type Option func(*Server)
+
+// WithTurnTimeout sets how long a model turn may take before its run fails.
+// The default is DefaultTurnTimeout.
+func WithTurnTimeout(d time.Duration) Option {
+	return func(s *Server) { s.turnTimeout = d }
+}
 
 // WithBaseURL sets the Gemini API endpoint. The default is DefaultBaseURL.
 func WithBaseURL(url string) Option {
@@ -78,19 +99,44 @@ func WithHTTPClient(c *http.Client) Option {
 	return func(s *Server) { s.gemini.http = c }
 }
 
-// NewServer returns a Server that runs the interactions of the agents that
-// agents resolves.
-func NewServer(agents AgentResolver, opts ...Option) *Server {
+// NewServer returns a Server that runs the agents that agents resolves and
+// keeps its runs in runs.
+func NewServer(agents AgentResolver, runs store.Store, opts ...Option) *Server {
 	s := &Server{
 		agents:       agents,
+		runs:         runs,
 		gemini:       &geminiClient{baseURL: DefaultBaseURL, http: http.DefaultClient},
 		now:          time.Now,
-		interactions: map[interactionKey]*interaction{},
+		turnTimeout:  DefaultTurnTimeout,
+		retryBackoff: 2 * time.Second,
+		running:      map[string]context.CancelFunc{},
 	}
 	for _, opt := range opts {
 		opt(s)
 	}
 	return s
+}
+
+// Resume continues the runs that are RUNNING in the store, such as runs left
+// behind by a stopped ax-server. Call it once the server starts.
+func (s *Server) Resume(ctx context.Context) error {
+	recs, err := s.runs.ListRuns(ctx, v1alpha1.RunState_RUN_STATE_RUNNING)
+	if err != nil {
+		return fmt.Errorf("listing running runs: %w", err)
+	}
+	for _, rec := range recs {
+		s.start(rec.Run.GetAtespace(), rec.Run.GetId())
+	}
+	return nil
+}
+
+var createOp = operation.Operation{Type: operation.Create}
+
+func invalid(errs field.ErrorList) error {
+	if len(errs) == 0 {
+		return nil
+	}
+	return status.Error(codes.InvalidArgument, errs.ToAggregate().Error())
 }
 
 func atespaceOrDefault(atespace string) string {
@@ -100,205 +146,287 @@ func atespaceOrDefault(atespace string) string {
 	return atespace
 }
 
-func invalid(errs field.ErrorList) error {
-	if len(errs) == 0 {
-		return nil
-	}
-	return status.Error(codes.InvalidArgument, errs.ToAggregate().Error())
-}
-
-var createOp = operation.Operation{Type: operation.Create}
-
-// CreateInteraction implements v1alpha1.InteractionsServiceServer.
-func (s *Server) CreateInteraction(ctx context.Context, req *v1alpha1.CreateInteractionRequest) (*v1alpha1.Interaction, error) {
-	if err := invalid(apivalidation.Validate_CreateInteractionRequest(ctx, createOp, nil, req, nil)); err != nil {
+// CreateRun implements v1alpha1.AgentServiceServer.
+func (s *Server) CreateRun(ctx context.Context, req *v1alpha1.CreateRunRequest) (*v1alpha1.Run, error) {
+	if err := invalid(apivalidation.Validate_CreateRunRequest(ctx, createOp, nil, req, nil)); err != nil {
 		return nil, err
 	}
-	e, runCtx, greq, err := s.start(ctx, req, req.GetBackground())
-	if err != nil {
+	if _, err := pendingCalls(req.GetSteps()); err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "steps: %v", err)
+	}
+	if err := checkLastStep(req.GetSteps()); err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "steps: %v", err)
+	}
+	req = proto.CloneOf(req)
+	req.Atespace = atespaceOrDefault(req.GetAtespace())
+	if _, err := s.agents.ResolveAgent(ctx, req.GetAtespace(), req.GetAgent()); err != nil {
 		return nil, err
 	}
-	if req.GetBackground() {
-		go s.run(runCtx, e, greq)
-		return s.snapshot(e, false), nil
-	}
-	s.run(runCtx, e, greq)
-	return s.snapshot(e, false), nil
-}
-
-// StreamInteraction implements v1alpha1.InteractionsServiceServer. Steps are
-// sent once the model turn ends, all in the interaction_completed event.
-func (s *Server) StreamInteraction(sreq *v1alpha1.StreamInteractionRequest, stream grpc.ServerStreamingServer[v1alpha1.InteractionEvent]) error {
-	ctx := stream.Context()
-	if err := invalid(apivalidation.Validate_StreamInteractionRequest(ctx, createOp, nil, sreq, nil)); err != nil {
-		return err
-	}
-	e, runCtx, greq, err := s.start(ctx, sreq.GetRequest(), false)
-	if err != nil {
-		return err
-	}
-	var seq int
-	send := func(ev *v1alpha1.InteractionEvent) error {
-		seq++
-		ev.EventId = strconv.Itoa(seq)
-		return stream.Send(ev)
-	}
-	if err := send(&v1alpha1.InteractionEvent{EventType: &v1alpha1.InteractionEvent_InteractionCreated{InteractionCreated: &v1alpha1.InteractionCreatedEvent{Interaction: s.snapshot(e, false)}}}); err != nil {
-		e.cancel()
-		return err
-	}
-	s.run(runCtx, e, greq)
-	ix := s.snapshot(e, false)
-	if ix.GetStatus() == v1alpha1.InteractionStatus_INTERACTION_STATUS_FAILED {
-		return send(&v1alpha1.InteractionEvent{EventType: &v1alpha1.InteractionEvent_Error{Error: &v1alpha1.ErrorEvent{Error: ix.GetError()}}})
-	}
-	return send(&v1alpha1.InteractionEvent{EventType: &v1alpha1.InteractionEvent_InteractionCompleted{InteractionCompleted: &v1alpha1.InteractionCompletedEvent{Interaction: ix}}})
-}
-
-// GetInteraction implements v1alpha1.InteractionsServiceServer.
-func (s *Server) GetInteraction(ctx context.Context, req *v1alpha1.GetInteractionRequest) (*v1alpha1.Interaction, error) {
-	if err := invalid(apivalidation.Validate_GetInteractionRequest(ctx, createOp, nil, req, nil)); err != nil {
-		return nil, err
-	}
-	e, err := s.lookup(req.GetAtespace(), req.GetAgent(), req.GetId())
-	if err != nil {
-		return nil, err
-	}
-	return s.snapshot(e, true), nil
-}
-
-// CancelInteraction implements v1alpha1.InteractionsServiceServer.
-func (s *Server) CancelInteraction(ctx context.Context, req *v1alpha1.CancelInteractionRequest) (*v1alpha1.Interaction, error) {
-	if err := invalid(apivalidation.Validate_CancelInteractionRequest(ctx, createOp, nil, req, nil)); err != nil {
-		return nil, err
-	}
-	e, err := s.lookup(req.GetAtespace(), req.GetAgent(), req.GetId())
-	if err != nil {
-		return nil, err
-	}
-	s.mu.Lock()
-	switch st := e.ix.GetStatus(); st {
-	case v1alpha1.InteractionStatus_INTERACTION_STATUS_IN_PROGRESS, v1alpha1.InteractionStatus_INTERACTION_STATUS_REQUIRES_ACTION:
-		e.ix.Status = v1alpha1.InteractionStatus_INTERACTION_STATUS_CANCELLED
-		e.ix.UpdateTime = timestamppb.New(s.now())
-	default:
-		s.mu.Unlock()
-		return nil, status.Errorf(codes.FailedPrecondition, "interaction %q is %s; only in-progress interactions and interactions that require action can be cancelled", req.GetId(), enumString(st.Descriptor(), st.Number()))
-	}
-	s.mu.Unlock()
-	e.cancel()
-	return s.snapshot(e, true), nil
-}
-
-func (s *Server) lookup(atespace, agent, id string) (*interaction, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	e, ok := s.interactions[interactionKey{atespaceOrDefault(atespace), agent, id}]
-	if !ok {
-		return nil, status.Errorf(codes.NotFound, "interaction %q of agent %q not found", id, agent)
-	}
-	return e, nil
-}
-
-// start resolves the agent of req and records a new in-progress interaction.
-// It returns the context to run the interaction in, which CancelInteraction
-// cancels; unless background is set, it is also cancelled with ctx.
-func (s *Server) start(ctx context.Context, req *v1alpha1.CreateInteractionRequest, background bool) (*interaction, context.Context, *geminiRequest, error) {
-	atespace := atespaceOrDefault(req.GetAtespace())
-	agent, err := s.agents.ResolveAgent(ctx, atespace, req.GetAgent())
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	greq := &geminiRequest{
-		apiKey:            agent.APIKey,
-		model:             agent.Model,
-		systemInstruction: joinInstructions(agent.SystemInstruction, req.GetSystemInstruction()),
-		inputs:            cloneSteps(req.GetInputs()),
-		tools:             req.GetTools(),
-		generationConfig:  maps.Clone(agent.GenerationConfig),
-		continuationToken: req.GetContinuationToken(),
-	}
-	if req.GetModel() != "" {
-		greq.model = req.GetModel()
-	}
-	if gc := req.GetGenerationConfig(); gc != nil {
-		obj, err := encode(gc)
-		if err != nil {
-			return nil, nil, nil, status.Errorf(codes.InvalidArgument, "generation_config: %v", err)
-		}
-		if greq.generationConfig == nil {
-			greq.generationConfig = map[string]any{}
-		}
-		maps.Copy(greq.generationConfig, obj)
-	}
-
-	parent := ctx
-	if background {
-		parent = context.WithoutCancel(ctx)
-	}
-	runCtx, cancel := context.WithCancel(parent)
 	now := timestamppb.New(s.now())
-	e := &interaction{
-		inputs: greq.inputs,
-		cancel: cancel,
-		ix: &v1alpha1.Interaction{
+	rec := &store.RunRecord{
+		Request: req,
+		Run: &v1alpha1.Run{
 			Id:         uuid.NewString(),
-			Atespace:   atespace,
+			Atespace:   req.GetAtespace(),
 			Agent:      req.GetAgent(),
-			Model:      greq.model,
-			Status:     v1alpha1.InteractionStatus_INTERACTION_STATUS_IN_PROGRESS,
+			State:      v1alpha1.RunState_RUN_STATE_RUNNING,
 			CreateTime: now,
 			UpdateTime: now,
 		},
 	}
-	s.mu.Lock()
-	s.interactions[interactionKey{atespace, e.ix.Agent, e.ix.Id}] = e
-	s.mu.Unlock()
-	return e, runCtx, greq, nil
+	if err := s.runs.CreateRun(ctx, rec); err != nil {
+		return nil, status.Errorf(codes.Internal, "creating run: %v", err)
+	}
+	s.start(rec.Run.GetAtespace(), rec.Run.GetId())
+	return view(rec.Run, 0), nil
 }
 
-// run runs the interaction on Gemini and records how it stopped, unless it
-// was cancelled in the meantime.
-func (s *Server) run(ctx context.Context, e *interaction, greq *geminiRequest) {
-	defer e.cancel()
-	res, err := s.gemini.create(ctx, greq)
+// GetRun implements v1alpha1.AgentServiceServer.
+func (s *Server) GetRun(ctx context.Context, req *v1alpha1.GetRunRequest) (*v1alpha1.Run, error) {
+	if err := invalid(apivalidation.Validate_GetRunRequest(ctx, createOp, nil, req, nil)); err != nil {
+		return nil, err
+	}
+	if req.GetStepOffset() < 0 {
+		return nil, status.Errorf(codes.InvalidArgument, "step_offset: must not be negative, got %d", req.GetStepOffset())
+	}
+	rec, err := s.getRun(ctx, req.GetAtespace(), req.GetId())
+	if err != nil {
+		return nil, err
+	}
+	return view(rec.Run, int(req.GetStepOffset())), nil
+}
 
+// SubmitInputSteps implements v1alpha1.AgentServiceServer.
+func (s *Server) SubmitInputSteps(ctx context.Context, req *v1alpha1.SubmitInputStepsRequest) (*v1alpha1.Run, error) {
+	if err := invalid(apivalidation.Validate_SubmitInputStepsRequest(ctx, createOp, nil, req, nil)); err != nil {
+		return nil, err
+	}
+	for _, step := range req.GetSteps() {
+		switch step.GetType().(type) {
+		case *v1alpha1.Step_UserInput, *v1alpha1.Step_FunctionResult:
+		default:
+			return nil, status.Errorf(codes.InvalidArgument, "steps: a %s step cannot be submitted; only user_input and function_result can", stepType(step))
+		}
+	}
+	rec, err := s.getRun(ctx, req.GetAtespace(), req.GetId())
+	if err != nil {
+		return nil, err
+	}
+	switch st := rec.Run.GetState(); st {
+	case v1alpha1.RunState_RUN_STATE_REQUIRES_ACTION, v1alpha1.RunState_RUN_STATE_COMPLETED, v1alpha1.RunState_RUN_STATE_INCOMPLETE:
+	default:
+		return nil, status.Errorf(codes.FailedPrecondition, "run %q is %s; steps can be submitted only to a run that requires action, is completed or is incomplete", req.GetId(), st)
+	}
+	for _, step := range req.GetSteps() {
+		rec.Run.Steps = append(rec.Run.Steps, proto.CloneOf(step))
+	}
+	if err := checkLastStep(conversation(rec)); err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "steps: %v", err)
+	}
+	rec.Run.State = v1alpha1.RunState_RUN_STATE_RUNNING
+	rec.Run.UpdateTime = timestamppb.New(s.now())
+	if err := s.runs.UpdateRun(ctx, rec); err != nil {
+		return nil, updateError(req.GetId(), err)
+	}
+	s.start(rec.Run.GetAtespace(), rec.Run.GetId())
+	return view(rec.Run, 0), nil
+}
+
+// CancelRun implements v1alpha1.AgentServiceServer.
+func (s *Server) CancelRun(ctx context.Context, req *v1alpha1.CancelRunRequest) (*v1alpha1.Run, error) {
+	if err := invalid(apivalidation.Validate_CancelRunRequest(ctx, createOp, nil, req, nil)); err != nil {
+		return nil, err
+	}
+	// The run's turn may finish while it is being cancelled; read it again
+	// and retry if it does.
+	for {
+		rec, err := s.getRun(ctx, req.GetAtespace(), req.GetId())
+		if err != nil {
+			return nil, err
+		}
+		switch st := rec.Run.GetState(); st {
+		case v1alpha1.RunState_RUN_STATE_RUNNING, v1alpha1.RunState_RUN_STATE_REQUIRES_ACTION:
+		default:
+			return nil, status.Errorf(codes.FailedPrecondition, "run %q is %s; only a running run or a run that requires action can be cancelled", req.GetId(), st)
+		}
+		rec.Run.State = v1alpha1.RunState_RUN_STATE_CANCELLED
+		rec.Run.UpdateTime = timestamppb.New(s.now())
+		err = s.runs.UpdateRun(ctx, rec)
+		if errors.Is(err, store.ErrConflict) {
+			continue
+		}
+		if err != nil {
+			return nil, updateError(req.GetId(), err)
+		}
+		s.mu.Lock()
+		if cancel, ok := s.running[runKey(rec.Run.GetAtespace(), rec.Run.GetId())]; ok {
+			cancel()
+		}
+		s.mu.Unlock()
+		return view(rec.Run, 0), nil
+	}
+}
+
+func (s *Server) getRun(ctx context.Context, atespace, id string) (*store.RunRecord, error) {
+	rec, err := s.runs.GetRun(ctx, atespaceOrDefault(atespace), id)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, status.Errorf(codes.NotFound, "run %q not found", id)
+	}
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "getting run %q: %v", id, err)
+	}
+	return rec, nil
+}
+
+func updateError(id string, err error) error {
+	if errors.Is(err, store.ErrConflict) {
+		return status.Errorf(codes.Aborted, "run %q changed while it was updated; try again", id)
+	}
+	return status.Errorf(codes.Internal, "updating run %q: %v", id, err)
+}
+
+func runKey(atespace, id string) string { return atespace + "/" + id }
+
+// start executes a turn of the run in the background.
+func (s *Server) start(atespace, id string) {
+	ctx, cancel := context.WithCancel(context.Background())
+	key := runKey(atespace, id)
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if e.ix.Status != v1alpha1.InteractionStatus_INTERACTION_STATUS_IN_PROGRESS {
+	s.running[key] = cancel
+	s.mu.Unlock()
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		defer func() {
+			s.mu.Lock()
+			delete(s.running, key)
+			s.mu.Unlock()
+			cancel()
+		}()
+		s.execute(ctx, atespace, id)
+	}()
+}
+
+// execute runs one model turn of a RUNNING run and records its steps and the
+// state it leaves the run in. It gives up if the run changed in the meantime,
+// for example because it was cancelled.
+func (s *Server) execute(ctx context.Context, atespace, id string) {
+	rec, err := s.runs.GetRun(ctx, atespace, id)
+	if err != nil {
+		slog.Error("reading run", "atespace", atespace, "run", id, "error", err)
 		return
 	}
-	e.ix.UpdateTime = timestamppb.New(s.now())
-	switch {
-	case ctx.Err() != nil:
-		e.ix.Status = v1alpha1.InteractionStatus_INTERACTION_STATUS_CANCELLED
-	case err != nil:
-		e.ix.Status = v1alpha1.InteractionStatus_INTERACTION_STATUS_FAILED
-		e.ix.Error = &v1alpha1.InteractionError{Code: codes.Unavailable.String(), Message: err.Error()}
-	default:
-		e.ix.Status = res.status
-		e.ix.Steps = res.steps
-		e.ix.ContinuationToken = res.continuationToken
-		e.ix.Error = res.err
+	if rec.Run.GetState() != v1alpha1.RunState_RUN_STATE_RUNNING {
+		return
+	}
+	turnCtx, cancel := context.WithTimeout(ctx, s.turnTimeout)
+	res, err := s.turn(turnCtx, rec)
+	cancel()
+	if ctx.Err() != nil {
+		return // cancelled; CancelRun recorded it
+	}
+	if err != nil {
+		st := status.Convert(err)
+		rec.Run.State = v1alpha1.RunState_RUN_STATE_FAILED
+		rec.Run.Error = fmt.Sprintf("%s: %s", st.Code(), st.Message())
+	} else {
+		rec.Run.Steps = append(rec.Run.Steps, res.steps...)
+		rec.Run.State = res.state
+	}
+	rec.Run.UpdateTime = timestamppb.New(s.now())
+	if err := s.runs.UpdateRun(ctx, rec); err != nil && !errors.Is(err, store.ErrConflict) {
+		slog.Error("saving run", "atespace", atespace, "run", id, "error", err)
 	}
 }
 
-// snapshot returns a copy of the interaction, its steps preceded by its
-// inputs if withInputs is set.
-func (s *Server) snapshot(e *interaction, withInputs bool) *v1alpha1.Interaction {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	ix := proto.CloneOf(e.ix)
-	if withInputs {
-		ix.Steps = append(cloneSteps(e.inputs), ix.Steps...)
+// turn calls the model on the run's conversation, retrying with backoff
+// while it is Unavailable.
+func (s *Server) turn(ctx context.Context, rec *store.RunRecord) (*geminiResult, error) {
+	agent, err := s.agents.ResolveAgent(ctx, rec.Run.GetAtespace(), rec.Run.GetAgent())
+	if err != nil {
+		return nil, err
 	}
-	return ix
+	req := &geminiRequest{
+		apiKey:            agent.APIKey,
+		model:             agent.Model,
+		systemInstruction: agent.SystemInstruction,
+		steps:             conversation(rec),
+		functions:         rec.Request.GetFunctions(),
+		generationConfig:  agent.GenerationConfig,
+	}
+	backoff := s.retryBackoff
+	for attempt := 1; ; attempt++ {
+		res, err := s.gemini.create(ctx, req)
+		if status.Code(err) != codes.Unavailable || attempt == maxAttempts {
+			return res, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(backoff):
+		}
+		backoff *= 2
+	}
 }
 
-func cloneSteps(steps []*v1alpha1.Step) []*v1alpha1.Step {
-	out := make([]*v1alpha1.Step, 0, len(steps))
-	for _, s := range steps {
-		out = append(out, proto.CloneOf(s))
-	}
+// conversation returns the steps of the run's request followed by the steps
+// added during the run.
+func conversation(rec *store.RunRecord) []*v1alpha1.Step {
+	return slices.Concat(rec.Request.GetSteps(), rec.Run.GetSteps())
+}
+
+// view returns a copy of run with the steps from offset on.
+func view(run *v1alpha1.Run, offset int) *v1alpha1.Run {
+	out := proto.CloneOf(run)
+	out.StepCount = int32(len(out.Steps))
+	out.Steps = out.Steps[min(offset, len(out.Steps)):]
 	return out
+}
+
+// pendingCalls returns the IDs of the function_call steps that no
+// function_result answers.
+func pendingCalls(steps []*v1alpha1.Step) (map[string]bool, error) {
+	pending := map[string]bool{}
+	for _, step := range steps {
+		switch t := step.GetType().(type) {
+		case nil:
+			return nil, errors.New("a step has no type")
+		case *v1alpha1.Step_FunctionCall:
+			pending[t.FunctionCall.GetId()] = true
+		case *v1alpha1.Step_FunctionResult:
+			id := t.FunctionResult.GetCallId()
+			if !pending[id] {
+				return nil, fmt.Errorf("function_result %q answers no function_call", id)
+			}
+			delete(pending, id)
+		}
+	}
+	return pending, nil
+}
+
+// checkLastStep reports whether steps can start a run: every function_call
+// is answered, and the last step is one the client sends.
+func checkLastStep(steps []*v1alpha1.Step) error {
+	pending, err := pendingCalls(steps)
+	if err != nil {
+		return err
+	}
+	if len(pending) > 0 {
+		return fmt.Errorf("function_call %q has no function_result", slices.Sorted(maps.Keys(pending))[0])
+	}
+	switch last := steps[len(steps)-1]; last.GetType().(type) {
+	case *v1alpha1.Step_UserInput, *v1alpha1.Step_FunctionResult:
+		return nil
+	default:
+		return fmt.Errorf("the last step is %s; it must be user_input or function_result", stepType(last))
+	}
+}
+
+// stepType returns the name of the step's type, such as "user_input".
+func stepType(s *v1alpha1.Step) string {
+	m := s.ProtoReflect()
+	if fd := m.WhichOneof(m.Descriptor().Oneofs().ByName(typeKey)); fd != nil {
+		return string(fd.Name())
+	}
+	return "unset"
 }
