@@ -173,7 +173,8 @@ generate:
 		--readonly-pkg=google.golang.org/protobuf/types/known/durationpb \
 		--readonly-pkg=google.golang.org/protobuf/types/known/structpb \
 		--readonly-pkg=google.golang.org/protobuf/types/known/timestamppb \
-		./internal/apivalidation
+		--validation-extensions-file=./.validation-extensions.yaml \
+		./internal/apivalidation ./internal/apivalidationtest
 
 ## --------------------------------------
 ## Test & Verification Targets
