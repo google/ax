@@ -39,6 +39,7 @@ message Gateway {
   string kind = 2;
   // +k8s:required
   ObjectMeta metadata = 3;
+  // +k8s:optional
   GatewaySpec spec = 4;
 }
 
@@ -54,7 +55,9 @@ message GatewaySpec {
   // ingress model. Once settled, GatewaySpec will import Substrate's ingress
   // proto directly.
   //
-  // +k8s:eachVal=+k8s:opaqueType # a Substrate type, validated by hand
+  // +k8s:optional
+  // +k8s:eachVal=+k8s:opaqueType # a Substrate type
+  // +k8s:customValidation # one kind per rule, no hostname or credential that AX denies, ports on passthrough
   repeated substrate.ateapi.v1.EgressRule egress = 1;
 }
 

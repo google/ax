@@ -92,7 +92,8 @@ type Gateway struct {
 	ApiVersion string                 `protobuf:"bytes,1,opt,name=api_version,json=apiVersion,proto3" json:"api_version,omitempty"`
 	Kind       string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
 	// +k8s:required
-	Metadata      *ObjectMeta  `protobuf:"bytes,3,opt,name=metadata,proto3" json:"metadata,omitempty"`
+	Metadata *ObjectMeta `protobuf:"bytes,3,opt,name=metadata,proto3" json:"metadata,omitempty"`
+	// +k8s:optional
 	Spec          *GatewaySpec `protobuf:"bytes,4,opt,name=spec,proto3" json:"spec,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -169,7 +170,9 @@ type GatewaySpec struct {
 	// ingress model. Once settled, GatewaySpec will import Substrate's ingress
 	// proto directly.
 	//
-	// +k8s:eachVal=+k8s:opaqueType # a Substrate type, validated by hand
+	// +k8s:optional
+	// +k8s:eachVal=+k8s:opaqueType # a Substrate type
+	// +k8s:customValidation # one kind per rule, no hostname or credential that AX denies, ports on passthrough
 	Egress        []*v1.EgressRule `protobuf:"bytes,1,rep,name=egress,proto3" json:"egress,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
