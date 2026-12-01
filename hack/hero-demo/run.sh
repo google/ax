@@ -28,7 +28,6 @@
 #   AX_BIN          ax CLI to use (default: ax on PATH, else ./bin/ax)
 #   RUN_LIVE_STEPS  1 to call the AX server (default: 0)
 #   STARTER_IMAGE   Starter image digest override for Step 3 / Step 5
-#   STUDIO_URL      AX Studio base URL (default: http://127.0.0.1:8080)
 #   REMOTE_CONTEXT  kube context of a remote cluster for Step 5 (same as --remote-context)
 #   AX_TIMEOUT      seconds allowed per ax call in live mode (default: 300)
 
@@ -46,7 +45,6 @@ if [[ -z "${AX_BIN:-}" ]]; then
 fi
 RUN_LIVE_STEPS="${RUN_LIVE_STEPS:-0}"
 STARTER_IMAGE="${STARTER_IMAGE:-}"
-STUDIO_URL="${STUDIO_URL:-http://127.0.0.1:8080}"
 REMOTE_CONTEXT="${REMOTE_CONTEXT:-}"
 AX_TIMEOUT="${AX_TIMEOUT:-300}"
 ONLY_STEP=""
@@ -94,9 +92,9 @@ if [[ -n "${ONLY_STEP}" && ! "${ONLY_STEP}" =~ ^[1-5]$ ]]; then
 fi
 
 STEPS=(
-  "1. Local Up & Studio"
+  "1. Local Up"
   "2. Warm Workspace Snapshot"
-  "3. Starter Task, Session & Resume"
+  "3. Starter Task"
   "4. Custom Image Task"
   "5. Remote Cluster Promotion"
 )
@@ -269,33 +267,24 @@ finish_task() {
 }
 
 # ------------------------------------------------------------------------------
-# Step 1: Local Up & AX Studio
+# Step 1: Local Up
 # ------------------------------------------------------------------------------
 step1_local_up() {
   local step="${STEPS[0]}"
-  echo "==> [Step 1] Local Up & AX Studio"
+  echo "==> [Step 1] Local Up"
   if ! have_ax; then
     mark_stub "${step}" "ax CLI not found; run 'make install' or set AX_BIN"
     return
   fi
   if ! live; then
-    if "${AX_BIN}" local --help >/dev/null 2>&1; then
-      mark_stub "${step}" "ax local start ready; wire Studio health check (#543)"
-    else
-      mark_stub "${step}" "ax CLI found; wire 'ax local start' + Studio health check"
-    fi
+    mark_stub "${step}" "Set RUN_LIVE_STEPS=1 to check ax-server connectivity"
     return
   fi
   if ! ax_quiet get workspaces; then
     mark_fail "${step}" "ax-server not reachable from the current kube context"
     return
   fi
-  if curl -fsS --max-time 5 "${STUDIO_URL}/healthz" >/dev/null 2>&1; then
-    mark_pass "${step}" "ax-server reachable and AX Studio healthy at ${STUDIO_URL}"
-  else
-    # TODO(@YoyinZyc, @Raji14): Wire the AX Studio health check once Studio lands (#543).
-    mark_stub "${step}" "ax-server reachable; AX Studio not running at ${STUDIO_URL}"
-  fi
+  mark_pass "${step}" "ax-server reachable"
 }
 
 # ------------------------------------------------------------------------------
@@ -326,14 +315,25 @@ step2_warm_workspace() {
   mark_pass "${step}" "Workspace ${WORKSPACE_NAME} is Ready with a warm snapshot"
 }
 
+# verify_starter_work checks that the starter task added subtract() and passed unit tests.
+verify_starter_work() {
+  local step="$1" task_name="$2"
+  shift 2
+  local ax_flags="${*:+ $*}"
+  if ! sandbox "${task_name}" "$@" -- sh -c 'grep -q "def subtract" "${AX_WORKSPACE}/app/math_utils.py" && python3 -m unittest discover -s "${AX_WORKSPACE}/app" -p "test_*.py"' >/dev/null; then
+    mark_fail "${step}" "${task_name} did not add passing subtract() tests; see 'ax${ax_flags} ssh ${task_name}'"
+    return 1
+  fi
+}
+
 # ------------------------------------------------------------------------------
-# Step 3: Starter Task, Session & Resume
+# Step 3: Starter Task
 # ------------------------------------------------------------------------------
 step3_starter_task_session() {
   local step="${STEPS[2]}"
-  echo "==> [Step 3] Starter Task, Session & Resume"
+  echo "==> [Step 3] Starter Task"
   if ! live; then
-    mark_stub "${step}" "Set RUN_LIVE_STEPS=1 to run the starter task lifecycle"
+    mark_stub "${step}" "Set RUN_LIVE_STEPS=1 to run the starter task"
     return
   fi
   check_gateway_secret "${step}" || return
@@ -350,11 +350,11 @@ step3_starter_task_session() {
   rm -f "${tmp_manifest}"
   ((rc == 0)) || return
   finish_task "${step}" "${STARTER_TASK}" || return
+  verify_starter_work "${step}" "${STARTER_TASK}" || return
 
   # TODO(@aprajitaarora13, @itssimrank): Send a second Session turn on the
-  # same task's workspace once multi-turn input on a single task lands. Step 4
-  # shows suspend/resume.
-  mark_stub "${step}" "Turn 1 OK (agent finished with output); wire the second Session turn"
+  # same task's workspace once multi-turn input on a single task lands (#649).
+  mark_pass "${step}" "${STARTER_TASK} added subtract() and passed unit tests"
 }
 
 # ------------------------------------------------------------------------------
@@ -415,7 +415,8 @@ step5_remote_promote() {
   fi
   # The promoted task runs from the start on the remote cluster.
   finish_task "${step}" "${STARTER_TASK}" --context "${REMOTE_CONTEXT}" || return
-  mark_pass "${step}" "${STARTER_TASK} promoted to ${REMOTE_CONTEXT} and finished there with output"
+  verify_starter_work "${step}" "${STARTER_TASK}" --context "${REMOTE_CONTEXT}" || return
+  mark_pass "${step}" "${STARTER_TASK} promoted to ${REMOTE_CONTEXT} and passed unit tests"
 }
 
 FUNCS=(step1_local_up step2_warm_workspace step3_starter_task_session step4_custom_image_task step5_remote_promote)
@@ -430,11 +431,16 @@ echo ""
 echo "================================================================================"
 echo "  AX v0.1 HERO DEMO SCOREBOARD$([[ "${RUN_LIVE_STEPS}" == "1" ]] && echo " (live)")"
 echo "================================================================================"
+failed=0
 for i in "${!STEPS[@]}"; do
   if [[ -n "${ONLY_STEP}" && "${ONLY_STEP}" != "$((i + 1))" ]]; then
     continue
   fi
   step="${STEPS[$i]}"
+  if [[ "${STATUS[i + 1]}" == "🔴 FAIL" ]]; then
+    failed=1
+  fi
   printf "  %-34s | %-7s | %s\n" "${step}" "${STATUS[i + 1]}" "${NOTE[i + 1]}"
 done
 echo "================================================================================"
+exit "${failed}"
