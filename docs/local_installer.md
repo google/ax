@@ -10,7 +10,7 @@ export PATH="$HOME/.ax/bin:$PATH"
 ax version
 ```
 
-`install.sh` installs `ax` from release `AX_VERSION` into `~/.ax/bin`, verifying its SHA-256 digest, and prints the release's images. It never needs `sudo`. Without `AX_VERSION` it installs the latest stable release. To build from source instead (Go 1.27+), run `go install github.com/google/ax/cmd/ax@main`.
+`install.sh` installs `ax` from release `AX_VERSION` into `~/.ax/bin`, verifying its SHA-256 digest, and prints the release's images. It never needs `sudo`. Without `AX_VERSION` it installs the latest stable release. To build and run AX from source instead, see [development.md](development.md).
 
 ## 2. Start a local cluster
 
@@ -30,22 +30,10 @@ ax local status
 
 `ax` downloads `kind` and `kubectl` into `~/.ax/bin` if they are not on `PATH`, and switches your kubeconfig context to `ax-local`.
 
-- Release builds deploy their matching `ax-server` and `ax-runner-volume` images. Source builds need `--server-image` and `--runner-volume-image` (or `$AX_SERVER_IMAGE` and `$AX_RUNNER_VOLUME_IMAGE`).
-- Images must be public; the local cluster has no registry credentials.
+- Release builds deploy their matching `ax-server` and `ax-runner-volume` images automatically.
+- Task images must be public because the local cluster has no registry credentials.
 
 Or use [AX Studio](https://github.com/agentexecutor/studio) to do this and create tasks from a local UI.
-
-### Using Locally Built Images
-
-The local cluster can pull images from a registry container named `kind-registry` on `localhost`:
-
-```bash
-docker run -d -p 127.0.0.1:5001:5000 --name kind-registry registry:2
-make images AX_IMAGE_REPO=localhost:5001 CONTAINER_CLI=docker   # prints the AX_SERVER_IMAGE and AX_RUNNER_VOLUME_IMAGE exports to run
-ax local start --server-image "$AX_SERVER_IMAGE" --runner-volume-image "$AX_RUNNER_VOLUME_IMAGE"
-```
-
-From a checkout, `make build-local-cluster` does all of this in one step and prints the `AX_TASK_IMAGE` to use; rerun it after a change to roll out a new `ax-server`.
 
 ## 3. Run a task
 
@@ -82,7 +70,7 @@ The cluster needs Kubernetes 1.36+ (GKE 1.37+) with `ClusterTrustBundle` and `Po
 
 ```bash
 ax ctx <remote-context>
-ax install                        # same image flags as ax local start
+ax install
 ax apply -f /tmp/demo-task.yaml   # the same manifest, unchanged
 ```
 

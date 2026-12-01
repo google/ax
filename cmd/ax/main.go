@@ -20,6 +20,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"sort"
@@ -247,7 +249,7 @@ Usage:
   ax [command] [flags]
 
 Available Commands:
-  apply -f <file>         Apply resources (tasks, workspaces, gateways, models) from a file or stdin
+  apply -f <file|url>     Apply resources (tasks, workspaces, gateways, models) from a file, URL, or stdin
   get tasks               List tasks
   get task <name>         Get a specific task
   get workspaces          List workspaces
@@ -301,7 +303,7 @@ func runApply(serverURL string, atespace *string, args []string) error {
 		return err
 	}
 	if !ok {
-		return fmt.Errorf("missing required flag: -f <file>")
+		return fmt.Errorf("missing required flag: -f <file|url>")
 	}
 
 	client, conn, err := getAXClient(serverURL)
@@ -820,28 +822,90 @@ func normalizeKind(kind string) (string, error) {
 	}
 }
 
-// manifestFromArgs returns the manifest named by -f/--file (or stdin for "-").
-// ok is false when no -f flag is present.
+const (
+	manifestFetchTimeout = 30 * time.Second
+	maxManifestBytes     = 4 << 20
+)
+
+var manifestHTTPClient = &http.Client{
+	Timeout:       manifestFetchTimeout,
+	CheckRedirect: checkManifestRedirect,
+}
+
+func checkManifestRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	if len(via) > 0 && strings.EqualFold(via[len(via)-1].URL.Scheme, "https") && !strings.EqualFold(req.URL.Scheme, "https") {
+		return fmt.Errorf("refusing redirect from https to %q", req.URL.Scheme)
+	}
+	return nil
+}
+
+// manifestFromArgs returns the manifest named by -f/--file (a file path,
+// http/https URL, or "-" for stdin). ok is false when no -f flag is present.
 func manifestFromArgs(args []string) (data []byte, ok bool, err error) {
 	for i := 0; i < len(args); i++ {
 		if args[i] != "-f" && args[i] != "--file" {
 			continue
 		}
 		if i+1 >= len(args) {
-			return nil, true, errors.New("-f requires a file path (or - for stdin)")
+			return nil, true, errors.New("-f requires a file path, URL, or - for stdin")
 		}
 		path := args[i+1]
-		if path == "-" {
-			data, err = io.ReadAll(os.Stdin)
-		} else {
-			data, err = os.ReadFile(path)
-		}
+		data, err = readManifest(path)
 		if err != nil {
-			return nil, true, fmt.Errorf("reading %s: %w", path, err)
+			return nil, true, fmt.Errorf("reading %s: %w", manifestSourceLabel(path), err)
 		}
 		return data, true, nil
 	}
 	return nil, false, nil
+}
+
+func manifestSourceLabel(path string) string {
+	if isManifestURL(path) {
+		if u, err := url.Parse(path); err == nil {
+			return u.Redacted()
+		}
+	}
+	return path
+}
+
+func readManifest(path string) ([]byte, error) {
+	switch {
+	case path == "-":
+		return io.ReadAll(os.Stdin)
+	case isManifestURL(path):
+		return fetchManifest(path)
+	default:
+		return os.ReadFile(path)
+	}
+}
+
+func isManifestURL(path string) bool {
+	return (len(path) >= 7 && strings.EqualFold(path[:7], "http://")) ||
+		(len(path) >= 8 && strings.EqualFold(path[:8], "https://"))
+}
+
+func fetchManifest(rawURL string) ([]byte, error) {
+	resp, err := manifestHTTPClient.Get(rawURL)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("unexpected HTTP status %s", strings.TrimSpace(resp.Status))
+	}
+	// Read one byte past maxManifestBytes so oversized bodies fail instead of
+	// silently truncating mid-stream.
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxManifestBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxManifestBytes {
+		return nil, fmt.Errorf("manifest exceeds %d bytes", maxManifestBytes)
+	}
+	return data, nil
 }
 
 // lifecycleRPCTimeout bounds suspend/resume RPCs, which wait for Substrate to
