@@ -38,9 +38,13 @@ func TestValidateAgentServiceRequests(t *testing.T) {
 			errs: apivalidation.Validate_CreateRunRequest(ctx, op, nil, &v1alpha1.CreateRunRequest{Agent: "review-bot", Steps: []*v1alpha1.Step{step}}, nil),
 		},
 		{
-			name: "create missing agent and steps",
-			errs: apivalidation.Validate_CreateRunRequest(ctx, op, nil, &v1alpha1.CreateRunRequest{}, nil),
-			want: field.ErrorList{field.Required(field.NewPath("agent"), ""), field.Required(field.NewPath("steps"), "")},
+			name: "create for the default agent",
+			errs: apivalidation.Validate_CreateRunRequest(ctx, op, nil, &v1alpha1.CreateRunRequest{Steps: []*v1alpha1.Step{step}}, nil),
+		},
+		{
+			name: "create missing steps",
+			errs: apivalidation.Validate_CreateRunRequest(ctx, op, nil, &v1alpha1.CreateRunRequest{Agent: "review-bot"}, nil),
+			want: field.ErrorList{field.Required(field.NewPath("steps"), "")},
 		},
 		{
 			name: "get missing id",

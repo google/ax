@@ -235,6 +235,22 @@ func resultStep(r *v1alpha1.FunctionResultStep) *v1alpha1.Step {
 	return &v1alpha1.Step{Type: &v1alpha1.Step_FunctionResult{FunctionResult: r}}
 }
 
+func TestRun_DefaultAgent(t *testing.T) {
+	g := &fakeGemini{t: t, respond: reply(http.StatusOK, `{"status": "completed", "steps": []}`)}
+	agents := staticResolver{"default/": {Model: "gemini-default", APIKey: "key-0"}}
+	s := NewServer(agents, memory.NewStore(), WithBaseURL("https://gemini.test"), WithHTTPClient(&http.Client{Transport: g}))
+	run, err := runToEnd(t, s, &v1alpha1.CreateRunRequest{Steps: []*v1alpha1.Step{userText("Hi.")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.GetState() != v1alpha1.RunState_RUN_STATE_COMPLETED || run.GetAgent() != "" {
+		t.Errorf("run = %v, want COMPLETED for the default agent", run)
+	}
+	if got := g.requests()[0]["model"]; got != "gemini-default" || g.keys[0] != "key-0" {
+		t.Errorf("Gemini model = %v with key %q, want the default agent's", got, g.keys[0])
+	}
+}
+
 func TestRun_FunctionCallAndResults(t *testing.T) {
 	s, g := newTestServer(t, func(body map[string]any) (int, string) {
 		if len(body["input"].([]any)) == 1 {
@@ -466,7 +482,6 @@ func TestRequestErrors(t *testing.T) {
 		wantCode codes.Code
 		wantMsg  string
 	}{
-		{"no agent", create(&v1alpha1.CreateRunRequest{Steps: hi}), codes.InvalidArgument, "agent"},
 		{"no steps", create(&v1alpha1.CreateRunRequest{Agent: "bot"}), codes.InvalidArgument, "steps"},
 		{"untyped step", create(&v1alpha1.CreateRunRequest{Agent: "bot", Steps: []*v1alpha1.Step{{}}}), codes.InvalidArgument, "no type"},
 		{"ends with model output", create(&v1alpha1.CreateRunRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi."), output}}), codes.InvalidArgument, "the last step is model_output"},

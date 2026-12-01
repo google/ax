@@ -12,15 +12,22 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Command agent chats with an Agent over AgentService.
+// Command agent chats with an agent over AgentService.
 //
 // It reaches ax-server the way the ax CLI does, through the port-forward of
 // the current kubeconfig context. The first message creates a run, and each
 // later message continues it with SubmitInputSteps; after each, it polls the
 // run and prints the agent's text as steps are added.
 //
+// Without -agent, it chats with the default agent, which needs only the API
+// key:
+//
 //	kubectl create secret generic gemini-api-secret \
 //	  --from-literal=GEMINI_API_KEY="$GEMINI_API_KEY"
+//	go run ./examples/agent
+//
+// To chat with the Agent in agent.yaml instead:
+//
 //	ax apply -f examples/agent/agent.yaml
 //	go run ./examples/agent -agent test-agent
 //
@@ -44,7 +51,7 @@ import (
 
 func main() {
 	var (
-		agent     = flag.String("agent", "test-agent", "name of the Agent")
+		agent     = flag.String("agent", "", "name of the Agent (default: the default agent)")
 		atespace  = flag.String("atespace", "default", "atespace of the Agent")
 		kubeCtx   = flag.String("context", "", "kubeconfig context (default: current context)")
 		serverURL = flag.String("server", "", "ax-server address, such as http://127.0.0.1:8080, instead of a port-forward")

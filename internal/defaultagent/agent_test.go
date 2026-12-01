@@ -94,6 +94,38 @@ func TestStoreResolver(t *testing.T) {
 	}
 }
 
+func TestStoreResolver_DefaultAgent(t *testing.T) {
+	ctx := context.Background()
+	st := memory.NewStore()
+	if err := st.SaveModel(ctx, &v1alpha1.Model{
+		Metadata: &v1alpha1.ObjectMeta{Name: "default-model", Atespace: "team"},
+		Spec:     &v1alpha1.ModelSpec{Provider: "google", Model: "gemini-3.8-pro", SecretKey: &v1alpha1.SecretKeyRef{Name: "keys", Key: "gemini"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r := &StoreResolver{Store: st, Secret: func(_ context.Context, namespace, name, key string) (string, error) {
+		return namespace + "/" + name + "/" + key, nil
+	}}
+	tests := []struct {
+		atespace string
+		want     *Agent
+	}{
+		// The atespace's default-model.
+		{"team", &Agent{Model: "gemini-3.8-pro", APIKey: "team/keys/gemini"}},
+		// No default-model: the default model and Secret.
+		{"default", &Agent{Model: "gemini-3.8-flash", APIKey: "default/gemini-api-secret/GEMINI_API_KEY"}},
+	}
+	for _, tt := range tests {
+		got, err := r.ResolveAgent(ctx, tt.atespace, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("ResolveAgent(%q, \"\") = %+v, want %+v", tt.atespace, got, tt.want)
+		}
+	}
+}
+
 func TestSnakeCase(t *testing.T) {
 	for in, want := range map[string]string{
 		"maxOutputTokens": "max_output_tokens",

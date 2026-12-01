@@ -110,7 +110,7 @@ type Run struct {
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// Atespace of the run and its Agent.
 	Atespace string `protobuf:"bytes,2,opt,name=atespace,proto3" json:"atespace,omitempty"`
-	// Name of the Agent (its metadata.name).
+	// Name of the Agent (its metadata.name), or empty for the default agent.
 	Agent string   `protobuf:"bytes,3,opt,name=agent,proto3" json:"agent,omitempty"`
 	State RunState `protobuf:"varint,4,opt,name=state,proto3,enum=ax.v1alpha1.RunState" json:"state,omitempty"`
 	// Steps added during the run, in order, from GetRunRequest.step_offset on:
@@ -936,8 +936,9 @@ type CreateRunRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Atespace of the Agent.
 	Atespace string `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
-	// Name of the Agent (its metadata.name).
-	// +k8s:required
+	// Name of the Agent (its metadata.name). Empty means the default agent,
+	// which uses the atespace's "default-model" Model, or gemini-3.8-flash with
+	// the API key in Secret gemini-api-secret if there is no such Model.
 	Agent string `protobuf:"bytes,2,opt,name=agent,proto3" json:"agent,omitempty"`
 	// The conversation so far, oldest first. It ends with a user_input step,
 	// or with a function_result step for each function_call at its end.

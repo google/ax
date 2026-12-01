@@ -15,9 +15,9 @@ to `AX` on the same gRPC port (`cmd/ax-server/main.go`).
 
 A run is long-running. There are four RPCs:
 - **`CreateRun`:** starts the agent on `steps` and returns the run at once,
-  in `RUNNING`. It takes `agent` (required), `atespace` (defaults to
-  `default`), `steps` (required), and `functions`, which are the client's
-  function declarations.
+  in `RUNNING`. It takes `agent`, `atespace` (defaults to `default`), `steps`
+  (required), and `functions`, which are the client's function declarations.
+  An empty `agent` is the default agent (see below).
 - **`GetRun`:** returns the run. With `step_offset`, it returns only
   `steps[step_offset:]`, and `step_count` is the total. Clients poll it with
   the number of steps they already have until the state is no longer
@@ -63,7 +63,7 @@ conversation so far instead.
 
 `CreateRun` rejects a request with `InvalidArgument`, before it calls the
 model, when:
-- `agent` or `steps` is missing;
+- `steps` is missing;
 - a step has no type;
 - the last step is not `user_input` or `function_result`;
 - a `function_call` has no `function_result`, or a `function_result`
@@ -118,6 +118,10 @@ on the Gemini Interactions API (`POST /v1beta/interactions`):
     instruction instead.
   - The API key comes from the `spec.model.secretKey` Secret in the
     atespace.
+  - The empty name is the **default agent**. It needs no Agent resource:
+    - it uses the atespace's `default-model` Model, as Tasks do;
+    - if there is no such Model, it uses `gemini-3.8-flash`, with the key
+      in Secret `gemini-api-secret`.
 - **No MCP yet:** the agent does not run MCP tools, so it never produces the
   two MCP steps. They are accepted as history. Running them means looping
   over model turns until the model answers or calls a client function; that

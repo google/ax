@@ -56,7 +56,7 @@ message Run {
   string id = 1;
   // Atespace of the run and its Agent.
   string atespace = 2;
-  // Name of the Agent (its metadata.name).
+  // Name of the Agent (its metadata.name), or empty for the default agent.
   string agent = 3;
   RunState state = 4;
   // Steps added during the run, in order, from GetRunRequest.step_offset on:
@@ -175,8 +175,9 @@ message FunctionDeclaration {
 message CreateRunRequest {
   // Atespace of the Agent.
   string atespace = 1;
-  // Name of the Agent (its metadata.name).
-  // +k8s:required
+  // Name of the Agent (its metadata.name). Empty means the default agent,
+  // which uses the atespace's "default-model" Model, or gemini-3.8-flash with
+  // the API key in Secret gemini-api-secret if there is no such Model.
   string agent = 2;
   // The conversation so far, oldest first. It ends with a user_input step,
   // or with a function_result step for each function_call at its end.
