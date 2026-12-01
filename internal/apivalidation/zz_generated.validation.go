@@ -193,6 +193,47 @@ func Validate_Gateway(
 	return errs
 }
 
+// Validate_GatewayRef validates an instance of GatewayRef according
+// to declarative validation rules in the API schema.
+func Validate_GatewayRef(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.GatewayRef) (errs field.ErrorList) {
+
+	{ // field v1alpha1.GatewayRef.Name
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			if e := validate.ShortName(ctx, op, fldPath, obj, oldObj); len(e) != 0 {
+				errs = append(errs, e...)
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.GatewayRef) *string {
+				return &oldObj.Name
+			})
+		errs = append(errs, fn(fldPath.Child("name"), &obj.Name, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
 // Validate_Model validates an instance of Model according
 // to declarative validation rules in the API schema.
 func Validate_Model(
@@ -779,7 +820,37 @@ func Validate_TaskSpec(
 	// field v1alpha1.TaskSpec.Debug has no validation
 	// field v1alpha1.TaskSpec.Config has no validation
 	// field v1alpha1.TaskSpec.Goal has no validation
-	// field v1alpha1.TaskSpec.Gateway has no validation
+
+	{ // field v1alpha1.TaskSpec.Gateway
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.GatewayRef,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_GatewayRef(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.TaskSpec) *v1alpha1.GatewayRef {
+				return oldObj.Gateway
+			})
+		errs = append(errs, fn(fldPath.Child("gateway"), obj.Gateway, oldVal, oldObj != nil)...)
+	}
+
 	// field v1alpha1.TaskSpec.SessionId has no validation
 	return errs
 }
@@ -983,6 +1054,50 @@ func Validate_Workspace(
 	return errs
 }
 
+// Validate_WorkspaceSetup validates an instance of WorkspaceSetup according
+// to declarative validation rules in the API schema.
+func Validate_WorkspaceSetup(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.WorkspaceSetup) (errs field.ErrorList) {
+
+	// field v1alpha1.WorkspaceSetup.Git has no validation
+	// field v1alpha1.WorkspaceSetup.Files has no validation
+	// field v1alpha1.WorkspaceSetup.Skills has no validation
+	// field v1alpha1.WorkspaceSetup.Commands has no validation
+
+	{ // field v1alpha1.WorkspaceSetup.Gateway
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.GatewayRef,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_GatewayRef(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.WorkspaceSetup) *v1alpha1.GatewayRef {
+				return oldObj.Gateway
+			})
+		errs = append(errs, fn(fldPath.Child("gateway"), obj.Gateway, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
 // Validate_WorkspaceSpec validates an instance of WorkspaceSpec according
 // to declarative validation rules in the API schema.
 func Validate_WorkspaceSpec(
@@ -1021,6 +1136,35 @@ func Validate_WorkspaceSpec(
 		errs = append(errs, fn(fldPath.Child("profile"), obj.Profile, oldVal, oldObj != nil)...)
 	}
 
-	// field v1alpha1.WorkspaceSpec.Setup has no validation
+	{ // field v1alpha1.WorkspaceSpec.Setup
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.WorkspaceSetup,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_WorkspaceSetup(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.WorkspaceSpec) *v1alpha1.WorkspaceSetup {
+				return oldObj.Setup
+			})
+		errs = append(errs, fn(fldPath.Child("setup"), obj.Setup, oldVal, oldObj != nil)...)
+	}
+
 	return errs
 }

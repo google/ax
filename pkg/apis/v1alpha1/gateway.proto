@@ -25,6 +25,8 @@ option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
 
 // GatewayRef binds a Task to at most one Gateway in the same atespace.
 message GatewayRef {
+  // +k8s:required
+  // +k8s:format=k8s-short-name
   string name = 1;
 }
 

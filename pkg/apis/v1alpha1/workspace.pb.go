@@ -192,6 +192,8 @@ type WorkspaceSpec struct {
 	Profile *Profile `protobuf:"bytes,2,opt,name=profile,proto3" json:"profile,omitempty"`
 	// Setup steps executed once in a setup actor and captured into the workspace
 	// snapshot.
+	//
+	// +k8s:optional
 	Setup         *WorkspaceSetup `protobuf:"bytes,3,opt,name=setup,proto3" json:"setup,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -265,6 +267,8 @@ type WorkspaceSetup struct {
 	// Optional Gateway granted ONLY to the temporary setup actor during pre-warm
 	// (e.g. private git repo credentials, package registries). Task actors never
 	// inherit setup.gateway and must explicitly bind their own gateway.
+	//
+	// +k8s:optional
 	Gateway       *GatewayRef `protobuf:"bytes,5,opt,name=gateway,proto3" json:"gateway,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

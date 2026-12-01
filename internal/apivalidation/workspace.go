@@ -65,9 +65,6 @@ func validateSetup(setup *v1alpha1.WorkspaceSetup, profile *v1alpha1.Profile) er
 	if err := validateSkills(setup.GetSkills()); err != nil {
 		return err
 	}
-	if err := validateGatewayRef("spec.setup.gateway", setup.GetGateway()); err != nil {
-		return err
-	}
 	if (len(setup.GetGit()) > 0 || len(setup.GetFiles()) > 0 || setup.GetSkills() != nil || len(setup.GetCommands()) > 0) && !ProfileNamesImage(profile) {
 		return fmt.Errorf("spec.profile: image or ateTemplate.name is required when spec.setup has steps")
 	}

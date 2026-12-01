@@ -18,10 +18,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/google/ax/internal/apivalidation"
 	"github.com/google/ax/internal/controller"
 	"github.com/google/ax/pkg/apis/v1alpha1"
 	ateapipb "go.ate.dev/substrate/api/ateapi/v1"
+	"k8s.io/apimachinery/pkg/api/validate/content"
 )
 
 func TestEffectiveProfile(t *testing.T) {
@@ -143,7 +143,7 @@ func TestResolveProfileTemplate(t *testing.T) {
 	if !strings.HasPrefix(n1, "ax-") || len(n1) != 19 {
 		t.Fatalf("unexpected template name format %q", n1)
 	}
-	if err := apivalidation.ValidateName(n1); err != nil {
+	if err := content.IsDNS1123Label(n1); len(err) > 0 {
 		t.Fatalf("template name %q is not a valid RFC 1123 name: %v", n1, err)
 	}
 	if tmpl1.GetSnapshotConfig().GetPreferredFidelity() != controller.DefaultProfileSnapshotFidelity {

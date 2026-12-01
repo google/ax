@@ -16,10 +16,7 @@ package apivalidation
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"reflect"
-	"regexp"
 
 	"github.com/google/ax/internal/resources"
 	"github.com/google/ax/pkg/apis/v1alpha1"
@@ -49,30 +46,6 @@ func toErrorList(fldPath *field.Path, err error) field.ErrorList {
 		return nil
 	}
 	return field.ErrorList{field.Invalid(fldPath, field.OmitValueType{}, err.Error())}
-}
-
-// Resource names.
-//
-// A resource's name and atespace become Substrate resource names (the task's
-// actor and ActorTemplate, and the atespace itself), which must be lowercase
-// RFC 1123 labels. Checking them at apply time reports a bad name before
-// Agent Substrate refuses it.
-
-// MaxNameLength is the longest name or atespace a resource may have.
-const MaxNameLength = 63
-
-var nameRegexp = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
-
-// ValidateName reports whether s can be used as a resource name or atespace: a
-// lowercase RFC 1123 label of at most MaxNameLength characters.
-func ValidateName(s string) error {
-	if s == "" {
-		return errors.New("must not be empty")
-	}
-	if len(s) > MaxNameLength || !nameRegexp.MatchString(s) {
-		return fmt.Errorf("must be a lowercase RFC 1123 label: at most %d lowercase alphanumeric characters or '-', starting and ending with an alphanumeric character", MaxNameLength)
-	}
-	return nil
 }
 
 // Resource requirements.
@@ -124,14 +97,4 @@ func ValidateCustom_Profile(_ context.Context, _ operation.Operation, fldPath *f
 // true exactly when p is set.
 func ProfileNamesImage(p *v1alpha1.Profile) bool {
 	return p.GetImage() != "" || p.GetAteTemplate().GetName() != ""
-}
-
-func validateGatewayRef(field string, ref *v1alpha1.GatewayRef) error {
-	if ref == nil {
-		return nil
-	}
-	if err := ValidateName(ref.GetName()); err != nil {
-		return fmt.Errorf("%s.name: invalid value %q: %w", field, ref.GetName(), err)
-	}
-	return nil
 }

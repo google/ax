@@ -66,6 +66,8 @@ message WorkspaceSpec {
 
   // Setup steps executed once in a setup actor and captured into the workspace
   // snapshot.
+  //
+  // +k8s:optional
   WorkspaceSetup setup = 3;
 }
 
@@ -89,6 +91,8 @@ message WorkspaceSetup {
   // Optional Gateway granted ONLY to the temporary setup actor during pre-warm
   // (e.g. private git repo credentials, package registries). Task actors never
   // inherit setup.gateway and must explicitly bind their own gateway.
+  //
+  // +k8s:optional
   GatewayRef gateway = 5;
 }
 

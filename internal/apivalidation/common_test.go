@@ -25,42 +25,6 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation/field"
 )
 
-func TestValidateName(t *testing.T) {
-	valid := []string{
-		"a",
-		"0",
-		"task123",
-		"my-task",
-		"a-b-c",
-		"123-abc",
-		strings.Repeat("a", 63),
-	}
-	for _, name := range valid {
-		if err := apivalidation.ValidateName(name); err != nil {
-			t.Errorf("ValidateName(%q) = %v, want nil", name, err)
-		}
-	}
-
-	invalid := []string{
-		"",
-		"Task-With-Caps",
-		"my_task",
-		"my.task",
-		"-leading-dash",
-		"trailing-dash-",
-		"with space",
-		"tab\tchar",
-		"ünïcödé",
-		"slash/name",
-		strings.Repeat("a", 64),
-	}
-	for _, name := range invalid {
-		if err := apivalidation.ValidateName(name); err == nil {
-			t.Errorf("ValidateName(%q) = nil, want error", name)
-		}
-	}
-}
-
 func TestValidateObjectMeta(t *testing.T) {
 	invalid := func(name string) field.ErrorList {
 		return field.ErrorList{field.Invalid(field.NewPath(name), nil, "").WithOrigin("format=k8s-short-name")}

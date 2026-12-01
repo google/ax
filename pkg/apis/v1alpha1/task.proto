@@ -87,6 +87,8 @@ message TaskSpec {
   // edits or deletes of the gateway don't change existing tasks, and binding a
   // missing gateway fails). A task without a Gateway has no external network
   // access.
+  //
+  // +k8s:optional
   GatewayRef gateway = 8;
 
   // Logical multi-turn session / conversation thread ID. Defaults to

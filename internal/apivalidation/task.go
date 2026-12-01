@@ -67,9 +67,6 @@ func validateTask(t *v1alpha1.Task) error {
 			return fmt.Errorf("spec.workspace: path %q must be absolute", p)
 		}
 	}
-	if err := validateGatewayRef("spec.gateway", spec.GetGateway()); err != nil {
-		return err
-	}
 	if err := ValidateTaskConfig(spec); err != nil {
 		return err
 	}
