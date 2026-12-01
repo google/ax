@@ -61,6 +61,16 @@ message AgentSpec {
   GatewayRef gateway = 6;
 }
 
+// AgentRef refers to an Agent.
+message AgentRef {
+  // Name of the Agent (its metadata.name). Empty means the default agent,
+  // which uses the atespace's "default-model" Model, or gemini-3.8-flash with
+  // the API key in Secret gemini-api-secret if there is no such Model.
+  string name = 1;
+  // Atespace of the Agent. Defaults to "default".
+  string atespace = 2;
+}
+
 // --- RPC Request & Response Messages ---
 
 message GetAgentRequest {

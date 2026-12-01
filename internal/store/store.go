@@ -79,6 +79,8 @@ type Store interface {
 	// stored version is still rec.Version, and increments rec.Version. It
 	// returns ErrConflict if the execution was updated since rec was read.
 	UpdateExecution(ctx context.Context, rec *ExecutionRecord) error
+	// DeleteExecution returns ErrNotFound if the execution does not exist.
+	DeleteExecution(ctx context.Context, atespace, id string) error
 	// ListExecutions returns the executions in state, across all atespaces.
 	ListExecutions(ctx context.Context, state v1alpha1.ExecutionState) ([]*ExecutionRecord, error)
 

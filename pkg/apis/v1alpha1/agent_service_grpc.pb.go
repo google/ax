@@ -38,6 +38,7 @@ const (
 	AgentService_StreamExecution_FullMethodName = "/ax.v1alpha1.AgentService/StreamExecution"
 	AgentService_SubmitInputs_FullMethodName    = "/ax.v1alpha1.AgentService/SubmitInputs"
 	AgentService_CancelExecution_FullMethodName = "/ax.v1alpha1.AgentService/CancelExecution"
+	AgentService_DeleteExecution_FullMethodName = "/ax.v1alpha1.AgentService/DeleteExecution"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -74,6 +75,8 @@ type AgentServiceClient interface {
 	SubmitInputs(ctx context.Context, in *SubmitInputsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// Cancels an execution that is RUNNING or in REQUIRES_ACTION.
 	CancelExecution(ctx context.Context, in *CancelExecutionRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// Deletes an execution and its steps. A RUNNING execution is stopped.
+	DeleteExecution(ctx context.Context, in *DeleteExecutionRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 }
 
 type agentServiceClient struct {
@@ -133,6 +136,16 @@ func (c *agentServiceClient) CancelExecution(ctx context.Context, in *CancelExec
 	return out, nil
 }
 
+func (c *agentServiceClient) DeleteExecution(ctx context.Context, in *DeleteExecutionRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, AgentService_DeleteExecution_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -167,6 +180,8 @@ type AgentServiceServer interface {
 	SubmitInputs(context.Context, *SubmitInputsRequest) (*emptypb.Empty, error)
 	// Cancels an execution that is RUNNING or in REQUIRES_ACTION.
 	CancelExecution(context.Context, *CancelExecutionRequest) (*emptypb.Empty, error)
+	// Deletes an execution and its steps. A RUNNING execution is stopped.
+	DeleteExecution(context.Context, *DeleteExecutionRequest) (*emptypb.Empty, error)
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -188,6 +203,9 @@ func (UnimplementedAgentServiceServer) SubmitInputs(context.Context, *SubmitInpu
 }
 func (UnimplementedAgentServiceServer) CancelExecution(context.Context, *CancelExecutionRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method CancelExecution not implemented")
+}
+func (UnimplementedAgentServiceServer) DeleteExecution(context.Context, *DeleteExecutionRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteExecution not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -275,6 +293,24 @@ func _AgentService_CancelExecution_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_DeleteExecution_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteExecutionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).DeleteExecution(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_DeleteExecution_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).DeleteExecution(ctx, req.(*DeleteExecutionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -293,6 +329,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CancelExecution",
 			Handler:    _AgentService_CancelExecution_Handler,
+		},
+		{
+			MethodName: "DeleteExecution",
+			Handler:    _AgentService_DeleteExecution_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

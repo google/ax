@@ -136,7 +136,7 @@ func (s *Server) Resume(ctx context.Context) error {
 		return fmt.Errorf("listing running executions: %w", err)
 	}
 	for _, rec := range recs {
-		s.start(rec.Execution.GetAtespace(), rec.Execution.GetId())
+		s.start(rec.Execution.GetAgent().GetAtespace(), rec.Execution.GetId())
 	}
 	return nil
 }
@@ -169,8 +169,12 @@ func (s *Server) CreateExecution(ctx context.Context, req *v1alpha1.CreateExecut
 		return nil, status.Errorf(codes.InvalidArgument, "steps: %v", err)
 	}
 	req = proto.CloneOf(req)
-	req.Atespace = atespaceOrDefault(req.GetAtespace())
-	if _, err := s.agents.ResolveAgent(ctx, req.GetAtespace(), req.GetAgent()); err != nil {
+	agent := &v1alpha1.AgentRef{
+		Name:     req.GetAgent().GetName(),
+		Atespace: atespaceOrDefault(req.GetAgent().GetAtespace()),
+	}
+	req.Agent = agent
+	if _, err := s.agents.ResolveAgent(ctx, agent.GetAtespace(), agent.GetName()); err != nil {
 		return nil, err
 	}
 	now := timestamppb.New(s.now())
@@ -178,8 +182,7 @@ func (s *Server) CreateExecution(ctx context.Context, req *v1alpha1.CreateExecut
 		Request: req,
 		Execution: &v1alpha1.Execution{
 			Id:         uuid.NewString(),
-			Atespace:   req.GetAtespace(),
-			Agent:      req.GetAgent(),
+			Agent:      proto.CloneOf(agent),
 			State:      v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING,
 			CreateTime: now,
 			UpdateTime: now,
@@ -188,7 +191,7 @@ func (s *Server) CreateExecution(ctx context.Context, req *v1alpha1.CreateExecut
 	if err := s.executions.CreateExecution(ctx, rec); err != nil {
 		return nil, status.Errorf(codes.Internal, "creating execution: %v", err)
 	}
-	s.start(rec.Execution.GetAtespace(), rec.Execution.GetId())
+	s.start(rec.Execution.GetAgent().GetAtespace(), rec.Execution.GetId())
 	return view(rec.Execution, 0), nil
 }
 
@@ -299,8 +302,8 @@ func (s *Server) SubmitInputs(ctx context.Context, req *v1alpha1.SubmitInputsReq
 	if err := s.executions.UpdateExecution(ctx, rec); err != nil {
 		return nil, updateError(req.GetId(), err)
 	}
-	s.notify(executionKey(rec.Execution.GetAtespace(), rec.Execution.GetId()))
-	s.start(rec.Execution.GetAtespace(), rec.Execution.GetId())
+	s.notify(executionKey(rec.Execution.GetAgent().GetAtespace(), rec.Execution.GetId()))
+	s.start(rec.Execution.GetAgent().GetAtespace(), rec.Execution.GetId())
 	return &emptypb.Empty{}, nil
 }
 
@@ -330,7 +333,7 @@ func (s *Server) CancelExecution(ctx context.Context, req *v1alpha1.CancelExecut
 		if err != nil {
 			return nil, updateError(req.GetId(), err)
 		}
-		key := executionKey(rec.Execution.GetAtespace(), rec.Execution.GetId())
+		key := executionKey(rec.Execution.GetAgent().GetAtespace(), rec.Execution.GetId())
 		s.mu.Lock()
 		if cancel, ok := s.running[key]; ok {
 			cancel()
@@ -339,6 +342,31 @@ func (s *Server) CancelExecution(ctx context.Context, req *v1alpha1.CancelExecut
 		s.notify(key)
 		return &emptypb.Empty{}, nil
 	}
+}
+
+// DeleteExecution implements v1alpha1.AgentServiceServer.
+func (s *Server) DeleteExecution(ctx context.Context, req *v1alpha1.DeleteExecutionRequest) (*emptypb.Empty, error) {
+	if err := invalid(apivalidation.Validate_DeleteExecutionRequest(ctx, createOp, nil, req, nil)); err != nil {
+		return nil, err
+	}
+	atespace := atespaceOrDefault(req.GetAtespace())
+	err := s.executions.DeleteExecution(ctx, atespace, req.GetId())
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, status.Errorf(codes.NotFound, "execution %q not found", req.GetId())
+	}
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "deleting execution %q: %v", req.GetId(), err)
+	}
+	// Stop the execution's turn, if this server runs it, and end the streams
+	// following it. A turn another replica runs finds it gone when it saves.
+	key := executionKey(atespace, req.GetId())
+	s.mu.Lock()
+	if cancel, ok := s.running[key]; ok {
+		cancel()
+	}
+	s.mu.Unlock()
+	s.notify(key)
+	return &emptypb.Empty{}, nil
 }
 
 func (s *Server) getExecution(ctx context.Context, atespace, id string) (*store.ExecutionRecord, error) {
@@ -386,6 +414,9 @@ func (s *Server) start(atespace, id string) {
 // the meantime, for example because it was cancelled.
 func (s *Server) execute(ctx context.Context, atespace, id string) {
 	rec, err := s.executions.GetExecution(ctx, atespace, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return // deleted
+	}
 	if err != nil {
 		slog.Error("reading execution", "atespace", atespace, "execution", id, "error", err)
 		return
@@ -409,7 +440,10 @@ func (s *Server) execute(ctx context.Context, atespace, id string) {
 	}
 	rec.Execution.UpdateTime = timestamppb.New(s.now())
 	if err := s.executions.UpdateExecution(ctx, rec); err != nil {
-		if !errors.Is(err, store.ErrConflict) {
+		// A conflict means the execution changed meanwhile, for example was
+		// cancelled; not found means it was deleted. Either way, the turn's
+		// result is dropped.
+		if !errors.Is(err, store.ErrConflict) && !errors.Is(err, store.ErrNotFound) {
 			slog.Error("saving execution", "atespace", atespace, "execution", id, "error", err)
 		}
 		return
@@ -420,7 +454,7 @@ func (s *Server) execute(ctx context.Context, atespace, id string) {
 // turn calls the model on the execution's conversation, retrying with backoff
 // while it is Unavailable.
 func (s *Server) turn(ctx context.Context, rec *store.ExecutionRecord) (*geminiResult, error) {
-	agent, err := s.agents.ResolveAgent(ctx, rec.Execution.GetAtespace(), rec.Execution.GetAgent())
+	agent, err := s.agents.ResolveAgent(ctx, rec.Execution.GetAgent().GetAtespace(), rec.Execution.GetAgent().GetName())
 	if err != nil {
 		return nil, err
 	}

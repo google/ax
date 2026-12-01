@@ -113,9 +113,8 @@ func (c *chat) send(ctx context.Context, msg string) error {
 	}}}
 	if c.executionID == "" {
 		created, err := c.client.CreateExecution(ctx, &v1alpha1.CreateExecutionRequest{
-			Atespace: c.atespace,
-			Agent:    c.agent,
-			Steps:    []*v1alpha1.Step{user},
+			Agent: &v1alpha1.AgentRef{Name: c.agent, Atespace: c.atespace},
+			Steps: []*v1alpha1.Step{user},
 		})
 		if err != nil {
 			return err

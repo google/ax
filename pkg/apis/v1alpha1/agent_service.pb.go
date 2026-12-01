@@ -107,26 +107,24 @@ func (ExecutionState) EnumDescriptor() ([]byte, []int) {
 // Execution is the agent working on a conversation.
 type Execution struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Server-assigned ID, unique within the atespace.
+	// Server-assigned ID, unique within the agent's atespace.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// Atespace of the execution and its Agent.
-	Atespace string `protobuf:"bytes,2,opt,name=atespace,proto3" json:"atespace,omitempty"`
-	// Name of the Agent (its metadata.name), or empty for the default agent.
-	Agent string         `protobuf:"bytes,3,opt,name=agent,proto3" json:"agent,omitempty"`
-	State ExecutionState `protobuf:"varint,4,opt,name=state,proto3,enum=ax.v1alpha1.ExecutionState" json:"state,omitempty"`
+	// Agent the execution runs, with its atespace set.
+	Agent *AgentRef      `protobuf:"bytes,2,opt,name=agent,proto3" json:"agent,omitempty"`
+	State ExecutionState `protobuf:"varint,3,opt,name=state,proto3,enum=ax.v1alpha1.ExecutionState" json:"state,omitempty"`
 	// Steps added during the execution, in order, from
 	// StreamExecutionRequest.step_offset on: the agent's steps and the steps
 	// submitted with SubmitInputs. They follow the steps of the
 	// CreateExecutionRequest.
-	Steps []*Step `protobuf:"bytes,5,rep,name=steps,proto3" json:"steps,omitempty"`
+	Steps []*Step `protobuf:"bytes,4,rep,name=steps,proto3" json:"steps,omitempty"`
 	// Index of the last step added during the execution so far, or -1 if there
 	// is none. To stream only the steps after it, set step_offset to
 	// last_step_index + 1.
-	LastStepIndex int32 `protobuf:"varint,6,opt,name=last_step_index,json=lastStepIndex,proto3" json:"last_step_index,omitempty"`
+	LastStepIndex int32 `protobuf:"varint,5,opt,name=last_step_index,json=lastStepIndex,proto3" json:"last_step_index,omitempty"`
 	// Why the execution failed, when state is EXECUTION_STATE_FAILED.
-	Error         string                 `protobuf:"bytes,7,opt,name=error,proto3" json:"error,omitempty"`
-	CreateTime    *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	Error         string                 `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
+	CreateTime    *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -168,18 +166,11 @@ func (x *Execution) GetId() string {
 	return ""
 }
 
-func (x *Execution) GetAtespace() string {
-	if x != nil {
-		return x.Atespace
-	}
-	return ""
-}
-
-func (x *Execution) GetAgent() string {
+func (x *Execution) GetAgent() *AgentRef {
 	if x != nil {
 		return x.Agent
 	}
-	return ""
+	return nil
 }
 
 func (x *Execution) GetState() ExecutionState {
@@ -948,19 +939,15 @@ func (x *FunctionDeclaration) GetParameters() *structpb.Struct {
 
 type CreateExecutionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Atespace of the Agent.
-	Atespace string `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
-	// Name of the Agent (its metadata.name). Empty means the default agent,
-	// which uses the atespace's "default-model" Model, or gemini-3.8-flash with
-	// the API key in Secret gemini-api-secret if there is no such Model.
-	Agent string `protobuf:"bytes,2,opt,name=agent,proto3" json:"agent,omitempty"`
+	// Agent to run. Unset, or with an empty name, it is the default agent.
+	Agent *AgentRef `protobuf:"bytes,1,opt,name=agent,proto3" json:"agent,omitempty"`
 	// The conversation so far, oldest first. It ends with a user_input step,
 	// or with a function_result step for each function_call at its end.
 	// +k8s:required
-	Steps []*Step `protobuf:"bytes,3,rep,name=steps,proto3" json:"steps,omitempty"`
+	Steps []*Step `protobuf:"bytes,2,rep,name=steps,proto3" json:"steps,omitempty"`
 	// Functions the client runs. A call to one pauses the execution in
 	// EXECUTION_STATE_REQUIRES_ACTION.
-	Functions     []*FunctionDeclaration `protobuf:"bytes,4,rep,name=functions,proto3" json:"functions,omitempty"`
+	Functions     []*FunctionDeclaration `protobuf:"bytes,3,rep,name=functions,proto3" json:"functions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -995,18 +982,11 @@ func (*CreateExecutionRequest) Descriptor() ([]byte, []int) {
 	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{11}
 }
 
-func (x *CreateExecutionRequest) GetAtespace() string {
-	if x != nil {
-		return x.Atespace
-	}
-	return ""
-}
-
-func (x *CreateExecutionRequest) GetAgent() string {
+func (x *CreateExecutionRequest) GetAgent() *AgentRef {
 	if x != nil {
 		return x.Agent
 	}
-	return ""
+	return nil
 }
 
 func (x *CreateExecutionRequest) GetSteps() []*Step {
@@ -1203,22 +1183,74 @@ func (x *CancelExecutionRequest) GetId() string {
 	return ""
 }
 
+type DeleteExecutionRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
+	// +k8s:required
+	Id            string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteExecutionRequest) Reset() {
+	*x = DeleteExecutionRequest{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteExecutionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteExecutionRequest) ProtoMessage() {}
+
+func (x *DeleteExecutionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteExecutionRequest.ProtoReflect.Descriptor instead.
+func (*DeleteExecutionRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *DeleteExecutionRequest) GetAtespace() string {
+	if x != nil {
+		return x.Atespace
+	}
+	return ""
+}
+
+func (x *DeleteExecutionRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
 var File_pkg_apis_v1alpha1_agent_service_proto protoreflect.FileDescriptor
 
 const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\n" +
-	"%pkg/apis/v1alpha1/agent_service.proto\x12\vax.v1alpha1\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe1\x02\n" +
+	"%pkg/apis/v1alpha1/agent_service.proto\x12\vax.v1alpha1\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dpkg/apis/v1alpha1/agent.proto\"\xdc\x02\n" +
 	"\tExecution\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
-	"\batespace\x18\x02 \x01(\tR\batespace\x12\x14\n" +
-	"\x05agent\x18\x03 \x01(\tR\x05agent\x121\n" +
-	"\x05state\x18\x04 \x01(\x0e2\x1b.ax.v1alpha1.ExecutionStateR\x05state\x12'\n" +
-	"\x05steps\x18\x05 \x03(\v2\x11.ax.v1alpha1.StepR\x05steps\x12&\n" +
-	"\x0flast_step_index\x18\x06 \x01(\x05R\rlastStepIndex\x12\x14\n" +
-	"\x05error\x18\a \x01(\tR\x05error\x12;\n" +
-	"\vcreate_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12+\n" +
+	"\x05agent\x18\x02 \x01(\v2\x15.ax.v1alpha1.AgentRefR\x05agent\x121\n" +
+	"\x05state\x18\x03 \x01(\x0e2\x1b.ax.v1alpha1.ExecutionStateR\x05state\x12'\n" +
+	"\x05steps\x18\x04 \x03(\v2\x11.ax.v1alpha1.StepR\x05steps\x12&\n" +
+	"\x0flast_step_index\x18\x05 \x01(\x05R\rlastStepIndex\x12\x14\n" +
+	"\x05error\x18\x06 \x01(\tR\x05error\x12;\n" +
+	"\vcreate_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
-	"\vupdate_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"\vupdate_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"updateTime\"\x8a\x04\n" +
 	"\x04Step\x12;\n" +
 	"\n" +
@@ -1267,12 +1299,11 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x127\n" +
 	"\n" +
 	"parameters\x18\x03 \x01(\v2\x17.google.protobuf.StructR\n" +
-	"parameters\"\xb3\x01\n" +
-	"\x16CreateExecutionRequest\x12\x1a\n" +
-	"\batespace\x18\x01 \x01(\tR\batespace\x12\x14\n" +
-	"\x05agent\x18\x02 \x01(\tR\x05agent\x12'\n" +
-	"\x05steps\x18\x03 \x03(\v2\x11.ax.v1alpha1.StepR\x05steps\x12>\n" +
-	"\tfunctions\x18\x04 \x03(\v2 .ax.v1alpha1.FunctionDeclarationR\tfunctions\"e\n" +
+	"parameters\"\xae\x01\n" +
+	"\x16CreateExecutionRequest\x12+\n" +
+	"\x05agent\x18\x01 \x01(\v2\x15.ax.v1alpha1.AgentRefR\x05agent\x12'\n" +
+	"\x05steps\x18\x02 \x03(\v2\x11.ax.v1alpha1.StepR\x05steps\x12>\n" +
+	"\tfunctions\x18\x03 \x03(\v2 .ax.v1alpha1.FunctionDeclarationR\tfunctions\"e\n" +
 	"\x16StreamExecutionRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1f\n" +
@@ -1284,6 +1315,9 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x05steps\x18\x03 \x03(\v2\x11.ax.v1alpha1.StepR\x05steps\"D\n" +
 	"\x16CancelExecutionRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"D\n" +
+	"\x16DeleteExecutionRequest\x12\x1a\n" +
+	"\batespace\x18\x01 \x01(\tR\batespace\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id*\xed\x01\n" +
 	"\x0eExecutionState\x12\x1f\n" +
 	"\x1bEXECUTION_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
@@ -1292,12 +1326,13 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x19EXECUTION_STATE_COMPLETED\x10\x03\x12\x1e\n" +
 	"\x1aEXECUTION_STATE_INCOMPLETE\x10\x04\x12\x1a\n" +
 	"\x16EXECUTION_STATE_FAILED\x10\x05\x12\x1d\n" +
-	"\x19EXECUTION_STATE_CANCELLED\x10\x062\xca\x02\n" +
+	"\x19EXECUTION_STATE_CANCELLED\x10\x062\x9a\x03\n" +
 	"\fAgentService\x12N\n" +
 	"\x0fCreateExecution\x12#.ax.v1alpha1.CreateExecutionRequest\x1a\x16.ax.v1alpha1.Execution\x12P\n" +
 	"\x0fStreamExecution\x12#.ax.v1alpha1.StreamExecutionRequest\x1a\x16.ax.v1alpha1.Execution0\x01\x12H\n" +
 	"\fSubmitInputs\x12 .ax.v1alpha1.SubmitInputsRequest\x1a\x16.google.protobuf.Empty\x12N\n" +
-	"\x0fCancelExecution\x12#.ax.v1alpha1.CancelExecutionRequest\x1a\x16.google.protobuf.EmptyB(Z&github.com/google/ax/pkg/apis/v1alpha1b\x06proto3"
+	"\x0fCancelExecution\x12#.ax.v1alpha1.CancelExecutionRequest\x1a\x16.google.protobuf.Empty\x12N\n" +
+	"\x0fDeleteExecution\x12#.ax.v1alpha1.DeleteExecutionRequest\x1a\x16.google.protobuf.EmptyB(Z&github.com/google/ax/pkg/apis/v1alpha1b\x06proto3"
 
 var (
 	file_pkg_apis_v1alpha1_agent_service_proto_rawDescOnce sync.Once
@@ -1312,7 +1347,7 @@ func file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP() []byte {
 }
 
 var file_pkg_apis_v1alpha1_agent_service_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pkg_apis_v1alpha1_agent_service_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_pkg_apis_v1alpha1_agent_service_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_pkg_apis_v1alpha1_agent_service_proto_goTypes = []any{
 	(ExecutionState)(0),             // 0: ax.v1alpha1.ExecutionState
 	(*Execution)(nil),               // 1: ax.v1alpha1.Execution
@@ -1330,47 +1365,53 @@ var file_pkg_apis_v1alpha1_agent_service_proto_goTypes = []any{
 	(*StreamExecutionRequest)(nil),  // 13: ax.v1alpha1.StreamExecutionRequest
 	(*SubmitInputsRequest)(nil),     // 14: ax.v1alpha1.SubmitInputsRequest
 	(*CancelExecutionRequest)(nil),  // 15: ax.v1alpha1.CancelExecutionRequest
-	(*timestamppb.Timestamp)(nil),   // 16: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),         // 17: google.protobuf.Struct
-	(*structpb.Value)(nil),          // 18: google.protobuf.Value
-	(*emptypb.Empty)(nil),           // 19: google.protobuf.Empty
+	(*DeleteExecutionRequest)(nil),  // 16: ax.v1alpha1.DeleteExecutionRequest
+	(*AgentRef)(nil),                // 17: ax.v1alpha1.AgentRef
+	(*timestamppb.Timestamp)(nil),   // 18: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),         // 19: google.protobuf.Struct
+	(*structpb.Value)(nil),          // 20: google.protobuf.Value
+	(*emptypb.Empty)(nil),           // 21: google.protobuf.Empty
 }
 var file_pkg_apis_v1alpha1_agent_service_proto_depIdxs = []int32{
-	0,  // 0: ax.v1alpha1.Execution.state:type_name -> ax.v1alpha1.ExecutionState
-	2,  // 1: ax.v1alpha1.Execution.steps:type_name -> ax.v1alpha1.Step
-	16, // 2: ax.v1alpha1.Execution.create_time:type_name -> google.protobuf.Timestamp
-	16, // 3: ax.v1alpha1.Execution.update_time:type_name -> google.protobuf.Timestamp
-	3,  // 4: ax.v1alpha1.Step.user_input:type_name -> ax.v1alpha1.UserInputStep
-	4,  // 5: ax.v1alpha1.Step.model_output:type_name -> ax.v1alpha1.ModelOutputStep
-	5,  // 6: ax.v1alpha1.Step.thought:type_name -> ax.v1alpha1.ThoughtStep
-	6,  // 7: ax.v1alpha1.Step.function_call:type_name -> ax.v1alpha1.FunctionCallStep
-	7,  // 8: ax.v1alpha1.Step.function_result:type_name -> ax.v1alpha1.FunctionResultStep
-	8,  // 9: ax.v1alpha1.Step.mcp_server_tool_call:type_name -> ax.v1alpha1.McpServerToolCallStep
-	9,  // 10: ax.v1alpha1.Step.mcp_server_tool_result:type_name -> ax.v1alpha1.McpServerToolResultStep
-	10, // 11: ax.v1alpha1.UserInputStep.content:type_name -> ax.v1alpha1.Content
-	10, // 12: ax.v1alpha1.ModelOutputStep.content:type_name -> ax.v1alpha1.Content
-	10, // 13: ax.v1alpha1.ThoughtStep.summary:type_name -> ax.v1alpha1.Content
-	17, // 14: ax.v1alpha1.FunctionCallStep.arguments:type_name -> google.protobuf.Struct
-	18, // 15: ax.v1alpha1.FunctionResultStep.result:type_name -> google.protobuf.Value
-	17, // 16: ax.v1alpha1.McpServerToolCallStep.arguments:type_name -> google.protobuf.Struct
-	18, // 17: ax.v1alpha1.McpServerToolResultStep.result:type_name -> google.protobuf.Value
-	17, // 18: ax.v1alpha1.FunctionDeclaration.parameters:type_name -> google.protobuf.Struct
-	2,  // 19: ax.v1alpha1.CreateExecutionRequest.steps:type_name -> ax.v1alpha1.Step
-	11, // 20: ax.v1alpha1.CreateExecutionRequest.functions:type_name -> ax.v1alpha1.FunctionDeclaration
-	2,  // 21: ax.v1alpha1.SubmitInputsRequest.steps:type_name -> ax.v1alpha1.Step
-	12, // 22: ax.v1alpha1.AgentService.CreateExecution:input_type -> ax.v1alpha1.CreateExecutionRequest
-	13, // 23: ax.v1alpha1.AgentService.StreamExecution:input_type -> ax.v1alpha1.StreamExecutionRequest
-	14, // 24: ax.v1alpha1.AgentService.SubmitInputs:input_type -> ax.v1alpha1.SubmitInputsRequest
-	15, // 25: ax.v1alpha1.AgentService.CancelExecution:input_type -> ax.v1alpha1.CancelExecutionRequest
-	1,  // 26: ax.v1alpha1.AgentService.CreateExecution:output_type -> ax.v1alpha1.Execution
-	1,  // 27: ax.v1alpha1.AgentService.StreamExecution:output_type -> ax.v1alpha1.Execution
-	19, // 28: ax.v1alpha1.AgentService.SubmitInputs:output_type -> google.protobuf.Empty
-	19, // 29: ax.v1alpha1.AgentService.CancelExecution:output_type -> google.protobuf.Empty
-	26, // [26:30] is the sub-list for method output_type
-	22, // [22:26] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	17, // 0: ax.v1alpha1.Execution.agent:type_name -> ax.v1alpha1.AgentRef
+	0,  // 1: ax.v1alpha1.Execution.state:type_name -> ax.v1alpha1.ExecutionState
+	2,  // 2: ax.v1alpha1.Execution.steps:type_name -> ax.v1alpha1.Step
+	18, // 3: ax.v1alpha1.Execution.create_time:type_name -> google.protobuf.Timestamp
+	18, // 4: ax.v1alpha1.Execution.update_time:type_name -> google.protobuf.Timestamp
+	3,  // 5: ax.v1alpha1.Step.user_input:type_name -> ax.v1alpha1.UserInputStep
+	4,  // 6: ax.v1alpha1.Step.model_output:type_name -> ax.v1alpha1.ModelOutputStep
+	5,  // 7: ax.v1alpha1.Step.thought:type_name -> ax.v1alpha1.ThoughtStep
+	6,  // 8: ax.v1alpha1.Step.function_call:type_name -> ax.v1alpha1.FunctionCallStep
+	7,  // 9: ax.v1alpha1.Step.function_result:type_name -> ax.v1alpha1.FunctionResultStep
+	8,  // 10: ax.v1alpha1.Step.mcp_server_tool_call:type_name -> ax.v1alpha1.McpServerToolCallStep
+	9,  // 11: ax.v1alpha1.Step.mcp_server_tool_result:type_name -> ax.v1alpha1.McpServerToolResultStep
+	10, // 12: ax.v1alpha1.UserInputStep.content:type_name -> ax.v1alpha1.Content
+	10, // 13: ax.v1alpha1.ModelOutputStep.content:type_name -> ax.v1alpha1.Content
+	10, // 14: ax.v1alpha1.ThoughtStep.summary:type_name -> ax.v1alpha1.Content
+	19, // 15: ax.v1alpha1.FunctionCallStep.arguments:type_name -> google.protobuf.Struct
+	20, // 16: ax.v1alpha1.FunctionResultStep.result:type_name -> google.protobuf.Value
+	19, // 17: ax.v1alpha1.McpServerToolCallStep.arguments:type_name -> google.protobuf.Struct
+	20, // 18: ax.v1alpha1.McpServerToolResultStep.result:type_name -> google.protobuf.Value
+	19, // 19: ax.v1alpha1.FunctionDeclaration.parameters:type_name -> google.protobuf.Struct
+	17, // 20: ax.v1alpha1.CreateExecutionRequest.agent:type_name -> ax.v1alpha1.AgentRef
+	2,  // 21: ax.v1alpha1.CreateExecutionRequest.steps:type_name -> ax.v1alpha1.Step
+	11, // 22: ax.v1alpha1.CreateExecutionRequest.functions:type_name -> ax.v1alpha1.FunctionDeclaration
+	2,  // 23: ax.v1alpha1.SubmitInputsRequest.steps:type_name -> ax.v1alpha1.Step
+	12, // 24: ax.v1alpha1.AgentService.CreateExecution:input_type -> ax.v1alpha1.CreateExecutionRequest
+	13, // 25: ax.v1alpha1.AgentService.StreamExecution:input_type -> ax.v1alpha1.StreamExecutionRequest
+	14, // 26: ax.v1alpha1.AgentService.SubmitInputs:input_type -> ax.v1alpha1.SubmitInputsRequest
+	15, // 27: ax.v1alpha1.AgentService.CancelExecution:input_type -> ax.v1alpha1.CancelExecutionRequest
+	16, // 28: ax.v1alpha1.AgentService.DeleteExecution:input_type -> ax.v1alpha1.DeleteExecutionRequest
+	1,  // 29: ax.v1alpha1.AgentService.CreateExecution:output_type -> ax.v1alpha1.Execution
+	1,  // 30: ax.v1alpha1.AgentService.StreamExecution:output_type -> ax.v1alpha1.Execution
+	21, // 31: ax.v1alpha1.AgentService.SubmitInputs:output_type -> google.protobuf.Empty
+	21, // 32: ax.v1alpha1.AgentService.CancelExecution:output_type -> google.protobuf.Empty
+	21, // 33: ax.v1alpha1.AgentService.DeleteExecution:output_type -> google.protobuf.Empty
+	29, // [29:34] is the sub-list for method output_type
+	24, // [24:29] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_pkg_apis_v1alpha1_agent_service_proto_init() }
@@ -1378,6 +1419,7 @@ func file_pkg_apis_v1alpha1_agent_service_proto_init() {
 	if File_pkg_apis_v1alpha1_agent_service_proto != nil {
 		return
 	}
+	file_pkg_apis_v1alpha1_agent_proto_init()
 	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[1].OneofWrappers = []any{
 		(*Step_UserInput)(nil),
 		(*Step_ModelOutput)(nil),
@@ -1396,7 +1438,7 @@ func file_pkg_apis_v1alpha1_agent_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_apis_v1alpha1_agent_service_proto_rawDesc), len(file_pkg_apis_v1alpha1_agent_service_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   15,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -19,6 +19,7 @@ package ax.v1alpha1;
 import "google/protobuf/empty.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
+import "pkg/apis/v1alpha1/agent.proto";
 
 option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
 
@@ -55,30 +56,31 @@ service AgentService {
 
   // Cancels an execution that is RUNNING or in REQUIRES_ACTION.
   rpc CancelExecution(CancelExecutionRequest) returns (google.protobuf.Empty);
+
+  // Deletes an execution and its steps. A RUNNING execution is stopped.
+  rpc DeleteExecution(DeleteExecutionRequest) returns (google.protobuf.Empty);
 }
 
 // Execution is the agent working on a conversation.
 message Execution {
-  // Server-assigned ID, unique within the atespace.
+  // Server-assigned ID, unique within the agent's atespace.
   string id = 1;
-  // Atespace of the execution and its Agent.
-  string atespace = 2;
-  // Name of the Agent (its metadata.name), or empty for the default agent.
-  string agent = 3;
-  ExecutionState state = 4;
+  // Agent the execution runs, with its atespace set.
+  AgentRef agent = 2;
+  ExecutionState state = 3;
   // Steps added during the execution, in order, from
   // StreamExecutionRequest.step_offset on: the agent's steps and the steps
   // submitted with SubmitInputs. They follow the steps of the
   // CreateExecutionRequest.
-  repeated Step steps = 5;
+  repeated Step steps = 4;
   // Index of the last step added during the execution so far, or -1 if there
   // is none. To stream only the steps after it, set step_offset to
   // last_step_index + 1.
-  int32 last_step_index = 6;
+  int32 last_step_index = 5;
   // Why the execution failed, when state is EXECUTION_STATE_FAILED.
-  string error = 7;
-  google.protobuf.Timestamp create_time = 8;
-  google.protobuf.Timestamp update_time = 9;
+  string error = 6;
+  google.protobuf.Timestamp create_time = 7;
+  google.protobuf.Timestamp update_time = 8;
 }
 
 enum ExecutionState {
@@ -186,19 +188,15 @@ message FunctionDeclaration {
 // --- RPC Request & Response Messages ---
 
 message CreateExecutionRequest {
-  // Atespace of the Agent.
-  string atespace = 1;
-  // Name of the Agent (its metadata.name). Empty means the default agent,
-  // which uses the atespace's "default-model" Model, or gemini-3.8-flash with
-  // the API key in Secret gemini-api-secret if there is no such Model.
-  string agent = 2;
+  // Agent to run. Unset, or with an empty name, it is the default agent.
+  AgentRef agent = 1;
   // The conversation so far, oldest first. It ends with a user_input step,
   // or with a function_result step for each function_call at its end.
   // +k8s:required
-  repeated Step steps = 3;
+  repeated Step steps = 2;
   // Functions the client runs. A call to one pauses the execution in
   // EXECUTION_STATE_REQUIRES_ACTION.
-  repeated FunctionDeclaration functions = 4;
+  repeated FunctionDeclaration functions = 3;
 }
 
 message StreamExecutionRequest {
@@ -221,6 +219,12 @@ message SubmitInputsRequest {
 }
 
 message CancelExecutionRequest {
+  string atespace = 1;
+  // +k8s:required
+  string id = 2;
+}
+
+message DeleteExecutionRequest {
   string atespace = 1;
   // +k8s:required
   string id = 2;

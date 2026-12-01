@@ -35,7 +35,7 @@ func TestValidateAgentServiceRequests(t *testing.T) {
 	}{
 		{
 			name: "create valid",
-			errs: apivalidation.Validate_CreateExecutionRequest(ctx, op, nil, &v1alpha1.CreateExecutionRequest{Agent: "review-bot", Steps: []*v1alpha1.Step{step}}, nil),
+			errs: apivalidation.Validate_CreateExecutionRequest(ctx, op, nil, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "review-bot"}, Steps: []*v1alpha1.Step{step}}, nil),
 		},
 		{
 			name: "create for the default agent",
@@ -43,12 +43,17 @@ func TestValidateAgentServiceRequests(t *testing.T) {
 		},
 		{
 			name: "create missing steps",
-			errs: apivalidation.Validate_CreateExecutionRequest(ctx, op, nil, &v1alpha1.CreateExecutionRequest{Agent: "review-bot"}, nil),
+			errs: apivalidation.Validate_CreateExecutionRequest(ctx, op, nil, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "review-bot"}}, nil),
 			want: field.ErrorList{field.Required(field.NewPath("steps"), "")},
 		},
 		{
 			name: "stream missing id",
 			errs: apivalidation.Validate_StreamExecutionRequest(ctx, op, nil, &v1alpha1.StreamExecutionRequest{}, nil),
+			want: field.ErrorList{field.Required(field.NewPath("id"), "")},
+		},
+		{
+			name: "delete missing id",
+			errs: apivalidation.Validate_DeleteExecutionRequest(ctx, op, nil, &v1alpha1.DeleteExecutionRequest{}, nil),
 			want: field.ErrorList{field.Required(field.NewPath("id"), "")},
 		},
 		{

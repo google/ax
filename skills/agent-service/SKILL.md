@@ -15,9 +15,13 @@ to `AX` on the same gRPC port (`cmd/ax-server/main.go`).
 
 An execution is long-running. There are four RPCs:
 - **`CreateExecution`:** starts the agent on `steps` and returns the execution at once,
-  in `RUNNING`. It takes `agent`, `atespace` (defaults to `default`), `steps`
-  (required), and `functions`, which are the client's function declarations.
-  An empty `agent` is the default agent (see below).
+  in `RUNNING`. It takes `agent`, an `AgentRef` (`name`, and `atespace`,
+  which defaults to `default`); `steps` (required); and `functions`, which
+  are the client's function declarations. An unset `agent`, or one with an
+  empty name, is the default agent (see below).
+  - The execution's `agent` is that reference, with its atespace set.
+  - The execution lives in the agent's atespace; the other RPCs address it
+    by `atespace` and `id`.
 - **`StreamExecution`:** follows the execution.
   - The first message is the execution with its steps from `step_offset` on.
     `last_step_index` is always the index of the latest step, or -1 if
@@ -39,7 +43,12 @@ An execution is long-running. There are four RPCs:
     `CreateExecution`.
 - **`CancelExecution`:** stops an execution that is `RUNNING` or in `REQUIRES_ACTION`.
 
-`SubmitInputs` and `CancelExecution` return nothing. Follow the execution
+- **`DeleteExecution`:** removes an execution and its steps. If this
+  server is running it, its turn is cancelled. Streams following it end
+  with `NotFound`. A turn another replica runs finds the execution gone
+  when it saves, and drops its result.
+
+`SubmitInputs`, `CancelExecution` and `DeleteExecution` return nothing. Follow the execution
 with `StreamExecution` to see its new state and steps.
 
 `Execution.steps` holds the steps added during the execution: the agent's steps and the
@@ -96,7 +105,8 @@ model, when:
 - **Resume:** `Server.Resume`, called when ax-server starts, continues the
   executions left `RUNNING`. Because an execution is just its steps, the turn starts
   again from them.
-- **Retention:** executions are never deleted yet.
+- **Retention:** executions are kept until `DeleteExecution`. There is no
+  TTL yet.
 
 ## The default agent
 

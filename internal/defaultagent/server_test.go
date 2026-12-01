@@ -17,6 +17,7 @@ package defaultagent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -185,7 +186,7 @@ func TestRun_Completed(t *testing.T) {
 		t.Fatal(err)
 	}
 	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{
-		Agent: "bot",
+		Agent: &v1alpha1.AgentRef{Name: "bot"},
 		Steps: []*v1alpha1.Step{userText("Hi.")},
 		Functions: []*v1alpha1.FunctionDeclaration{
 			{Name: "lookup", Description: "Looks up.", Parameters: params},
@@ -210,7 +211,7 @@ func TestRun_Completed(t *testing.T) {
 		t.Errorf("x-goog-api-key = %q, want key-1", g.keys[0])
 	}
 
-	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || execution.GetAtespace() != "default" || execution.GetAgent() != "bot" || execution.GetLastStepIndex() != 1 {
+	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || execution.GetAgent().GetAtespace() != "default" || execution.GetAgent().GetName() != "bot" || execution.GetLastStepIndex() != 1 {
 		t.Errorf("execution = %v, want COMPLETED with 2 steps", execution)
 	}
 	// Unknown step and content types and annotations are dropped.
@@ -250,7 +251,7 @@ func TestRun_DefaultAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || execution.GetAgent() != "" {
+	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || execution.GetAgent().GetName() != "" || execution.GetAgent().GetAtespace() != "default" {
 		t.Errorf("execution = %v, want COMPLETED for the default agent", execution)
 	}
 	if got := g.requests()[0]["model"]; got != "gemini-default" || g.keys[0] != "key-0" {
@@ -270,7 +271,7 @@ func TestRun_FunctionCallAndResults(t *testing.T) {
 		]}`
 	})
 	ctx := context.Background()
-	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Look up x.")}})
+	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Look up x.")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +319,7 @@ func TestRun_ContinueWithUserInput(t *testing.T) {
 		return http.StatusOK, `{"status": "completed", "steps": [{"type": "model_output", "content": [{"type": "text", "text": "Jaana."}]}]}`
 	})
 	ctx := context.Background()
-	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("I am Jaana.")}})
+	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("I am Jaana.")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +341,7 @@ func TestRun_ContinueWithUserInput(t *testing.T) {
 
 func TestRun_Incomplete(t *testing.T) {
 	s, _ := newTestServer(t, reply(http.StatusOK, `{"status": "incomplete", "steps": []}`))
-	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}})
+	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -364,7 +365,7 @@ func TestRun_GeminiErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, _ := newTestServer(t, reply(tt.code, tt.body))
-			execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}})
+			execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -379,7 +380,7 @@ func TestCancelExecution(t *testing.T) {
 	s, g := newTestServer(t, reply(http.StatusOK, `{"status": "completed", "steps": []}`))
 	g.block = make(chan struct{})
 	ctx := context.Background()
-	execution, err := s.CreateExecution(ctx, &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}})
+	execution, err := s.CreateExecution(ctx, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,7 +412,7 @@ func TestRun_RetriesUnavailable(t *testing.T) {
 		}
 		return http.StatusOK, `{"status": "completed", "steps": []}`
 	})
-	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}})
+	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,7 +421,7 @@ func TestRun_RetriesUnavailable(t *testing.T) {
 	}
 	// Errors other than Unavailable are not retried.
 	s, g = newTestServer(t, reply(http.StatusTooManyRequests, `{"error": {"message": "Quota exceeded."}}`))
-	if _, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}}); err != nil {
+	if _, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}}); err != nil {
 		t.Fatal(err)
 	}
 	if len(g.requests()) != 1 {
@@ -432,7 +433,7 @@ func TestRun_TurnTimeout(t *testing.T) {
 	g := &fakeGemini{t: t, respond: reply(http.StatusOK, `{"status": "completed"}`), block: make(chan struct{})}
 	agents := staticResolver{"default/bot": {Model: "gemini-test", APIKey: "key-1"}}
 	s := NewServer(agents, memory.NewStore(), WithBaseURL("https://gemini.test"), WithHTTPClient(&http.Client{Transport: g}), WithTurnTimeout(10*time.Millisecond))
-	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}})
+	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -450,8 +451,8 @@ func TestResume(t *testing.T) {
 	// finished.
 	for id, state := range map[string]v1alpha1.ExecutionState{"left": v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING, "done": v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED} {
 		if err := st.CreateExecution(ctx, &store.ExecutionRecord{
-			Request:   &v1alpha1.CreateExecutionRequest{Atespace: "default", Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}},
-			Execution: &v1alpha1.Execution{Id: id, Atespace: "default", Agent: "bot", State: state},
+			Request:   &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot", Atespace: "default"}, Steps: []*v1alpha1.Step{userText("Hi.")}},
+			Execution: &v1alpha1.Execution{Id: id, Agent: &v1alpha1.AgentRef{Name: "bot", Atespace: "default"}, State: state},
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -481,13 +482,13 @@ func TestRequestErrors(t *testing.T) {
 		wantCode codes.Code
 		wantMsg  string
 	}{
-		{"no steps", create(&v1alpha1.CreateExecutionRequest{Agent: "bot"}), codes.InvalidArgument, "steps"},
-		{"untyped step", create(&v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{{}}}), codes.InvalidArgument, "no type"},
-		{"ends with model output", create(&v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi."), output}}), codes.InvalidArgument, "the last step is model_output"},
-		{"unanswered call", create(&v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi."), call, userText("And?")}}), codes.InvalidArgument, `function_call "c1" has no function_result`},
-		{"result without call", create(&v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi."), result("c9")}}), codes.InvalidArgument, `function_result "c9" answers no function_call`},
-		{"unknown agent", create(&v1alpha1.CreateExecutionRequest{Agent: "nobody", Steps: hi}), codes.NotFound, "nobody"},
-		{"other atespace", create(&v1alpha1.CreateExecutionRequest{Atespace: "other", Agent: "bot", Steps: hi}), codes.NotFound, "bot"},
+		{"no steps", create(&v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}}), codes.InvalidArgument, "steps"},
+		{"untyped step", create(&v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{{}}}), codes.InvalidArgument, "no type"},
+		{"ends with model output", create(&v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi."), output}}), codes.InvalidArgument, "the last step is model_output"},
+		{"unanswered call", create(&v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi."), call, userText("And?")}}), codes.InvalidArgument, `function_call "c1" has no function_result`},
+		{"result without call", create(&v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi."), result("c9")}}), codes.InvalidArgument, `function_result "c9" answers no function_call`},
+		{"unknown agent", create(&v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "nobody"}, Steps: hi}), codes.NotFound, "nobody"},
+		{"other atespace", create(&v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot", Atespace: "other"}, Steps: hi}), codes.NotFound, "bot"},
 		{"submit without steps", func(s *Server) error {
 			_, err := s.SubmitInputs(context.Background(), &v1alpha1.SubmitInputsRequest{Id: "r"})
 			return err
@@ -590,7 +591,7 @@ const twoStepReply = `{"status": "completed", "steps": [
 func TestStreamExecution_FollowsRun(t *testing.T) {
 	s, g := newTestServer(t, reply(http.StatusOK, twoStepReply))
 	g.block = make(chan struct{})
-	execution, err := s.CreateExecution(context.Background(), &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}})
+	execution, err := s.CreateExecution(context.Background(), &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -613,7 +614,7 @@ func TestStreamExecution_FollowsRun(t *testing.T) {
 
 func TestStreamExecution_FinishedRun(t *testing.T) {
 	s, _ := newTestServer(t, reply(http.StatusOK, twoStepReply))
-	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}})
+	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -628,7 +629,7 @@ func TestStreamExecution_FinishedRun(t *testing.T) {
 func TestStreamExecution_Cancelled(t *testing.T) {
 	s, g := newTestServer(t, reply(http.StatusOK, twoStepReply))
 	g.block = make(chan struct{})
-	execution, err := s.CreateExecution(context.Background(), &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}})
+	execution, err := s.CreateExecution(context.Background(), &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -651,7 +652,7 @@ func TestStreamExecution_OtherReplica(t *testing.T) {
 	g.block = make(chan struct{})
 	b := NewServer(staticResolver{}, st)
 	b.pollInterval = 10 * time.Millisecond
-	execution, err := a.CreateExecution(context.Background(), &v1alpha1.CreateExecutionRequest{Agent: "bot", Steps: []*v1alpha1.Step{userText("Hi.")}})
+	execution, err := a.CreateExecution(context.Background(), &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -679,5 +680,54 @@ func TestStreamExecution_Errors(t *testing.T) {
 		if err := s.StreamExecution(tt.req, newFakeExecutionStream(context.Background())); status.Code(err) != tt.want {
 			t.Errorf("%s: error = %v, want %v", tt.name, err, tt.want)
 		}
+	}
+}
+
+func TestDeleteExecution(t *testing.T) {
+	ctx := context.Background()
+	s, g := newTestServer(t, reply(http.StatusOK, twoStepReply))
+
+	// A finished execution.
+	done, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DeleteExecution(ctx, &v1alpha1.DeleteExecutionRequest{Id: done.GetId()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.executions.GetExecution(ctx, "default", done.GetId()); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("deleted execution: error = %v, want ErrNotFound", err)
+	}
+	if _, err := s.DeleteExecution(ctx, &v1alpha1.DeleteExecutionRequest{Id: done.GetId()}); status.Code(err) != codes.NotFound {
+		t.Errorf("second delete: error = %v, want NotFound", err)
+	}
+
+	// A running execution, followed by a stream: its turn stops, and the
+	// stream ends with NotFound.
+	g.block = make(chan struct{})
+	running, err := s.CreateExecution(ctx, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, streamDone := streamInBackground(s, running.GetId(), 0)
+	waitSent(t, stream)
+	if _, err := s.DeleteExecution(ctx, &v1alpha1.DeleteExecutionRequest{Id: running.GetId()}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-streamDone:
+		if status.Code(err) != codes.NotFound {
+			t.Errorf("stream of a deleted execution: error = %v, want NotFound", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("stream did not end after the execution was deleted")
+	}
+	s.wg.Wait() // the cancelled turn ends
+	if _, err := s.executions.GetExecution(ctx, "default", running.GetId()); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("the cancelled turn recreated the execution: error = %v", err)
+	}
+
+	if _, err := s.DeleteExecution(ctx, &v1alpha1.DeleteExecutionRequest{}); status.Code(err) != codes.InvalidArgument {
+		t.Errorf("delete without id: error = %v, want InvalidArgument", err)
 	}
 }

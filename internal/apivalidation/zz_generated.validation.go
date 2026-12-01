@@ -232,7 +232,6 @@ func Validate_CreateExecutionRequest(
 	ctx context.Context, op operation.Operation, fldPath *field.Path,
 	obj, oldObj *v1alpha1.CreateExecutionRequest) (errs field.ErrorList) {
 
-	// field v1alpha1.CreateExecutionRequest.Atespace has no validation
 	// field v1alpha1.CreateExecutionRequest.Agent has no validation
 
 	{ // field v1alpha1.CreateExecutionRequest.Steps
@@ -387,6 +386,46 @@ func Validate_CreateWorkspaceRequest(
 				return oldObj.Workspace
 			})
 		errs = append(errs, fn(fldPath.Child("workspace"), obj.Workspace, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
+// Validate_DeleteExecutionRequest validates an instance of DeleteExecutionRequest according
+// to declarative validation rules in the API schema.
+func Validate_DeleteExecutionRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.DeleteExecutionRequest) (errs field.ErrorList) {
+
+	// field v1alpha1.DeleteExecutionRequest.Atespace has no validation
+
+	{ // field v1alpha1.DeleteExecutionRequest.Id
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.DeleteExecutionRequest) *string {
+				return &oldObj.Id
+			})
+		errs = append(errs, fn(fldPath.Child("id"), &obj.Id, oldVal, oldObj != nil)...)
 	}
 
 	return errs

@@ -32,10 +32,10 @@ func TestExecutions(t *testing.T, s store.Store) {
 	ctx := context.Background()
 	newExecution := func(atespace, id string, state v1alpha1.ExecutionState) *store.ExecutionRecord {
 		return &store.ExecutionRecord{
-			Request: &v1alpha1.CreateExecutionRequest{Atespace: atespace, Agent: "bot", Steps: []*v1alpha1.Step{
+			Request: &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot", Atespace: atespace}, Steps: []*v1alpha1.Step{
 				{Type: &v1alpha1.Step_UserInput{UserInput: &v1alpha1.UserInputStep{Content: []*v1alpha1.Content{{Type: &v1alpha1.Content_Text{Text: "Hi."}}}}}},
 			}},
-			Execution: &v1alpha1.Execution{Id: id, Atespace: atespace, Agent: "bot", State: state},
+			Execution: &v1alpha1.Execution{Id: id, Agent: &v1alpha1.AgentRef{Name: "bot", Atespace: atespace}, State: state},
 		}
 	}
 	rec := newExecution("default", "r1", v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING)
@@ -94,7 +94,7 @@ func TestExecutions(t *testing.T, s store.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(running) != 1 || running[0].Execution.GetAtespace() != "other" || running[0].Execution.GetId() != "r1" {
+	if len(running) != 1 || running[0].Execution.GetAgent().GetAtespace() != "other" || running[0].Execution.GetId() != "r1" {
 		t.Errorf("ListExecutions(RUNNING) = %v, want other/r1", running)
 	}
 	completed, err := s.ListExecutions(ctx, v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED)
@@ -103,5 +103,18 @@ func TestExecutions(t *testing.T, s store.Store) {
 	}
 	if len(completed) != 2 {
 		t.Errorf("ListExecutions(COMPLETED) has %d executions, want 2", len(completed))
+	}
+
+	if err := s.DeleteExecution(ctx, "default", "r1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetExecution(ctx, "default", "r1"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("GetExecution of a deleted execution: error = %v, want ErrNotFound", err)
+	}
+	if err := s.DeleteExecution(ctx, "default", "r1"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("deleting a deleted execution: error = %v, want ErrNotFound", err)
+	}
+	if _, err := s.GetExecution(ctx, "other", "r1"); err != nil {
+		t.Errorf("GetExecution of other/r1 after deleting default/r1: %v", err)
 	}
 }

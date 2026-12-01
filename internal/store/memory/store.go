@@ -437,7 +437,7 @@ func cloneExecution(rec *store.ExecutionRecord) *store.ExecutionRecord {
 func (s *MemoryStore) CreateExecution(ctx context.Context, rec *store.ExecutionRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	key := executionKey(rec.Execution.GetAtespace(), rec.Execution.GetId())
+	key := executionKey(rec.Execution.GetAgent().GetAtespace(), rec.Execution.GetId())
 	if _, ok := s.executions[key]; ok {
 		return fmt.Errorf("execution %s already exists", key)
 	}
@@ -461,7 +461,7 @@ func (s *MemoryStore) GetExecution(ctx context.Context, atespace, id string) (*s
 func (s *MemoryStore) UpdateExecution(ctx context.Context, rec *store.ExecutionRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	key := executionKey(rec.Execution.GetAtespace(), rec.Execution.GetId())
+	key := executionKey(rec.Execution.GetAgent().GetAtespace(), rec.Execution.GetId())
 	cur, ok := s.executions[key]
 	if !ok {
 		return store.ErrNotFound
@@ -485,7 +485,19 @@ func (s *MemoryStore) ListExecutions(ctx context.Context, state v1alpha1.Executi
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
-		return executionKey(out[i].Execution.GetAtespace(), out[i].Execution.GetId()) < executionKey(out[j].Execution.GetAtespace(), out[j].Execution.GetId())
+		return executionKey(out[i].Execution.GetAgent().GetAtespace(), out[i].Execution.GetId()) < executionKey(out[j].Execution.GetAgent().GetAtespace(), out[j].Execution.GetId())
 	})
 	return out, nil
+}
+
+// DeleteExecution implements store.Store.
+func (s *MemoryStore) DeleteExecution(ctx context.Context, atespace, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := executionKey(atespace, id)
+	if _, ok := s.executions[key]; !ok {
+		return store.ErrNotFound
+	}
+	delete(s.executions, key)
+	return nil
 }

@@ -28,7 +28,7 @@
 #
 #   grpcurl -plaintext -import-path . \
 #     -proto pkg/apis/v1alpha1/agent_service.proto \
-#     -d '{"agent":"test-agent","steps":[{"userInput":{"content":[{"text":"What is the capital of France?"}]}}]}' \
+#     -d '{"agent":{"name":"test-agent"},"steps":[{"userInput":{"content":[{"text":"What is the capital of France?"}]}}]}' \
 #     localhost:<port> ax.v1alpha1.AgentService/CreateExecution
 #
 # CreateExecution returns the execution at once, RUNNING. Follow it as the agent adds

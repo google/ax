@@ -499,7 +499,7 @@ func (s *Store) CreateExecution(ctx context.Context, rec *store.ExecutionRecord)
 	if _, err := s.pool.Exec(ctx, `
 		INSERT INTO executions (atespace, id, state, version, request, data, saved_at)
 		VALUES ($1, $2, $3, 1, $4, $5, clock_timestamp())`,
-		defaultAtespace(rec.Execution.GetAtespace()), rec.Execution.GetId(), rec.Execution.GetState().String(), string(req), string(data)); err != nil {
+		defaultAtespace(rec.Execution.GetAgent().GetAtespace()), rec.Execution.GetId(), rec.Execution.GetState().String(), string(req), string(data)); err != nil {
 		return fmt.Errorf("creating execution: %w", err)
 	}
 	rec.Version = 1
@@ -529,7 +529,7 @@ func (s *Store) UpdateExecution(ctx context.Context, rec *store.ExecutionRecord)
 	if err != nil {
 		return fmt.Errorf("marshaling execution: %w", err)
 	}
-	atespace := defaultAtespace(rec.Execution.GetAtespace())
+	atespace := defaultAtespace(rec.Execution.GetAgent().GetAtespace())
 	tag, err := s.pool.Exec(ctx, `
 		UPDATE executions SET data = $1, state = $2, version = version + 1, saved_at = clock_timestamp()
 		WHERE atespace = $3 AND id = $4 AND version = $5`,
@@ -548,6 +548,18 @@ func (s *Store) UpdateExecution(ctx context.Context, rec *store.ExecutionRecord)
 		return store.ErrConflict
 	}
 	rec.Version++
+	return nil
+}
+
+// DeleteExecution implements store.Store.
+func (s *Store) DeleteExecution(ctx context.Context, atespace, id string) error {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM executions WHERE atespace = $1 AND id = $2`, defaultAtespace(atespace), id)
+	if err != nil {
+		return fmt.Errorf("deleting execution: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return store.ErrNotFound
+	}
 	return nil
 }
 
