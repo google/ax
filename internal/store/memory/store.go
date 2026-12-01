@@ -457,8 +457,8 @@ func (s *MemoryStore) GetExecution(ctx context.Context, atespace, id string) (*s
 	return cloneExecution(rec), nil
 }
 
-// UpdateExecution implements store.Store.
-func (s *MemoryStore) UpdateExecution(ctx context.Context, rec *store.ExecutionRecord) error {
+// SaveExecution implements store.Store.
+func (s *MemoryStore) SaveExecution(ctx context.Context, rec *store.ExecutionRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	key := executionKey(rec.Execution.GetAgent().GetAtespace(), rec.Execution.GetId())

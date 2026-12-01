@@ -299,7 +299,7 @@ func (s *Server) SubmitInputs(ctx context.Context, req *v1alpha1.SubmitInputsReq
 	}
 	rec.Execution.State = v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING
 	rec.Execution.UpdateTime = timestamppb.New(s.now())
-	if err := s.executions.UpdateExecution(ctx, rec); err != nil {
+	if err := s.executions.SaveExecution(ctx, rec); err != nil {
 		return nil, updateError(req.GetId(), err)
 	}
 	s.notify(executionKey(rec.Execution.GetAgent().GetAtespace(), rec.Execution.GetId()))
@@ -326,7 +326,7 @@ func (s *Server) CancelExecution(ctx context.Context, req *v1alpha1.CancelExecut
 		}
 		rec.Execution.State = v1alpha1.ExecutionState_EXECUTION_STATE_CANCELLED
 		rec.Execution.UpdateTime = timestamppb.New(s.now())
-		err = s.executions.UpdateExecution(ctx, rec)
+		err = s.executions.SaveExecution(ctx, rec)
 		if errors.Is(err, store.ErrConflict) {
 			continue
 		}
@@ -382,9 +382,9 @@ func (s *Server) getExecution(ctx context.Context, atespace, id string) (*store.
 
 func updateError(id string, err error) error {
 	if errors.Is(err, store.ErrConflict) {
-		return status.Errorf(codes.Aborted, "execution %q changed while it was updated; try again", id)
+		return status.Errorf(codes.Aborted, "execution %q changed while it was saved; try again", id)
 	}
-	return status.Errorf(codes.Internal, "updating execution %q: %v", id, err)
+	return status.Errorf(codes.Internal, "saving execution %q: %v", id, err)
 }
 
 func executionKey(atespace, id string) string { return atespace + "/" + id }
@@ -439,7 +439,7 @@ func (s *Server) execute(ctx context.Context, atespace, id string) {
 		rec.Execution.State = res.state
 	}
 	rec.Execution.UpdateTime = timestamppb.New(s.now())
-	if err := s.executions.UpdateExecution(ctx, rec); err != nil {
+	if err := s.executions.SaveExecution(ctx, rec); err != nil {
 		// A conflict means the execution changed meanwhile, for example was
 		// cancelled; not found means it was deleted. Either way, the turn's
 		// result is dropped.

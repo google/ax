@@ -523,8 +523,8 @@ func (s *Store) GetExecution(ctx context.Context, atespace, id string) (*store.E
 	return recs[0], nil
 }
 
-// UpdateExecution implements store.Store.
-func (s *Store) UpdateExecution(ctx context.Context, rec *store.ExecutionRecord) error {
+// SaveExecution implements store.Store.
+func (s *Store) SaveExecution(ctx context.Context, rec *store.ExecutionRecord) error {
 	data, err := protojson.Marshal(rec.Execution)
 	if err != nil {
 		return fmt.Errorf("marshaling execution: %w", err)
@@ -535,12 +535,12 @@ func (s *Store) UpdateExecution(ctx context.Context, rec *store.ExecutionRecord)
 		WHERE atespace = $3 AND id = $4 AND version = $5`,
 		string(data), rec.Execution.GetState().String(), atespace, rec.Execution.GetId(), rec.Version)
 	if err != nil {
-		return fmt.Errorf("updating execution: %w", err)
+		return fmt.Errorf("saving execution: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
 		var exists bool
 		if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM executions WHERE atespace = $1 AND id = $2)`, atespace, rec.Execution.GetId()).Scan(&exists); err != nil {
-			return fmt.Errorf("updating execution: %w", err)
+			return fmt.Errorf("saving execution: %w", err)
 		}
 		if !exists {
 			return store.ErrNotFound

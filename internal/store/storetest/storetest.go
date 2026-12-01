@@ -69,25 +69,25 @@ func TestExecutions(t *testing.T, s store.Store) {
 	}
 	got.Execution.State = v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED
 	got.Execution.Steps = append(got.Execution.Steps, got.Request.Steps[0])
-	if err := s.UpdateExecution(ctx, got); err != nil {
+	if err := s.SaveExecution(ctx, got); err != nil {
 		t.Fatal(err)
 	}
 	if got.Version != 2 {
-		t.Errorf("version after update = %d, want 2", got.Version)
+		t.Errorf("version after save = %d, want 2", got.Version)
 	}
 	stale.Execution.State = v1alpha1.ExecutionState_EXECUTION_STATE_CANCELLED
-	if err := s.UpdateExecution(ctx, stale); !errors.Is(err, store.ErrConflict) {
-		t.Errorf("stale UpdateExecution: error = %v, want ErrConflict", err)
+	if err := s.SaveExecution(ctx, stale); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("stale SaveExecution: error = %v, want ErrConflict", err)
 	}
-	if err := s.UpdateExecution(ctx, newExecution("default", "nope", v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING)); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("UpdateExecution of a missing execution: error = %v, want ErrNotFound", err)
+	if err := s.SaveExecution(ctx, newExecution("default", "nope", v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING)); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("SaveExecution of a missing execution: error = %v, want ErrNotFound", err)
 	}
 	updated, err := s.GetExecution(ctx, "default", "r1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if updated.Execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || len(updated.Execution.GetSteps()) != 1 || updated.Version != 2 {
-		t.Errorf("execution after update = %+v", updated)
+		t.Errorf("execution after save = %+v", updated)
 	}
 
 	running, err := s.ListExecutions(ctx, v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING)

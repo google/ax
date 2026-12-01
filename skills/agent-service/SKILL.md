@@ -95,7 +95,7 @@ model, when:
 - **Execution:** each turn runs in a goroutine of the ax-server that started
   it.
 - **Versioned updates:** every update is conditional on the version it read
-  (`UpdateExecution` returns `ErrConflict` otherwise).
+  (`SaveExecution` returns `ErrConflict` otherwise).
   - A turn that finishes after `CancelExecution` is discarded.
   - So is the second of two replicas that ran the same turn.
 - **Turns:** a turn retries a model call that fails with `Unavailable`
