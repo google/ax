@@ -37,17 +37,6 @@ func axDeepEqual[T any](a, b T) bool {
 	return reflect.DeepEqual(a, b)
 }
 
-// toErrorList turns the error of a check that is still written by hand into a
-// field error on fldPath.
-//
-// TODO(#726): Drop it once those checks return field errors.
-func toErrorList(fldPath *field.Path, err error) field.ErrorList {
-	if err == nil {
-		return nil
-	}
-	return field.ErrorList{field.Invalid(fldPath, field.OmitValueType{}, err.Error())}
-}
-
 // Resource requirements.
 //
 // spec.resources.limits is copied onto the Substrate ActorTemplate, which

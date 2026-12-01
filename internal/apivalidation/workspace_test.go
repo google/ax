@@ -16,7 +16,6 @@ package apivalidation_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	"github.com/google/ax/internal/apivalidation"
@@ -24,294 +23,120 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation/field"
 )
 
-// validateWorkspace validates ws as the API server does, in a CreateWorkspace request.
-func validateWorkspace(ws *v1alpha1.Workspace) error {
-	return apivalidation.ValidateCreateWorkspaceRequest(context.Background(), &v1alpha1.CreateWorkspaceRequest{Workspace: ws}).ToAggregate()
-}
-
 func TestValidateCreateWorkspaceRequest(t *testing.T) {
+	img := &v1alpha1.Profile{Image: "us-docker.pkg.dev/p/img@sha256:abc"}
+	workspace := func(spec *v1alpha1.WorkspaceSpec) *v1alpha1.CreateWorkspaceRequest {
+		return &v1alpha1.CreateWorkspaceRequest{Workspace: &v1alpha1.Workspace{Metadata: &v1alpha1.ObjectMeta{Name: "ws"}, Spec: spec}}
+	}
+	// setup, git and file are requests for a workspace that has a profile.
+	setup := func(setup *v1alpha1.WorkspaceSetup) *v1alpha1.CreateWorkspaceRequest {
+		return workspace(&v1alpha1.WorkspaceSpec{Profile: img, Setup: setup})
+	}
+	git := func(repo *v1alpha1.GitRepo) *v1alpha1.CreateWorkspaceRequest {
+		return setup(&v1alpha1.WorkspaceSetup{Git: []*v1alpha1.GitRepo{repo}})
+	}
+	file := func(path string) *v1alpha1.CreateWorkspaceRequest {
+		return setup(&v1alpha1.WorkspaceSetup{Files: []*v1alpha1.File{{Path: path, Content: "x"}}})
+	}
+	spec := field.NewPath("workspace", "spec")
+	gitPath := spec.Child("setup", "git").Index(0)
+	filePath := spec.Child("setup", "files").Index(0).Child("path")
+	invalid := func(path *field.Path) field.ErrorList { return field.ErrorList{field.Invalid(path, nil, "")} }
+	notGitArgument := func(path *field.Path) field.ErrorList {
+		return field.ErrorList{field.Invalid(path, nil, "").WithOrigin("format=ax-git-argument")}
+	}
+	noProfile := field.ErrorList{field.Required(spec.Child("profile"), "")}
 	tests := []struct {
 		name string
 		req  *v1alpha1.CreateWorkspaceRequest
 		want field.ErrorList
 	}{
-		{name: "valid", req: &v1alpha1.CreateWorkspaceRequest{Workspace: &v1alpha1.Workspace{Metadata: &v1alpha1.ObjectMeta{Name: "ws"}}}},
+		{name: "valid", req: workspace(nil)},
 		{name: "missing workspace", req: &v1alpha1.CreateWorkspaceRequest{}, want: field.ErrorList{field.Required(field.NewPath("workspace"), "")}},
 		{name: "missing workspace.metadata", req: &v1alpha1.CreateWorkspaceRequest{Workspace: &v1alpha1.Workspace{}}, want: field.ErrorList{field.Required(field.NewPath("workspace", "metadata"), "")}},
+		{
+			name: "full workspace",
+			req: workspace(&v1alpha1.WorkspaceSpec{
+				Profile: &v1alpha1.Profile{
+					Image:     "us-docker.pkg.dev/p/img@sha256:abc",
+					Resources: &v1alpha1.ResourcesSpec{Limits: &v1alpha1.ResourceList{Cpu: "2", Memory: "4Gi"}},
+				},
+				Setup: &v1alpha1.WorkspaceSetup{
+					Git:      []*v1alpha1.GitRepo{{Name: "repo", Repo: "https://github.com/org/repo.git", Dir: ".", Ref: "main", Depth: 1}},
+					Files:    []*v1alpha1.File{{Path: "AGENTS.md", Content: "hi"}},
+					Skills:   &v1alpha1.SkillsConfig{Path: "/opt/skills"},
+					Commands: []string{"go mod download"},
+					Gateway:  &v1alpha1.GatewayRef{Name: "build-gw"},
+				},
+				Mcp: &v1alpha1.MCPConfig{Servers: []*v1alpha1.MCPServer{{Name: "gh", Endpoint: "https://example.com/mcp"}}},
+			}),
+		},
+		{name: "local repo fixture path", req: git(&v1alpha1.GitRepo{Repo: "/opt/e2e-fixtures/sample-repo.git", Ref: "main"})},
+		{name: "missing file path", req: file(""), want: field.ErrorList{field.Required(filePath, "")}},
+		{name: "blank file path", req: file(" "), want: invalid(filePath)},
+		{name: "file path escapes workspace", req: file("../etc/passwd"), want: invalid(filePath)},
+		{name: "file path absolute", req: file("/etc/passwd"), want: invalid(filePath)},
+		{name: "file path dot", req: file("."), want: invalid(filePath)},
+		{name: "file path trailing slash", req: file("dir/"), want: invalid(filePath)},
+		{name: "missing git repo", req: git(&v1alpha1.GitRepo{Ref: "main"}), want: field.ErrorList{field.Required(gitPath.Child("repo"), "")}},
+		{name: "blank git repo", req: git(&v1alpha1.GitRepo{Repo: "\u00a0"}), want: invalid(gitPath.Child("repo"))},
+		{name: "ssh git repo", req: git(&v1alpha1.GitRepo{Repo: "git@github.com:org/repo.git"}), want: invalid(gitPath.Child("repo"))},
+		{name: "uppercase ssh git repo", req: git(&v1alpha1.GitRepo{Repo: "SSH://git@github.com/org/repo.git"}), want: invalid(gitPath.Child("repo"))},
+		{name: "git repo leading dash", req: git(&v1alpha1.GitRepo{Repo: "--upload-pack=bad"}), want: notGitArgument(gitPath.Child("repo"))},
+		{
+			name: "git ref option injection",
+			req:  git(&v1alpha1.GitRepo{Repo: "https://example.com/r.git", Ref: "--upload-pack=touch /tmp/pwn"}),
+			want: notGitArgument(gitPath.Child("ref")),
+		},
+		{name: "git ref whitespace", req: git(&v1alpha1.GitRepo{Repo: "https://example.com/r.git", Ref: "main "}), want: notGitArgument(gitPath.Child("ref"))},
+		{
+			name: "negative git depth",
+			req:  git(&v1alpha1.GitRepo{Repo: "https://example.com/r.git", Depth: -1}),
+			want: field.ErrorList{field.Invalid(gitPath.Child("depth"), nil, "").WithOrigin("minimum")},
+		},
+		{name: "git name escapes workspace", req: git(&v1alpha1.GitRepo{Name: "../escaped-repo", Repo: "https://example.com/r.git"}), want: invalid(gitPath.Child("name"))},
+		{name: "git name absolute", req: git(&v1alpha1.GitRepo{Name: "/etc/repo", Repo: "https://example.com/r.git"}), want: invalid(gitPath.Child("name"))},
+		{name: "git name dot", req: git(&v1alpha1.GitRepo{Name: ".", Repo: "https://example.com/r.git"}), want: invalid(gitPath.Child("name"))},
+		{name: "git dir escapes workspace", req: git(&v1alpha1.GitRepo{Repo: "https://example.com/r.git", Dir: "../escape"}), want: invalid(gitPath.Child("dir"))},
+		{name: "git dir absolute", req: git(&v1alpha1.GitRepo{Repo: "https://example.com/r.git", Dir: "/etc"}), want: invalid(gitPath.Child("dir"))},
+		{
+			name: "skills path escapes workspace",
+			req:  setup(&v1alpha1.WorkspaceSetup{Skills: &v1alpha1.SkillsConfig{Path: "../outside-skills"}}),
+			want: invalid(spec.Child("setup", "skills", "path")),
+		},
+		{
+			name: "invalid profile resources",
+			req: workspace(&v1alpha1.WorkspaceSpec{Profile: &v1alpha1.Profile{
+				Image:     "us-docker.pkg.dev/p/img@sha256:abc",
+				Resources: &v1alpha1.ResourcesSpec{Limits: &v1alpha1.ResourceList{Cpu: "bad"}},
+			}}),
+			want: invalid(spec.Child("profile", "resources", "limits", "cpu")),
+		},
+		{
+			name: "invalid setup gateway",
+			req:  setup(&v1alpha1.WorkspaceSetup{Gateway: &v1alpha1.GatewayRef{Name: "Bad_Name"}}),
+			want: field.ErrorList{field.Invalid(spec.Child("setup", "gateway", "name"), nil, "").WithOrigin("format=k8s-short-name")},
+		},
+		{name: "mcp only", req: workspace(&v1alpha1.WorkspaceSpec{Mcp: &v1alpha1.MCPConfig{Servers: []*v1alpha1.MCPServer{{Name: "gh", Endpoint: "https://example.com/mcp"}}}})},
+		{name: "setup with image", req: setup(&v1alpha1.WorkspaceSetup{Commands: []string{"npm ci"}})},
+		{name: "ateTemplate", req: workspace(&v1alpha1.WorkspaceSpec{Profile: &v1alpha1.Profile{AteTemplate: &v1alpha1.ObjectRef{Name: "tpl"}}})},
+		{name: "setup gateway only", req: workspace(&v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Gateway: &v1alpha1.GatewayRef{Name: "gw"}}})},
+		{name: "commands without profile", req: workspace(&v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Commands: []string{"npm ci"}}}), want: noProfile},
+		{
+			name: "git without profile",
+			req:  workspace(&v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Git: []*v1alpha1.GitRepo{{Repo: "https://github.com/google/ax"}}}}),
+			want: noProfile,
+		},
+		{
+			name: "files without profile",
+			req:  workspace(&v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Files: []*v1alpha1.File{{Path: "AGENTS.md"}}}}),
+			want: noProfile,
+		},
+		{name: "skills without profile", req: workspace(&v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Skills: &v1alpha1.SkillsConfig{}}}), want: noProfile},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assertValidateErr(t, apivalidation.ValidateCreateWorkspaceRequest(context.Background(), tt.req), tt.want)
-		})
-	}
-}
-
-func TestValidateWorkspace_Valid(t *testing.T) {
-	tests := []struct {
-		name string
-		spec *v1alpha1.WorkspaceSpec
-	}{
-		{name: "nil_spec"},
-		{
-			name: "full_workspace",
-			spec: &v1alpha1.WorkspaceSpec{
-				Profile: &v1alpha1.Profile{
-					Image: "us-docker.pkg.dev/p/img@sha256:abc",
-					Resources: &v1alpha1.ResourcesSpec{
-						Limits: &v1alpha1.ResourceList{Cpu: "2", Memory: "4Gi"},
-					},
-				},
-				Setup: &v1alpha1.WorkspaceSetup{
-					Git:      []*v1alpha1.GitRepo{{Repo: "https://github.com/org/repo.git", Dir: ".", Ref: "main", Depth: 1}},
-					Files:    []*v1alpha1.File{{Path: "AGENTS.md", Content: "hi"}},
-					Commands: []string{"go mod download"},
-					Gateway:  &v1alpha1.GatewayRef{Name: "build-gw"},
-				},
-				Mcp: &v1alpha1.MCPConfig{
-					Servers: []*v1alpha1.MCPServer{{Name: "gh", Endpoint: "https://example.com/mcp"}},
-				},
-			},
-		},
-		{
-			name: "local_repo_fixture_path",
-			spec: &v1alpha1.WorkspaceSpec{
-				Profile: &v1alpha1.Profile{Image: "us-docker.pkg.dev/p/img@sha256:abc"},
-				Setup: &v1alpha1.WorkspaceSetup{
-					Git: []*v1alpha1.GitRepo{{Repo: "/opt/e2e-fixtures/sample-repo.git", Ref: "main"}},
-				},
-			},
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			err := validateWorkspace(&v1alpha1.Workspace{
-				Metadata: &v1alpha1.ObjectMeta{Name: "valid-ws"},
-				Spec:     tc.spec,
-			})
-			if err != nil {
-				t.Fatalf("ValidateWorkspace() unexpected error: %v", err)
-			}
-		})
-	}
-}
-
-func TestValidateWorkspace_Errors(t *testing.T) {
-	tests := []struct {
-		name    string
-		spec    *v1alpha1.WorkspaceSpec
-		wantErr string
-	}{
-		{
-			name: "missing_file_path",
-			spec: &v1alpha1.WorkspaceSpec{
-				Setup: &v1alpha1.WorkspaceSetup{
-					Files: []*v1alpha1.File{{Path: "", Content: "missing path"}},
-				},
-			},
-			wantErr: "spec.setup.files[0]: path is required",
-		},
-		{
-			name: "file_path_escapes_workspace",
-			spec: &v1alpha1.WorkspaceSpec{
-				Setup: &v1alpha1.WorkspaceSetup{
-					Files: []*v1alpha1.File{{Path: "../etc/passwd", Content: "bad"}},
-				},
-			},
-			wantErr: "spec.setup.files[0].path",
-		},
-		{
-			name: "file_path_absolute",
-			spec: &v1alpha1.WorkspaceSpec{
-				Setup: &v1alpha1.WorkspaceSetup{
-					Files: []*v1alpha1.File{{Path: "/etc/passwd", Content: "bad"}},
-				},
-			},
-			wantErr: "spec.setup.files[0].path",
-		},
-		{
-			name: "file_path_dot",
-			spec: &v1alpha1.WorkspaceSpec{
-				Setup: &v1alpha1.WorkspaceSetup{
-					Files: []*v1alpha1.File{{Path: ".", Content: "x"}},
-				},
-			},
-			wantErr: "spec.setup.files[0].path",
-		},
-		{
-			name: "file_path_trailing_slash",
-			spec: &v1alpha1.WorkspaceSpec{
-				Setup: &v1alpha1.WorkspaceSetup{
-					Files: []*v1alpha1.File{{Path: "dir/", Content: "x"}},
-				},
-			},
-			wantErr: "spec.setup.files[0].path",
-		},
-		{
-			name: "missing_git_repo",
-			spec: &v1alpha1.WorkspaceSpec{
-				Setup: &v1alpha1.WorkspaceSetup{
-					Git: []*v1alpha1.GitRepo{{Ref: "main"}},
-				},
-			},
-			wantErr: "spec.setup.git[0]: repo is required",
-		},
-		{
-			name: "ssh_git_repo",
-			spec: &v1alpha1.WorkspaceSpec{
-				Setup: &v1alpha1.WorkspaceSetup{
-					Git: []*v1alpha1.GitRepo{{Repo: "git@github.com:org/repo.git"}},
-				},
-			},
-			wantErr: "SSH git URLs",
-		},
-		{
-			name: "uppercase_ssh_git_repo",
-			spec: &v1alpha1.WorkspaceSpec{
-				Setup: &v1alpha1.WorkspaceSetup{
-					Git: []*v1alpha1.GitRepo{{Repo: "SSH://git@github.com/org/repo.git"}},
-				},
-			},
-			wantErr: "SSH git URLs",
-		},
-		{
-			name: "git_repo_leading_dash",
-			spec: &v1alpha1.WorkspaceSpec{
-				Setup: &v1alpha1.WorkspaceSetup{
-					Git: []*v1alpha1.GitRepo{{Repo: "--upload-pack=bad"}},
-				},
-			},
-			wantErr: "spec.setup.git[0].repo",
-		},
-		{
-			name: "git_ref_option_injection",
-			spec: &v1alpha1.WorkspaceSpec{
-				Setup: &v1alpha1.WorkspaceSetup{
-					Git: []*v1alpha1.GitRepo{{Repo: "https://example.com/r.git", Ref: "--upload-pack=touch /tmp/pwn"}},
-				},
-			},
-			wantErr: "spec.setup.git[0].ref",
-		},
-		{
-			name: "git_ref_whitespace",
-			spec: &v1alpha1.WorkspaceSpec{
-				Setup: &v1alpha1.WorkspaceSetup{
-					Git: []*v1alpha1.GitRepo{{Repo: "https://example.com/r.git", Ref: "main "}},
-				},
-			},
-			wantErr: "spec.setup.git[0].ref",
-		},
-		{
-			name: "negative_git_depth",
-			spec: &v1alpha1.WorkspaceSpec{
-				Setup: &v1alpha1.WorkspaceSetup{
-					Git: []*v1alpha1.GitRepo{{Repo: "https://example.com/r.git", Depth: -1}},
-				},
-			},
-			wantErr: "spec.setup.git[0].depth",
-		},
-		{
-			name: "git_name_escapes_workspace",
-			spec: &v1alpha1.WorkspaceSpec{
-				Setup: &v1alpha1.WorkspaceSetup{
-					Git: []*v1alpha1.GitRepo{{Name: "../escaped-repo", Repo: "https://example.com/r.git"}},
-				},
-			},
-			wantErr: "spec.setup.git[0].name",
-		},
-		{
-			name: "git_name_absolute",
-			spec: &v1alpha1.WorkspaceSpec{
-				Setup: &v1alpha1.WorkspaceSetup{
-					Git: []*v1alpha1.GitRepo{{Name: "/etc/repo", Repo: "https://example.com/r.git"}},
-				},
-			},
-			wantErr: "spec.setup.git[0].name",
-		},
-		{
-			name: "git_dir_escapes_workspace",
-			spec: &v1alpha1.WorkspaceSpec{
-				Setup: &v1alpha1.WorkspaceSetup{
-					Git: []*v1alpha1.GitRepo{{Repo: "https://example.com/r.git", Dir: "../escape"}},
-				},
-			},
-			wantErr: "spec.setup.git[0].dir",
-		},
-		{
-			name: "git_dir_absolute",
-			spec: &v1alpha1.WorkspaceSpec{
-				Setup: &v1alpha1.WorkspaceSetup{
-					Git: []*v1alpha1.GitRepo{{Repo: "https://example.com/r.git", Dir: "/etc"}},
-				},
-			},
-			wantErr: "spec.setup.git[0].dir",
-		},
-		{
-			name: "skills_path_escapes_workspace",
-			spec: &v1alpha1.WorkspaceSpec{
-				Setup: &v1alpha1.WorkspaceSetup{
-					Skills: &v1alpha1.SkillsConfig{Path: "../outside-skills"},
-				},
-			},
-			wantErr: "spec.setup.skills.path",
-		},
-		{
-			name: "invalid_profile_resources",
-			spec: &v1alpha1.WorkspaceSpec{
-				Profile: &v1alpha1.Profile{
-					Resources: &v1alpha1.ResourcesSpec{Limits: &v1alpha1.ResourceList{Cpu: "bad"}},
-				},
-			},
-			wantErr: "spec.profile.resources.limits.cpu",
-		},
-		{
-			name: "invalid_setup_gateway",
-			spec: &v1alpha1.WorkspaceSpec{
-				Setup: &v1alpha1.WorkspaceSetup{
-					Gateway: &v1alpha1.GatewayRef{Name: "Bad_Name"},
-				},
-			},
-			wantErr: "spec.setup.gateway.name",
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			err := validateWorkspace(&v1alpha1.Workspace{
-				Metadata: &v1alpha1.ObjectMeta{Name: "valid-ws"},
-				Spec:     tc.spec,
-			})
-			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-				t.Fatalf("ValidateWorkspace() = %v, want error containing %q", err, tc.wantErr)
-			}
-		})
-	}
-}
-
-func TestValidateWorkspace_ProfileImage(t *testing.T) {
-	img := &v1alpha1.Profile{Image: "us-docker.pkg.dev/p/img@sha256:abc"}
-	mcp := &v1alpha1.MCPConfig{Servers: []*v1alpha1.MCPServer{{Name: "gh", Endpoint: "https://example.com/mcp"}}}
-	tests := []struct {
-		name    string
-		spec    *v1alpha1.WorkspaceSpec
-		wantErr bool
-	}{
-		{name: "nil_spec"},
-		{name: "mcp_only", spec: &v1alpha1.WorkspaceSpec{Mcp: mcp}},
-		{name: "setup_with_image", spec: &v1alpha1.WorkspaceSpec{Profile: img, Setup: &v1alpha1.WorkspaceSetup{Commands: []string{"npm ci"}}}},
-		{name: "ateTemplate", spec: &v1alpha1.WorkspaceSpec{Profile: &v1alpha1.Profile{AteTemplate: &v1alpha1.ObjectRef{Name: "tpl"}}}},
-		{name: "setup_without_profile", spec: &v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Commands: []string{"npm ci"}}}, wantErr: true},
-		{name: "setup_gateway_only", spec: &v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Gateway: &v1alpha1.GatewayRef{Name: "gw"}}}},
-		{name: "git_without_profile", spec: &v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Git: []*v1alpha1.GitRepo{{Repo: "https://github.com/google/ax"}}}}, wantErr: true},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			err := validateWorkspace(&v1alpha1.Workspace{Metadata: &v1alpha1.ObjectMeta{Name: "ws"}, Spec: tc.spec})
-			if tc.wantErr {
-				if err == nil || !strings.Contains(err.Error(), "spec.profile: image or ateTemplate.name is required") {
-					t.Fatalf("ValidateWorkspace() = %v, want image required", err)
-				}
-			} else if err != nil {
-				t.Fatalf("ValidateWorkspace() = %v, want nil", err)
-			}
 		})
 	}
 }

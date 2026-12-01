@@ -80,12 +80,18 @@ message WorkspaceSpec {
 message WorkspaceSetup {
   // Git repositories cloned during setup. On task wakeup from a snapshot, the
   // runner fetches remote refs to keep HEAD fresh.
+  //
+  // +k8s:optional
   repeated GitRepo git = 1;
 
   // Small inline files written relative to the workspace root (e.g. AGENTS.md).
+  //
+  // +k8s:optional
   repeated File files = 2;
 
   // Skills fetched from registries into /workspace/.ax/skills/.
+  //
+  // +k8s:optional
   SkillsConfig skills = 3;
 
   // Deterministic dependency installation commands executed in order
@@ -101,18 +107,34 @@ message WorkspaceSetup {
 }
 
 message GitRepo {
+  // +k8s:optional
+  // +k8s:customValidation # a relative path below the workspace root
   string name = 1;
   // HTTPS repository URL (SSH is unsupported through the egress gateway).
+  //
+  // +k8s:required
+  // +k8s:format=ax-git-argument
+  // +k8s:customValidation # not blank, not an SSH URL
   string repo = 2;
   // Checkout directory relative to the workspace root (defaults to "." when set
   // explicitly, or derived from name / repo URL when omitted).
+  //
+  // +k8s:optional
+  // +k8s:customValidation # a relative path within the workspace root
   string dir = 3;
+  // +k8s:optional
+  // +k8s:minimum=0
   int32 depth = 4;
   // Target branch, tag, or commit SHA to check out (defaults to "main").
+  //
+  // +k8s:optional
+  // +k8s:format=ax-git-argument
   string ref = 5;
 }
 
 message File {
+  // +k8s:required
+  // +k8s:customValidation # a relative path of a file within the workspace root
   string path = 1;
   string content = 2;
 }
@@ -141,6 +163,9 @@ message MCPServer {
 message SkillsConfig {
   repeated SkillRegistry registries = 1;
   // Optional destination path; defaults to <workspace>/.ax/skills when omitted.
+  //
+  // +k8s:optional
+  // +k8s:customValidation # absolute, or a relative path within the workspace root
   string path = 2;
 }
 
@@ -188,6 +213,7 @@ message ListWorkspacesResponse {
 // CreateWorkspaceRequest creates an immutable Workspace resource.
 message CreateWorkspaceRequest {
   // +k8s:required
+  // +k8s:customValidation # setup steps need a profile
   Workspace workspace = 1;
 }
 

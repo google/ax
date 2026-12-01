@@ -260,10 +260,16 @@ type WorkspaceSetup struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Git repositories cloned during setup. On task wakeup from a snapshot, the
 	// runner fetches remote refs to keep HEAD fresh.
+	//
+	// +k8s:optional
 	Git []*GitRepo `protobuf:"bytes,1,rep,name=git,proto3" json:"git,omitempty"`
 	// Small inline files written relative to the workspace root (e.g. AGENTS.md).
+	//
+	// +k8s:optional
 	Files []*File `protobuf:"bytes,2,rep,name=files,proto3" json:"files,omitempty"`
 	// Skills fetched from registries into /workspace/.ax/skills/.
+	//
+	// +k8s:optional
 	Skills *SkillsConfig `protobuf:"bytes,3,opt,name=skills,proto3" json:"skills,omitempty"`
 	// Deterministic dependency installation commands executed in order
 	// (e.g. "npm ci", "pip install -r requirements.txt", "go mod download").
@@ -345,14 +351,28 @@ func (x *WorkspaceSetup) GetGateway() *GatewayRef {
 
 type GitRepo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// +k8s:optional
+	// +k8s:customValidation # a relative path below the workspace root
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// HTTPS repository URL (SSH is unsupported through the egress gateway).
+	//
+	// +k8s:required
+	// +k8s:format=ax-git-argument
+	// +k8s:customValidation # not blank, not an SSH URL
 	Repo string `protobuf:"bytes,2,opt,name=repo,proto3" json:"repo,omitempty"`
 	// Checkout directory relative to the workspace root (defaults to "." when set
 	// explicitly, or derived from name / repo URL when omitted).
-	Dir   string `protobuf:"bytes,3,opt,name=dir,proto3" json:"dir,omitempty"`
-	Depth int32  `protobuf:"varint,4,opt,name=depth,proto3" json:"depth,omitempty"`
+	//
+	// +k8s:optional
+	// +k8s:customValidation # a relative path within the workspace root
+	Dir string `protobuf:"bytes,3,opt,name=dir,proto3" json:"dir,omitempty"`
+	// +k8s:optional
+	// +k8s:minimum=0
+	Depth int32 `protobuf:"varint,4,opt,name=depth,proto3" json:"depth,omitempty"`
 	// Target branch, tag, or commit SHA to check out (defaults to "main").
+	//
+	// +k8s:optional
+	// +k8s:format=ax-git-argument
 	Ref           string `protobuf:"bytes,5,opt,name=ref,proto3" json:"ref,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -424,9 +444,11 @@ func (x *GitRepo) GetRef() string {
 }
 
 type File struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
-	Content       string                 `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// +k8s:required
+	// +k8s:customValidation # a relative path of a file within the workspace root
+	Path          string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Content       string `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -669,6 +691,9 @@ type SkillsConfig struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Registries []*SkillRegistry       `protobuf:"bytes,1,rep,name=registries,proto3" json:"registries,omitempty"`
 	// Optional destination path; defaults to <workspace>/.ax/skills when omitted.
+	//
+	// +k8s:optional
+	// +k8s:customValidation # absolute, or a relative path within the workspace root
 	Path          string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1015,6 +1040,7 @@ func (x *ListWorkspacesResponse) GetNextPageToken() string {
 type CreateWorkspaceRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// +k8s:required
+	// +k8s:customValidation # setup steps need a profile
 	Workspace     *Workspace `protobuf:"bytes,1,opt,name=workspace,proto3" json:"workspace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
