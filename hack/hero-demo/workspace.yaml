@@ -25,7 +25,7 @@ spec:
   # Same image and limits as task-starter.yaml, so the starter task starts from
   # this workspace's snapshot.
   profile:
-    image: "ghcr.io/agentexecutor/agy-cli@sha256:0d459fee234a47ab9cc56996b65711097e4ac1b18641ec252fdd960aacb74ef6"
+    image: "ghcr.io/agentexecutor/agy-cli@sha256:d7b489d9ba103d74316b4138ac7ce6637b3b2208e7e43f86d9a41075a8a00948"
     resources:
       limits:
         cpu: "2"
