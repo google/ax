@@ -118,6 +118,9 @@ message ModelOutputStep {
 message ThoughtStep {
   // Opaque signature the model needs to continue its reasoning.
   string signature = 1;
+  // Readable summary of the thought, when the agent's model has thought
+  // summaries on (thinkingSummaries: auto in its parameters).
+  repeated Content summary = 2;
 }
 
 message FunctionCallStep {

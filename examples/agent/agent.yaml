@@ -82,5 +82,7 @@ spec:
       key: GEMINI_API_KEY
     parameters:
       systemInstruction: You are a terse assistant. Answer in one sentence.
+      # Return readable summaries of the model's thoughts in thought steps.
+      thinkingSummaries: auto
   gateway:
     name: test-agent-gw

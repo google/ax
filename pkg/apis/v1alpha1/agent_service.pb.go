@@ -482,7 +482,10 @@ func (x *ModelOutputStep) GetContent() []*Content {
 type ThoughtStep struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Opaque signature the model needs to continue its reasoning.
-	Signature     string `protobuf:"bytes,1,opt,name=signature,proto3" json:"signature,omitempty"`
+	Signature string `protobuf:"bytes,1,opt,name=signature,proto3" json:"signature,omitempty"`
+	// Readable summary of the thought, when the agent's model has thought
+	// summaries on (thinkingSummaries: auto in its parameters).
+	Summary       []*Content `protobuf:"bytes,2,rep,name=summary,proto3" json:"summary,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -522,6 +525,13 @@ func (x *ThoughtStep) GetSignature() string {
 		return x.Signature
 	}
 	return ""
+}
+
+func (x *ThoughtStep) GetSummary() []*Content {
+	if x != nil {
+		return x.Summary
+	}
+	return nil
 }
 
 type FunctionCallStep struct {
@@ -1220,9 +1230,10 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\rUserInputStep\x12.\n" +
 	"\acontent\x18\x01 \x03(\v2\x14.ax.v1alpha1.ContentR\acontent\"A\n" +
 	"\x0fModelOutputStep\x12.\n" +
-	"\acontent\x18\x01 \x03(\v2\x14.ax.v1alpha1.ContentR\acontent\"+\n" +
+	"\acontent\x18\x01 \x03(\v2\x14.ax.v1alpha1.ContentR\acontent\"[\n" +
 	"\vThoughtStep\x12\x1c\n" +
-	"\tsignature\x18\x01 \x01(\tR\tsignature\"m\n" +
+	"\tsignature\x18\x01 \x01(\tR\tsignature\x12.\n" +
+	"\asummary\x18\x02 \x03(\v2\x14.ax.v1alpha1.ContentR\asummary\"m\n" +
 	"\x10FunctionCallStep\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x125\n" +
@@ -1334,27 +1345,28 @@ var file_pkg_apis_v1alpha1_agent_service_proto_depIdxs = []int32{
 	9,  // 10: ax.v1alpha1.Step.mcp_server_tool_result:type_name -> ax.v1alpha1.McpServerToolResultStep
 	10, // 11: ax.v1alpha1.UserInputStep.content:type_name -> ax.v1alpha1.Content
 	10, // 12: ax.v1alpha1.ModelOutputStep.content:type_name -> ax.v1alpha1.Content
-	17, // 13: ax.v1alpha1.FunctionCallStep.arguments:type_name -> google.protobuf.Struct
-	18, // 14: ax.v1alpha1.FunctionResultStep.result:type_name -> google.protobuf.Value
-	17, // 15: ax.v1alpha1.McpServerToolCallStep.arguments:type_name -> google.protobuf.Struct
-	18, // 16: ax.v1alpha1.McpServerToolResultStep.result:type_name -> google.protobuf.Value
-	17, // 17: ax.v1alpha1.FunctionDeclaration.parameters:type_name -> google.protobuf.Struct
-	2,  // 18: ax.v1alpha1.CreateRunRequest.steps:type_name -> ax.v1alpha1.Step
-	11, // 19: ax.v1alpha1.CreateRunRequest.functions:type_name -> ax.v1alpha1.FunctionDeclaration
-	2,  // 20: ax.v1alpha1.SubmitInputStepsRequest.steps:type_name -> ax.v1alpha1.Step
-	12, // 21: ax.v1alpha1.AgentService.CreateRun:input_type -> ax.v1alpha1.CreateRunRequest
-	13, // 22: ax.v1alpha1.AgentService.GetRun:input_type -> ax.v1alpha1.GetRunRequest
-	14, // 23: ax.v1alpha1.AgentService.SubmitInputSteps:input_type -> ax.v1alpha1.SubmitInputStepsRequest
-	15, // 24: ax.v1alpha1.AgentService.CancelRun:input_type -> ax.v1alpha1.CancelRunRequest
-	1,  // 25: ax.v1alpha1.AgentService.CreateRun:output_type -> ax.v1alpha1.Run
-	1,  // 26: ax.v1alpha1.AgentService.GetRun:output_type -> ax.v1alpha1.Run
-	1,  // 27: ax.v1alpha1.AgentService.SubmitInputSteps:output_type -> ax.v1alpha1.Run
-	1,  // 28: ax.v1alpha1.AgentService.CancelRun:output_type -> ax.v1alpha1.Run
-	25, // [25:29] is the sub-list for method output_type
-	21, // [21:25] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	10, // 13: ax.v1alpha1.ThoughtStep.summary:type_name -> ax.v1alpha1.Content
+	17, // 14: ax.v1alpha1.FunctionCallStep.arguments:type_name -> google.protobuf.Struct
+	18, // 15: ax.v1alpha1.FunctionResultStep.result:type_name -> google.protobuf.Value
+	17, // 16: ax.v1alpha1.McpServerToolCallStep.arguments:type_name -> google.protobuf.Struct
+	18, // 17: ax.v1alpha1.McpServerToolResultStep.result:type_name -> google.protobuf.Value
+	17, // 18: ax.v1alpha1.FunctionDeclaration.parameters:type_name -> google.protobuf.Struct
+	2,  // 19: ax.v1alpha1.CreateRunRequest.steps:type_name -> ax.v1alpha1.Step
+	11, // 20: ax.v1alpha1.CreateRunRequest.functions:type_name -> ax.v1alpha1.FunctionDeclaration
+	2,  // 21: ax.v1alpha1.SubmitInputStepsRequest.steps:type_name -> ax.v1alpha1.Step
+	12, // 22: ax.v1alpha1.AgentService.CreateRun:input_type -> ax.v1alpha1.CreateRunRequest
+	13, // 23: ax.v1alpha1.AgentService.GetRun:input_type -> ax.v1alpha1.GetRunRequest
+	14, // 24: ax.v1alpha1.AgentService.SubmitInputSteps:input_type -> ax.v1alpha1.SubmitInputStepsRequest
+	15, // 25: ax.v1alpha1.AgentService.CancelRun:input_type -> ax.v1alpha1.CancelRunRequest
+	1,  // 26: ax.v1alpha1.AgentService.CreateRun:output_type -> ax.v1alpha1.Run
+	1,  // 27: ax.v1alpha1.AgentService.GetRun:output_type -> ax.v1alpha1.Run
+	1,  // 28: ax.v1alpha1.AgentService.SubmitInputSteps:output_type -> ax.v1alpha1.Run
+	1,  // 29: ax.v1alpha1.AgentService.CancelRun:output_type -> ax.v1alpha1.Run
+	26, // [26:30] is the sub-list for method output_type
+	22, // [22:26] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_pkg_apis_v1alpha1_agent_service_proto_init() }

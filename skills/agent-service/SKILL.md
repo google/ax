@@ -53,7 +53,7 @@ conversation so far instead.
 |---|---|---|
 | `user_input` | client | |
 | `model_output` | agent | |
-| `thought` | agent | The client must send it back unchanged; `signature` lets the model continue its reasoning |
+| `thought` | agent | The client must send it back unchanged; `signature` lets the model continue its reasoning, and `summary` is readable text when thought summaries are on |
 | `function_call` | agent | The client runs the function |
 | `function_result` | client | Matched to a call by `call_id` |
 | `mcp_server_tool_call` | agent | The agent runs the tool itself |
@@ -100,8 +100,7 @@ on the Gemini Interactions API (`POST /v1beta/interactions`):
   - A set message's fields are flattened next to that key.
   - A set scalar keeps its own key: `{"type":"text","text":"hi"}`.
   - Step types, content types and fields that AX lacks are dropped from
-    responses: built-in tool steps, media, thought summaries and
-    annotations.
+    responses: built-in tool steps, media and annotations.
 - **Functions:** each `FunctionDeclaration` is sent as a
   `{"type":"function", ...}` tool.
 - **Status:**
@@ -118,6 +117,9 @@ on the Gemini Interactions API (`POST /v1beta/interactions`):
     instruction instead.
   - The API key comes from the `spec.model.secretKey` Secret in the
     atespace.
+  - **Thought summaries:** Gemini returns them only when they are turned
+    on. Set `thinkingSummaries: auto` in `spec.model.parameters` of the
+    Agent, or of the `default-model` Model for the default agent.
   - The empty name is the **default agent**. It needs no Agent resource:
     - it uses the atespace's `default-model` Model, as Tasks do;
     - if there is no such Model, it uses `gemini-3.8-flash`, with the key

@@ -210,13 +210,15 @@ func TestRun_Completed(t *testing.T) {
 	if run.GetState() != v1alpha1.RunState_RUN_STATE_COMPLETED || run.GetAtespace() != "default" || run.GetAgent() != "bot" || run.GetStepCount() != 2 {
 		t.Errorf("run = %v, want COMPLETED with 2 steps", run)
 	}
-	// Unknown step and content types, thought summaries and annotations are
-	// dropped.
+	// Unknown step and content types and annotations are dropped.
 	output := &v1alpha1.Step{Type: &v1alpha1.Step_ModelOutput{ModelOutput: &v1alpha1.ModelOutputStep{
 		Content: []*v1alpha1.Content{{Type: &v1alpha1.Content_Text{Text: "Hello."}}},
 	}}}
 	assertSteps(t, run.GetSteps(), []*v1alpha1.Step{
-		{Type: &v1alpha1.Step_Thought{Thought: &v1alpha1.ThoughtStep{Signature: "sig"}}},
+		{Type: &v1alpha1.Step_Thought{Thought: &v1alpha1.ThoughtStep{
+			Signature: "sig",
+			Summary:   []*v1alpha1.Content{{Type: &v1alpha1.Content_Text{Text: "Thinking."}}},
+		}}},
 		output,
 	})
 
