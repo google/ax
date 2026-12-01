@@ -38,9 +38,13 @@ const (
 // WorkspaceRef binds a Task to a Workspace in the same atespace.
 type WorkspaceRef struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// +k8s:required
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// Optional mount / working directory path inside the sandbox.
 	// Defaults to "/workspace" when omitted.
+	//
+	// +k8s:optional
+	// +k8s:format=ax-absolute-path
 	Path          string `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

@@ -23,11 +23,15 @@ option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
 
 // WorkspaceRef binds a Task to a Workspace in the same atespace.
 message WorkspaceRef {
+  // +k8s:required
   string name = 1;
   // Held for atespace. https://github.com/google/ax/issues/598
   reserved 2;
   // Optional mount / working directory path inside the sandbox.
   // Defaults to "/workspace" when omitted.
+  //
+  // +k8s:optional
+  // +k8s:format=ax-absolute-path
   string path = 3;
 }
 

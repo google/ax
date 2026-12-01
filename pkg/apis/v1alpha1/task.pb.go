@@ -211,6 +211,8 @@ type TaskSpec struct {
 	// /workspace unless the binding sets a path, and that path is the task
 	// command's working directory. A task without a workspace gets an empty
 	// working directory at /workspace.
+	//
+	// +k8s:optional
 	Workspace *WorkspaceRef `protobuf:"bytes,4,opt,name=workspace,proto3" json:"workspace,omitempty"`
 	// debug enables the in-container guest services (process execution and file
 	// access) that back `ax ssh`. Off by default.
@@ -221,6 +223,9 @@ type TaskSpec struct {
 	// object within 16 KiB; it does not validate or interpret it.
 	// It is stored in plain text and shown by `ax get task`, so it must not
 	// hold secrets.
+	//
+	// +k8s:optional
+	// +k8s:customValidation # at most 16 KiB as JSON
 	Config *structpb.Struct `protobuf:"bytes,6,opt,name=config,proto3" json:"config,omitempty"`
 	// Optional natural-language task goal.
 	Goal *Goal `protobuf:"bytes,7,opt,name=goal,proto3" json:"goal,omitempty"`
@@ -691,6 +696,7 @@ func (x *ListTasksResponse) GetNextPageToken() string {
 type CreateTaskRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// +k8s:required
+	// +k8s:customValidation # name not reserved for setup actors; a profile, or a workspace to take it from; encoded size
 	Task          *Task `protobuf:"bytes,1,opt,name=task,proto3" json:"task,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

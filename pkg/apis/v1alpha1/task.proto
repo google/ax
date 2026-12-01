@@ -65,6 +65,8 @@ message TaskSpec {
   // /workspace unless the binding sets a path, and that path is the task
   // command's working directory. A task without a workspace gets an empty
   // working directory at /workspace.
+  //
+  // +k8s:optional
   WorkspaceRef workspace = 4;
 
   // debug enables the in-container guest services (process execution and file
@@ -77,6 +79,9 @@ message TaskSpec {
   // object within 16 KiB; it does not validate or interpret it.
   // It is stored in plain text and shown by `ax get task`, so it must not
   // hold secrets.
+  //
+  // +k8s:optional
+  // +k8s:customValidation # at most 16 KiB as JSON
   google.protobuf.Struct config = 6;
 
   // Optional natural-language task goal.
@@ -163,6 +168,7 @@ message ListTasksResponse {
 
 message CreateTaskRequest {
   // +k8s:required
+  // +k8s:customValidation # name not reserved for setup actors; a profile, or a workspace to take it from; encoded size
   Task task = 1;
 }
 

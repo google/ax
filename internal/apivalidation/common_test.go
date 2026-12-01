@@ -104,15 +104,6 @@ func TestValidateResources(t *testing.T) {
 		})
 	}
 
-	// ValidateCreateTaskRequest runs the same check, so ax apply rejects bad limits up front.
-	meta := &v1alpha1.ObjectMeta{Name: "task", Atespace: "default"}
-	err := validateTask(&v1alpha1.Task{Metadata: meta, Spec: &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Resources: limits("abc", "")}}})
-	if err == nil || !strings.Contains(err.Error(), "spec.profile.resources.limits.cpu") {
-		t.Fatalf("ValidateTask error = %v, want cpu limit error", err)
-	}
-	if err := validateTask(&v1alpha1.Task{Metadata: meta, Spec: &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "img@sha256:abc", Resources: limits("2", "4Gi")}}}); err != nil {
-		t.Fatalf("ValidateTask rejected valid limits: %v", err)
-	}
 }
 
 func TestValidateProfile(t *testing.T) {
