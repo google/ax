@@ -44,8 +44,9 @@ Opt-in tiers (`docs/development.md`, `test/e2e/README.md`):
 
 ## Rules
 
-- **Generated code.** `*.pb.go` and `internal/apivalidation/zz_generated.validation.go`
-  are generated; edit the `.proto` and run `make generate`.
+- **Generated code.** `*.pb.go` and the `zz_generated.validation.go` files are
+  generated; edit the `.proto` or `.validation-extensions.yaml` and run
+  `make generate`.
 - **New API fields** go in the kind's `.proto` (shared messages in
   `common.proto`), get mapped in `types.go`, get validated with `+k8s:` tags or
   in `internal/apivalidation`, and get documented in `docs/manifests.md`.

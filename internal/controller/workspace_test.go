@@ -23,13 +23,13 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/google/ax/internal/apivalidation"
 	"github.com/google/ax/internal/controller"
 	"github.com/google/ax/internal/substrate/substratetest"
 	"github.com/google/ax/pkg/apis/v1alpha1"
 	ateapipb "go.ate.dev/substrate/api/ateapi/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"k8s.io/apimachinery/pkg/api/validate/content"
 )
 
 type fakeSetupRunner struct {
@@ -60,7 +60,7 @@ func TestWorkspaceTagName(t *testing.T) {
 	short1 := controller.WorkspaceTagName(uid1, tpl1, 1)
 	short2 := controller.WorkspaceTagName(uid1, tpl2, 1)
 	refreshed := controller.WorkspaceTagName(uid1, tpl1, 12)
-	if err := apivalidation.ValidateName(short1); err != nil {
+	if err := content.IsDNS1123Label(short1); len(err) > 0 {
 		t.Fatalf("short tag %q invalid: %v", short1, err)
 	}
 	if !strings.HasSuffix(short1, "-r1") || !strings.HasSuffix(refreshed, "-r12") {
@@ -73,10 +73,10 @@ func TestWorkspaceTagName(t *testing.T) {
 
 	tag1 := controller.WorkspaceTagName(uid1, tpl1, 1)
 	tag2 := controller.WorkspaceTagName(uid2, tpl1, math.MaxUint64)
-	if err := apivalidation.ValidateName(tag1); err != nil {
+	if err := content.IsDNS1123Label(tag1); len(err) > 0 {
 		t.Fatalf("tag1 %q invalid: %v", tag1, err)
 	}
-	if err := apivalidation.ValidateName(tag2); err != nil {
+	if err := content.IsDNS1123Label(tag2); len(err) > 0 {
 		t.Fatalf("tag2 %q invalid at MaxUint64: %v", tag2, err)
 	}
 	if controller.WorkspaceTagPrefix(uid1) == controller.WorkspaceTagPrefix(uid2) {
@@ -171,7 +171,7 @@ func TestWorkspaceManager_PrepareCoalesceAndDelete(t *testing.T) {
 	)
 	coord := &fakeSetupRunner{
 		fn: func(ctx context.Context, atespace, setupActor string) error {
-			if err := apivalidation.ValidateName(setupActor); err != nil {
+			if err := content.IsDNS1123Label(setupActor); len(err) > 0 {
 				t.Errorf("invalid setup actor name %q: %v", setupActor, err)
 			}
 			actor, err := sub.Client().GetActor(ctx, atespace, setupActor)

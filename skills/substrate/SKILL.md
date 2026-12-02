@@ -100,7 +100,7 @@ instead. No mocking library is in `go.mod`.
   `TemplateCreationFailed`. `make images` writes
   `bin/ax-server.digest` / `bin/ax-runner.digest` for this reason.
 - There is no server-wide default task image. A set `spec.profile` must name
-  `image` or `ateTemplate.name` (`validateProfile` in
+  `image` or `ateTemplate.name` (`ValidateCustom_Profile` in
   `internal/apivalidation/common.go`), a Workspace with setup steps must set
   one, and a Task that omits it inherits its Workspace's (`EffectiveProfile`);
   `CreateTask` in `internal/server/server.go` rejects a Task with neither.
@@ -283,7 +283,7 @@ release's published images, and a pseudo-version fails E2E setup.
 `Gateway.spec.egress` is Substrate's `EgressRule`, so a bump can change what
 users may write in a Gateway. Diff the egress messages in
 `api/ateapi/v1/ateapi.proto` between the two versions. If the new version adds
-a rule kind besides `http`, `https`, and `tlsPassthrough`, `validateGateway`
-(`internal/apivalidation/gateway.go`) rejects rules of that kind until its
-checks cover it. `docs/manifests.md` links to Substrate's egress credential
-injection guide at the pinned version.
+a rule kind besides `http`, `https`, and `tlsPassthrough`,
+`ValidateCustom_GatewaySpec_Egress` (`internal/apivalidation/gateway.go`)
+rejects rules of that kind until its checks cover it. `docs/manifests.md` links
+to Substrate's egress credential injection guide at the pinned version.

@@ -16,7 +16,6 @@ package apivalidation
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -28,120 +27,85 @@ import (
 func ValidateCreateWorkspaceRequest(ctx context.Context, req *v1alpha1.CreateWorkspaceRequest) field.ErrorList {
 	// Call the generated validation.
 	op := operation.Operation{Type: operation.Create}
-	errs := Validate_CreateWorkspaceRequest(ctx, op, nil, req, nil)
-	errs = append(errs, toErrorList(field.NewPath("workspace"), validateWorkspace(req.Workspace))...)
-	return errs
+	return Validate_CreateWorkspaceRequest(ctx, op, nil, req, nil)
 }
 
-// validateWorkspace reports the first problem with a workspace that would make
-// it unusable.
-//
-// TODO(#726): Move these rules to declarative validation.
-func validateWorkspace(w *v1alpha1.Workspace) error {
-	spec := w.GetSpec()
-	if spec == nil {
-		return nil
-	}
-	if err := validateProfile("spec.profile", spec.GetProfile()); err != nil {
-		return err
-	}
-	return validateSetup(spec.GetSetup(), spec.GetProfile())
+func ValidateListWorkspacesRequest(ctx context.Context, req *v1alpha1.ListWorkspacesRequest) field.ErrorList {
+	// Call the generated validation.
+	op := operation.Operation{Type: operation.Create}
+	return Validate_ListWorkspacesRequest(ctx, op, nil, req, nil)
 }
 
-// validateSetup reports the first problem with a workspace's setup steps.
-// Setup steps run in a sandbox started from the workspace's profile when the
-// Workspace is pre-warmed, so a Workspace with any step must set a profile.
-func validateSetup(setup *v1alpha1.WorkspaceSetup, profile *v1alpha1.Profile) error {
-	if setup == nil {
-		return nil
-	}
-	for i, g := range setup.GetGit() {
-		if err := validateGitRepo(fmt.Sprintf("spec.setup.git[%d]", i), g); err != nil {
-			return err
-		}
-	}
-	for i, f := range setup.GetFiles() {
-		if err := validateSetupFile(fmt.Sprintf("spec.setup.files[%d]", i), f); err != nil {
-			return err
-		}
-	}
-	if err := validateSkills(setup.GetSkills()); err != nil {
-		return err
-	}
-	if err := validateGatewayRef("spec.setup.gateway", setup.GetGateway()); err != nil {
-		return err
-	}
-	if (len(setup.GetGit()) > 0 || len(setup.GetFiles()) > 0 || setup.GetSkills() != nil || len(setup.GetCommands()) > 0) && !ProfileNamesImage(profile) {
-		return fmt.Errorf("spec.profile: image or ateTemplate.name is required when spec.setup has steps")
+// ValidateCustom_CreateWorkspaceRequest_Workspace holds the rules that span
+// more than one field of a workspace. Setup steps run in a sandbox started
+// from the workspace's profile when the Workspace is pre-warmed, so a
+// Workspace with any step must set a profile.
+func ValidateCustom_CreateWorkspaceRequest_Workspace(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ *v1alpha1.Workspace) field.ErrorList {
+	spec := value.GetSpec()
+	setup := spec.GetSetup()
+	if (len(setup.GetGit()) > 0 || len(setup.GetFiles()) > 0 || setup.GetSkills() != nil || len(setup.GetCommands()) > 0) && !ProfileNamesImage(spec.GetProfile()) {
+		return field.ErrorList{field.Required(fldPath.Child("spec", "profile"), "must set image or ate_template.name when spec.setup has steps")}
 	}
 	return nil
 }
 
-func validateGitRepo(field string, g *v1alpha1.GitRepo) error {
-	repo := g.GetRepo()
-	if strings.TrimSpace(repo) == "" {
-		return fmt.Errorf("%s: repo is required", field)
+// This is needed because a format's pattern can express neither rule: blank
+// means strings.TrimSpace, and Go regular expressions have no negative
+// lookahead to exclude a prefix.
+func ValidateCustom_GitRepo_Repo(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ *string) field.ErrorList {
+	if strings.TrimSpace(*value) == "" {
+		return field.ErrorList{field.Invalid(fldPath, *value, "must not be blank")}
 	}
-	if hasInvalidGitArg(repo) {
-		return fmt.Errorf("%s.repo: invalid repository %q", field, repo)
-	}
-	if lower := strings.ToLower(repo); strings.HasPrefix(lower, "git@") || strings.HasPrefix(lower, "ssh://") {
-		return fmt.Errorf("%s.repo: SSH git URLs (%q) are not supported; use HTTPS", field, repo)
-	}
-
-	if ref := g.GetRef(); ref != "" && hasInvalidGitArg(ref) {
-		return fmt.Errorf("%s.ref: invalid ref %q", field, ref)
-	}
-	if g.GetDepth() < 0 {
-		return fmt.Errorf("%s.depth: must be greater than or equal to 0", field)
-	}
-
-	if name := g.GetName(); name != "" {
-		if err := validateRelativePath(field+".name", name); err != nil {
-			return err
-		}
-		if filepath.Clean(name) == "." {
-			return fmt.Errorf("%s.name: %q is invalid; set dir: \".\" to clone into the workspace root", field, name)
-		}
-	}
-
-	return validateRelativePath(field+".dir", g.GetDir())
-}
-
-func validateSetupFile(field string, f *v1alpha1.File) error {
-	p := f.GetPath()
-	if strings.TrimSpace(p) == "" {
-		return fmt.Errorf("%s: path is required", field)
-	}
-	if err := validateRelativePath(field+".path", p); err != nil {
-		return err
-	}
-	if strings.HasSuffix(p, "/") || filepath.Clean(p) == "." {
-		return fmt.Errorf("%s.path: %q must name a file, not a directory", field, p)
+	if lower := strings.ToLower(*value); strings.HasPrefix(lower, "git@") || strings.HasPrefix(lower, "ssh://") {
+		return field.ErrorList{field.Invalid(fldPath, *value, "SSH git URLs are not supported; use HTTPS")}
 	}
 	return nil
 }
 
-func validateSkills(skills *v1alpha1.SkillsConfig) error {
-	if p := skills.GetPath(); p != "" && !filepath.IsAbs(p) && escapesWorkspaceRoot(p) {
-		return fmt.Errorf("spec.setup.skills.path: %q must not escape the workspace root", p)
+func ValidateCustom_GitRepo_Name(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ *string) field.ErrorList {
+	if errs := validateRelativePath(fldPath, *value); len(errs) > 0 {
+		return errs
+	}
+	if filepath.Clean(*value) == "." {
+		return field.ErrorList{field.Invalid(fldPath, *value, `set dir: "." to clone into the workspace root`)}
 	}
 	return nil
 }
 
-func hasInvalidGitArg(s string) bool {
-	return strings.HasPrefix(s, "-") || strings.ContainsAny(s, " \t\r\n\x00")
+func ValidateCustom_GitRepo_Dir(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ *string) field.ErrorList {
+	return validateRelativePath(fldPath, *value)
 }
 
-func validateRelativePath(field, p string) error {
-	if p == "" {
-		return nil
+func ValidateCustom_File_Path(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ *string) field.ErrorList {
+	if strings.TrimSpace(*value) == "" {
+		return field.ErrorList{field.Invalid(fldPath, *value, "must not be blank")}
 	}
+	if errs := validateRelativePath(fldPath, *value); len(errs) > 0 {
+		return errs
+	}
+	if strings.HasSuffix(*value, "/") || filepath.Clean(*value) == "." {
+		return field.ErrorList{field.Invalid(fldPath, *value, "must name a file, not a directory")}
+	}
+	return nil
+}
+
+// An absolute path is allowed, and never counts as escaping.
+func ValidateCustom_SkillsConfig_Path(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ *string) field.ErrorList {
+	if escapesWorkspaceRoot(*value) {
+		return field.ErrorList{field.Invalid(fldPath, *value, "must not escape the workspace root")}
+	}
+	return nil
+}
+
+// validateRelativePath checks that p is a relative path that stays within the
+// workspace root. These paths need filepath.Clean, which a regular expression
+// cannot do.
+func validateRelativePath(fldPath *field.Path, p string) field.ErrorList {
 	if filepath.IsAbs(p) {
-		return fmt.Errorf("%s: %q must be relative to the workspace root", field, p)
+		return field.ErrorList{field.Invalid(fldPath, p, "must be relative to the workspace root")}
 	}
 	if escapesWorkspaceRoot(p) {
-		return fmt.Errorf("%s: %q must not escape the workspace root", field, p)
+		return field.ErrorList{field.Invalid(fldPath, p, "must not escape the workspace root")}
 	}
 	return nil
 }

@@ -66,7 +66,7 @@ func WorkspaceTagPrefix(workspaceUID string) string {
 // WorkspaceTagName returns a deterministic RFC 1123 Substrate Tag name
 // ("ws-<16hex(uid)>-<16hex(tpl)>-r<revision>") for (workspaceUID,
 // templateName, revision). Maximum length is 58 chars (at MaxUint64), well
-// within apivalidation.MaxNameLength (63).
+// within the 63 characters of an RFC 1123 label.
 //
 // Substrate Tags cannot repoint their snapshot in place (UpdateTag does not
 // change the underlying snapshot, and DeleteTag invalidates unsuspended

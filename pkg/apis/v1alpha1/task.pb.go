@@ -109,8 +109,11 @@ type Task struct {
 	Kind       string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
 	// +k8s:required
 	Metadata *ObjectMeta `protobuf:"bytes,3,opt,name=metadata,proto3" json:"metadata,omitempty"`
-	Spec     *TaskSpec   `protobuf:"bytes,4,opt,name=spec,proto3" json:"spec,omitempty"`
+	// +k8s:optional
+	Spec *TaskSpec `protobuf:"bytes,4,opt,name=spec,proto3" json:"spec,omitempty"`
 	// Set by the server; ignored on input.
+	//
+	// +k8s:optional
 	Status        *TaskStatus `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -197,6 +200,8 @@ type TaskSpec struct {
 	//     WorkspaceSpec.profile, the task cold-boots and runs workspace setup in
 	//     its own compute profile instead of starting from the pre-warmed
 	//     snapshot.
+	//
+	// +k8s:optional
 	Profile *Profile `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
 	// Command argv; if empty, runs the resolved image's ENTRYPOINT + CMD in its WORKDIR.
 	Commands []string `protobuf:"bytes,2,rep,name=commands,proto3" json:"commands,omitempty"`
@@ -206,6 +211,8 @@ type TaskSpec struct {
 	// /workspace unless the binding sets a path, and that path is the task
 	// command's working directory. A task without a workspace gets an empty
 	// working directory at /workspace.
+	//
+	// +k8s:optional
 	Workspace *WorkspaceRef `protobuf:"bytes,4,opt,name=workspace,proto3" json:"workspace,omitempty"`
 	// debug enables the in-container guest services (process execution and file
 	// access) that back `ax ssh`. Off by default.
@@ -216,6 +223,9 @@ type TaskSpec struct {
 	// object within 16 KiB; it does not validate or interpret it.
 	// It is stored in plain text and shown by `ax get task`, so it must not
 	// hold secrets.
+	//
+	// +k8s:optional
+	// +k8s:customValidation # at most 16 KiB as JSON
 	Config *structpb.Struct `protobuf:"bytes,6,opt,name=config,proto3" json:"config,omitempty"`
 	// Optional natural-language task goal.
 	Goal *Goal `protobuf:"bytes,7,opt,name=goal,proto3" json:"goal,omitempty"`
@@ -224,6 +234,8 @@ type TaskSpec struct {
 	// edits or deletes of the gateway don't change existing tasks, and binding a
 	// missing gateway fails). A task without a Gateway has no external network
 	// access.
+	//
+	// +k8s:optional
 	Gateway *GatewayRef `protobuf:"bytes,8,opt,name=gateway,proto3" json:"gateway,omitempty"`
 	// Logical multi-turn session / conversation thread ID. Defaults to
 	// metadata.uid on CreateTask if unset.
@@ -427,7 +439,8 @@ type TaskStatus struct {
 	Actor string                 `protobuf:"bytes,1,opt,name=actor,proto3" json:"actor,omitempty"`
 	// actor_uid is the current actor's Substrate UID (ate.actor.uid in telemetry).
 	// Read from Substrate, never stored; empty when the actor cannot be read.
-	ActorUid    string       `protobuf:"bytes,2,opt,name=actor_uid,json=actorUid,proto3" json:"actor_uid,omitempty"`
+	ActorUid string `protobuf:"bytes,2,opt,name=actor_uid,json=actorUid,proto3" json:"actor_uid,omitempty"`
+	// +k8s:optional
 	AteTemplate *ObjectRef   `protobuf:"bytes,3,opt,name=ate_template,json=ateTemplate,proto3" json:"ate_template,omitempty"`
 	Conditions  []*Condition `protobuf:"bytes,4,rep,name=conditions,proto3" json:"conditions,omitempty"`
 	State       TaskState    `protobuf:"varint,5,opt,name=state,proto3,enum=ax.v1alpha1.TaskState" json:"state,omitempty"`
@@ -568,6 +581,9 @@ type ListTasksRequest struct {
 	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
 	// Maximum number of tasks to return; the server may return fewer. If unset,
 	// at most 50 are returned. Values above 1000 are coerced to 1000.
+	//
+	// +k8s:optional
+	// +k8s:minimum=1
 	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// Page token from a previous ListTasks response. Leave empty for the first
 	// page.
@@ -683,6 +699,7 @@ func (x *ListTasksResponse) GetNextPageToken() string {
 type CreateTaskRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// +k8s:required
+	// +k8s:customValidation # name not reserved for setup actors; a profile, or a workspace to take it from; encoded size
 	Task          *Task `protobuf:"bytes,1,opt,name=task,proto3" json:"task,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

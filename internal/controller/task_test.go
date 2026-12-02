@@ -1254,9 +1254,9 @@ func TestTaskManager_ResourceLimitsFailurePaths(t *testing.T) {
 				t.Errorf("Create(%v) succeeded, want error", reqs)
 			}
 		}
-		if len(mockSrv.createdTemplates) != 0 || len(mockSrv.createdActors) != 0 || len(mockSrv.resumedActors) != 0 {
-			t.Errorf("invalid limits reached Substrate: templates=%d actors=%v resumed=%v",
-				len(mockSrv.createdTemplates), mockSrv.createdActors, mockSrv.resumedActors)
+		if len(mockSrv.createdAtespaces) != 0 || len(mockSrv.createdTemplates) != 0 || len(mockSrv.createdActors) != 0 || len(mockSrv.resumedActors) != 0 {
+			t.Errorf("invalid limits reached Substrate: atespaces=%v templates=%d actors=%v resumed=%v",
+				mockSrv.createdAtespaces, len(mockSrv.createdTemplates), mockSrv.createdActors, mockSrv.resumedActors)
 		}
 	})
 

@@ -313,37 +313,40 @@ func TestServer_ListPagination(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Each list returns the names on one page of two, and the next page token.
+	// Each list returns the names on one page, and the next page token.
 	lists := []struct {
 		kind string
-		list func(pageToken string) ([]string, string, error)
+		list func(pageSize int32, pageToken string) ([]string, string, error)
 	}{
-		{kind: "tasks", list: func(pageToken string) ([]string, string, error) {
-			resp, err := srv.ListTasks(ctx, &v1alpha1.ListTasksRequest{Atespace: "default", PageSize: 2, PageToken: pageToken})
+		{kind: "tasks", list: func(pageSize int32, pageToken string) ([]string, string, error) {
+			resp, err := srv.ListTasks(ctx, &v1alpha1.ListTasksRequest{Atespace: "default", PageSize: pageSize, PageToken: pageToken})
 			return resourceNames(resp.GetTasks()), resp.GetNextPageToken(), err
 		}},
-		{kind: "workspaces", list: func(pageToken string) ([]string, string, error) {
-			resp, err := srv.ListWorkspaces(ctx, &v1alpha1.ListWorkspacesRequest{Atespace: "default", PageSize: 2, PageToken: pageToken})
+		{kind: "workspaces", list: func(pageSize int32, pageToken string) ([]string, string, error) {
+			resp, err := srv.ListWorkspaces(ctx, &v1alpha1.ListWorkspacesRequest{Atespace: "default", PageSize: pageSize, PageToken: pageToken})
 			return resourceNames(resp.GetWorkspaces()), resp.GetNextPageToken(), err
 		}},
-		{kind: "gateways", list: func(pageToken string) ([]string, string, error) {
-			resp, err := srv.ListGateways(ctx, &v1alpha1.ListGatewaysRequest{Atespace: "default", PageSize: 2, PageToken: pageToken})
+		{kind: "gateways", list: func(pageSize int32, pageToken string) ([]string, string, error) {
+			resp, err := srv.ListGateways(ctx, &v1alpha1.ListGatewaysRequest{Atespace: "default", PageSize: pageSize, PageToken: pageToken})
 			return resourceNames(resp.GetGateways()), resp.GetNextPageToken(), err
 		}},
-		{kind: "models", list: func(pageToken string) ([]string, string, error) {
-			resp, err := srv.ListModels(ctx, &v1alpha1.ListModelsRequest{Atespace: "default", PageSize: 2, PageToken: pageToken})
+		{kind: "models", list: func(pageSize int32, pageToken string) ([]string, string, error) {
+			resp, err := srv.ListModels(ctx, &v1alpha1.ListModelsRequest{Atespace: "default", PageSize: pageSize, PageToken: pageToken})
 			return resourceNames(resp.GetModels()), resp.GetNextPageToken(), err
 		}},
 	}
 	for _, tc := range lists {
 		t.Run(tc.kind, func(t *testing.T) {
-			first, pageToken, err := tc.list("")
+			first, pageToken, err := tc.list(2, "")
 			if err != nil || !slices.Equal(first, []string{"a", "b"}) || pageToken == "" {
 				t.Fatalf("first page = (%v, %q, %v), want [a b] and a next page token", first, pageToken, err)
 			}
-			last, pageToken, err := tc.list(pageToken)
+			last, pageToken, err := tc.list(2, pageToken)
 			if err != nil || !slices.Equal(last, []string{"c", "d"}) || pageToken != "" {
 				t.Fatalf("last page = (%v, %q, %v), want [c d] and no next page token", last, pageToken, err)
+			}
+			if _, _, err := tc.list(-1, ""); status.Code(err) != codes.InvalidArgument {
+				t.Fatalf("negative page size: err = %v, want InvalidArgument", err)
 			}
 		})
 	}
@@ -368,7 +371,6 @@ func TestServer_ListPagination(t *testing.T) {
 	}{
 		{name: "default page size", atespace: "big", want: 50},
 		{name: "page size above the maximum", atespace: "big", pageSize: 5000, want: 1000},
-		{name: "negative page size", atespace: "big", pageSize: -1, wantCode: codes.InvalidArgument},
 		{name: "malformed page token", pageToken: "not a token", wantCode: codes.InvalidArgument},
 		{name: "page token of another atespace", atespace: "default", pageToken: first.GetNextPageToken(), wantCode: codes.InvalidArgument},
 		{name: "page token with a negative offset", atespace: "big", pageToken: base64.RawURLEncoding.EncodeToString([]byte(`{"atespace":"big","offset":-1}`)), wantCode: codes.InvalidArgument},
@@ -1523,7 +1525,7 @@ func TestCreateTask_IgnoresServerAssignedFields(t *testing.T) {
 		Task: &v1alpha1.Task{
 			Metadata: &v1alpha1.ObjectMeta{Name: "task-copy", Uid: "copied-uid", CreateTime: copied, DeleteTime: copied},
 			Spec:     &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "alpine"}},
-			Status:   &v1alpha1.TaskStatus{ResolvedArgv: []string{"copied"}},
+			Status:   &v1alpha1.TaskStatus{ResolvedArgv: []string{"copied"}, AteTemplate: &v1alpha1.ObjectRef{}},
 		},
 	})
 	if err != nil {
