@@ -54,17 +54,13 @@ func ValidateUpdateGatewayRequest(ctx context.Context, req *v1alpha1.UpdateGatew
 func ValidateCustom_GatewaySpec_Egress(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ []*ateapipb.EgressRule) field.ErrorList {
 	var errs field.ErrorList
 	for i, rule := range value {
-		kind, hostnames, effects, ports := egressRuleFields(rule)
+		kind, hostnames, ports := egressRuleFields(rule)
 		// A rule kind added by a newer Substrate would skip the checks below.
 		if kind == "" {
 			errs = append(errs, field.Invalid(fldPath.Index(i), field.OmitValueType{}, "must specify exactly one of: http, https, tls_passthrough"))
 			continue
 		}
 		rulePath := fldPath.Index(i).Child(kind)
-		credential := len(effects.GetReplaceHeaders()) > 0
-		if credential && kind == "http" {
-			errs = append(errs, field.Forbidden(rulePath.Child("effects", "replace_headers"), "may not be set on an http rule: the credential would be sent in cleartext"))
-		}
 		for j, name := range hostnames {
 			if reason := deniedEgressHostname(name); reason != "" {
 				errs = append(errs, field.Invalid(rulePath.Child("hostnames").Index(j), name, reason))
@@ -81,17 +77,17 @@ func ValidateCustom_GatewaySpec_Egress(_ context.Context, _ operation.Operation,
 // egressRuleFields returns the kind of rule that is set, named as its field,
 // and the fields the checks read. kind is empty unless the rule sets exactly
 // one kind.
-func egressRuleFields(rule *ateapipb.EgressRule) (kind string, hostnames []string, effects *ateapipb.HttpRuleEffects, ports *ateapipb.Ports) {
+func egressRuleFields(rule *ateapipb.EgressRule) (kind string, hostnames []string, ports *ateapipb.Ports) {
 	http, https, passthrough := rule.GetHttp(), rule.GetHttps(), rule.GetTlsPassthrough()
 	switch {
 	case http != nil && https == nil && passthrough == nil:
-		return "http", http.GetHostnames(), http.GetEffects(), http.GetPorts()
+		return "http", http.GetHostnames(), http.GetPorts()
 	case https != nil && http == nil && passthrough == nil:
-		return "https", https.GetHostnames(), https.GetEffects(), https.GetPorts()
+		return "https", https.GetHostnames(), https.GetPorts()
 	case passthrough != nil && http == nil && https == nil:
-		return "tls_passthrough", passthrough.GetHostnames(), nil, passthrough.GetPorts()
+		return "tls_passthrough", passthrough.GetHostnames(), passthrough.GetPorts()
 	}
-	return "", nil, nil, nil
+	return "", nil, nil
 }
 
 // deniedEgressHostname returns why a hostname is not allowed, or "" if it is.

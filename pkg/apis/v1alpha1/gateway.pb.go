@@ -160,7 +160,7 @@ func (x *Gateway) GetSpec() *GatewaySpec {
 type GatewaySpec struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Outbound allowlist rules imported directly from Agent Substrate's
-	// ateapi.v1 (http, https with effects.replace_headers, tls_passthrough).
+	// ateapi.v1 (http and https with effects.replace_headers, tls_passthrough).
 	// Copied into the bound task actor's EgressPolicy at task creation; later
 	// edits or deletes of the Gateway do not change existing tasks.
 	//

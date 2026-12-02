@@ -60,11 +60,11 @@ func TestValidateCreateGatewayRequest(t *testing.T) {
 		{name: "host with a credential", req: https(credential, "api.example.com")},
 		{name: "subdomain wildcard", req: https(nil, "*.example.com")},
 		{name: "subdomain wildcard with a credential", req: https(credential, "*.example.com")},
+		{name: "credential over http", req: http(credential, "api.example.com")},
 		{name: "passthrough with port numbers", req: passthrough(port443, "db.example.com")},
 		{name: "passthrough with every port", req: passthrough(&ateapipb.Ports{All: &ateapipb.AllPorts{}}, "db.example.com")},
 		{name: "names that resemble denied ones", req: https(nil, "notlocalhost", "1.example.com")},
 		{name: "every host", req: https(nil, "*"), want: hostname("https", 0)},
-		{name: "credential over http", req: http(credential, "api.example.com"), want: field.ErrorList{field.Forbidden(rule.Child("http", "effects", "replace_headers"), "")}},
 		{name: "rule without a kind", req: gateway(&ateapipb.EgressRule{}), want: field.ErrorList{field.Invalid(rule, nil, "")}},
 		{
 			name: "rule with two kinds",
