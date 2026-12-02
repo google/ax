@@ -39,7 +39,8 @@ All Control API traffic goes through this package. It encapsulates:
   `EnsureActorTemplateWithImage`, `BuildActorTemplate`, `EnsureActor`,
   `EnsureActorFromTag`, `GetActorEgressPolicy`, `EnsureActorEgressPolicy`,
   `CreateTag`, `GetTag`, `ListTags`, `DeleteTag`, `SuspendActor`,
-  `SuspendActorAndWaitForSnapshot`, `ResumeActor`, `DeleteActor`, `WorkerIP`.
+  `SuspendActorAndWaitForSnapshot`, `ResumeActor`, `RevertActor`, `DeleteActor`,
+  `WorkerIP`.
 
 ### Where a new Control API call lives today
 
@@ -116,18 +117,21 @@ instead. No mocking library is in `go.mod`.
   creates its one policy (named `default`) from the Gateway's rules. An actor
   that has a policy keeps it, so the rules are copied once and never updated;
   Substrate deletes the policy with the actor. A task without a Gateway gets
-  no policy. `bindGateway` runs after the actor is suspended (`CreateTask`,
-  `SuspendTask`) and before it is resumed (`ResumeTask`). Substrate validates
-  the rules when they are copied. `bindGateway` fails when Substrate refuses
-  them, or when the actor has no
-  policy and the Gateway no longer exists. `SuspendTask` and `ResumeTask`
-  treat a deleted Workspace or Gateway as none, and fail before they touch the
-  actor when the store cannot read one (`fetchWorkspace`, `fetchGateway` in
-  `internal/server/server.go`). `DeleteWorkspace` and `DeleteGateway` refuse
-  while a task binds the object (`findTask`, same file).
+  no policy. `bindGateway` runs once, when `CreateTask` has suspended the new
+  actor. Substrate validates the rules when they are copied, and `bindGateway`
+  fails when Substrate refuses them. `ResumeTask` treats a deleted Workspace
+  as none, and fails before it touches the actor when the store cannot read
+  it (`fetchWorkspace` in `internal/server/server.go`). `DeleteWorkspace` and
+  `DeleteGateway` refuse while a task binds the object (`findTask`, same
+  file).
 - A Task is stored only once its actor exists. When provisioning or the store
   write fails, `CreateTask` (`internal/server/server.go`) deletes the actor
-  and stores nothing (`deleteFailedCreate`).
+  and stores nothing (`deleteFailedCreate`). Only `CreateTask` creates the
+  actor (`Create` in `internal/controller/task.go`). `SuspendTask` and
+  `ResumeTask` act on that actor (`Suspend`, `Resume`) and fail with
+  `FailedPrecondition` when it no longer exists (`ErrActorNotFound`). `Resume`
+  first reverts a crashed actor with `RevertActor`; `Suspend` does not, so
+  suspending a crashed task returns Substrate's error.
 - Actors come from shared profile templates, so the runner learns its work
   by push: after `ResumeActor`, ax-server POSTs the Task (and its Workspace)
   to `v1alpha1.RunnerTaskPath`, or a Workspace to a setup actor at

@@ -749,49 +749,16 @@ func TestServer_GatewayRulesAreCopiedOnce(t *testing.T) {
 		t.Fatalf("CreateTask error = %v, want it to name the gateway and carry Substrate's message", err)
 	}
 
-	// The actor is replaced outside AX by one that has no rules. It does not
-	// run without them.
+	// Once Substrate accepts the rules, the task is created with them.
 	sub.SetErrors(substratetest.Errors{})
 	if _, err := srv.CreateTask(ctx, create); err != nil {
 		t.Fatalf("CreateTask: %v", err)
-	}
-	actor, _ := sub.Actor("default", "task")
-	if err := sub.Client().DeleteActor(ctx, "default", "task"); err != nil {
-		t.Fatalf("DeleteActor: %v", err)
-	}
-	sub.SetActor(actor)
-	sub.SetErrors(refused)
-	if _, err := srv.ResumeTask(ctx, resume); err == nil {
-		t.Fatal("ResumeTask succeeded although the gateway's rules were refused")
-	}
-	// Resuming the task also fails while the gateway is deleted, because
-	// there are no rules to copy.
-	sub.SetErrors(substratetest.Errors{})
-	if err := mem.DeleteGateway(ctx, "default", "gw"); err != nil {
-		t.Fatalf("DeleteGateway: %v", err)
-	}
-	_, err = srv.ResumeTask(ctx, resume)
-	if msg := status.Convert(err).Message(); !strings.Contains(msg, `binding gateway "gw": not available in atespace "default"`) {
-		t.Fatalf("ResumeTask error = %v, want it to say that the gateway is not available", err)
-	}
-	if actor, _ := sub.Actor("default", "task"); actor.GetStatus().GetState() == ateapipb.ActorState_ACTOR_STATE_RUNNING {
-		t.Fatal("task is running without its gateway's rules")
-	}
-
-	// Once the gateway exists and Substrate accepts its rules, resuming copies
-	// them and starts the task.
-	saveGateway("a.example.com")
-	if _, err := srv.ResumeTask(ctx, resume); err != nil {
-		t.Fatalf("ResumeTask: %v", err)
-	}
-	if got := hostname(); got != "a.example.com" {
-		t.Fatalf("actor's rule after resume = %q, want a.example.com", got)
 	}
 
 	// From then on the task keeps these rules. Editing or deleting the gateway
 	// does not change them or stop a suspend or resume, even when Substrate
 	// would refuse the new rules.
-	sub.SetErrors(substratetest.Errors{CreateEgressPolicy: status.Error(codes.InvalidArgument, substrateMsg)})
+	sub.SetErrors(refused)
 	saveGateway("b.example.com")
 	if _, err := srv.SuspendTask(ctx, suspend); err != nil {
 		t.Fatalf("SuspendTask after the gateway changed: %v", err)
@@ -813,50 +780,41 @@ func TestServer_GatewayRulesAreCopiedOnce(t *testing.T) {
 	}
 }
 
-// Suspending a running task that lacks its gateway's rules stops its actor.
-// The suspend still fails when the rules cannot be copied.
-func TestServer_SuspendTask_RunningTaskWithoutGatewayRules(t *testing.T) {
+// A suspend or resume fails when the task's actor no longer exists on
+// Substrate, and does not create another one.
+func TestServer_SuspendAndResumeTask_ActorGone(t *testing.T) {
 	ctx := context.Background()
-	mem := memory.NewStore()
 	sub := substratetest.NewServer(t)
-	srv := server.NewServer(mem, newTestTaskManager(sub))
-	if err := mem.SaveGateway(ctx, &v1alpha1.Gateway{
-		Metadata: &v1alpha1.ObjectMeta{Name: "gw"},
-		Spec: &v1alpha1.GatewaySpec{Egress: []*ateapipb.EgressRule{{
-			Https: &ateapipb.HttpsRule{Hostnames: []string{"a.example.com"}},
-		}}},
-	}); err != nil {
-		t.Fatalf("SaveGateway: %v", err)
-	}
-
+	srv := server.NewServer(memory.NewStore(), newTestTaskManager(sub))
 	if _, err := srv.CreateTask(ctx, &v1alpha1.CreateTaskRequest{Task: &v1alpha1.Task{
 		Metadata: &v1alpha1.ObjectMeta{Name: "task"},
-		Spec:     &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "alpine"}, Gateway: &v1alpha1.GatewayRef{Name: "gw"}},
+		Spec:     &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "alpine"}},
 	}}); err != nil {
 		t.Fatalf("CreateTask: %v", err)
 	}
 
-	// The actor is replaced outside AX by a running one, which has no rules.
-	actor, _ := sub.Actor("default", "task")
+	// The actor is removed outside AX.
 	if err := sub.Client().DeleteActor(ctx, "default", "task"); err != nil {
 		t.Fatalf("DeleteActor: %v", err)
 	}
-	actor.Status.State = ateapipb.ActorState_ACTOR_STATE_RUNNING
-	sub.SetActor(actor)
-	sub.SetErrors(substratetest.Errors{CreateEgressPolicy: status.Error(codes.InvalidArgument, "refused")})
+	const wantMsg = "the task's actor no longer exists on Substrate; delete the task and create it again"
 	_, err := srv.SuspendTask(ctx, &v1alpha1.SuspendTaskRequest{Name: "task"})
-	if msg := status.Convert(err).Message(); !strings.Contains(msg, `binding gateway "gw"`) {
-		t.Errorf("SuspendTask error = %v, want it to report that the gateway was not bound", err)
+	if msg := status.Convert(err).Message(); status.Code(err) != codes.FailedPrecondition || !strings.Contains(msg, wantMsg) {
+		t.Errorf("SuspendTask: got %v, want FailedPrecondition %q", err, wantMsg)
 	}
-	if actor, _ := sub.Actor("default", "task"); actor.GetStatus().GetState() != ateapipb.ActorState_ACTOR_STATE_SUSPENDED {
-		t.Errorf("actor state after SuspendTask = %v, want suspended", actor.GetStatus().GetState())
+	_, err = srv.ResumeTask(ctx, &v1alpha1.ResumeTaskRequest{Name: "task"})
+	if msg := status.Convert(err).Message(); status.Code(err) != codes.FailedPrecondition || !strings.Contains(msg, wantMsg) {
+		t.Errorf("ResumeTask: got %v, want FailedPrecondition %q", err, wantMsg)
+	}
+	if actor, ok := sub.Actor("default", "task"); ok {
+		t.Errorf("the task has a new actor %v, want none", actor)
 	}
 }
 
-// A resume or suspend fails while the store cannot read the task's Workspace
-// or Gateway, and does not start the task's actor. Neither is deleted while
-// the store cannot list the tasks that may bind it. A Workspace that no longer
-// exists is not an error.
+// A resume fails while the store cannot read the task's Workspace, and does
+// not start the task's actor. Neither the Workspace nor the Gateway is deleted
+// while the store cannot list the tasks that may bind it. A Workspace that no
+// longer exists is not an error.
 func TestServer_ResumeAndSuspendWithStoreError(t *testing.T) {
 	ctx := context.Background()
 	mem := memory.NewStore()
@@ -887,23 +845,13 @@ func TestServer_ResumeAndSuspendWithStoreError(t *testing.T) {
 	}
 
 	storeErr := errors.New("store unavailable")
-	for _, tc := range []struct {
-		st      store.Store
-		wantMsg string
-	}{
-		{&failGetWorkspaceStore{Store: mem, err: storeErr}, `getting workspace "ws": store unavailable`},
-		{&failGetGatewayStore{Store: mem, err: storeErr}, `getting gateway "gw": store unavailable`},
-	} {
-		srv := server.NewServer(tc.st, newTestTaskManager(sub))
-		if _, err := srv.ResumeTask(ctx, &v1alpha1.ResumeTaskRequest{Name: "task"}); status.Code(err) != codes.Internal || status.Convert(err).Message() != tc.wantMsg {
-			t.Errorf("ResumeTask: got %v, want Internal %q", err, tc.wantMsg)
-		}
-		if _, err := srv.SuspendTask(ctx, &v1alpha1.SuspendTaskRequest{Name: "task"}); status.Code(err) != codes.Internal || status.Convert(err).Message() != tc.wantMsg {
-			t.Errorf("SuspendTask: got %v, want Internal %q", err, tc.wantMsg)
-		}
+	noWorkspace := server.NewServer(&failGetWorkspaceStore{Store: mem, err: storeErr}, newTestTaskManager(sub))
+	const wsMsg = `getting workspace "ws": store unavailable`
+	if _, err := noWorkspace.ResumeTask(ctx, &v1alpha1.ResumeTaskRequest{Name: "task"}); status.Code(err) != codes.Internal || status.Convert(err).Message() != wsMsg {
+		t.Errorf("ResumeTask: got %v, want Internal %q", err, wsMsg)
 	}
 	if actor, _ := sub.Actor("default", "task"); actor.GetStatus().GetState() != ateapipb.ActorState_ACTOR_STATE_SUSPENDED {
-		t.Errorf("actor state after the failed requests = %v, want suspended", actor.GetStatus().GetState())
+		t.Errorf("actor state after the failed request = %v, want suspended", actor.GetStatus().GetState())
 	}
 
 	noList := server.NewServer(&failListTasksStore{Store: mem, err: storeErr}, newTestTaskManager(sub))

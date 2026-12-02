@@ -238,7 +238,7 @@ func (s *Server) CreateTask(ctx context.Context, req *v1alpha1.CreateTaskRequest
 	}
 
 	// New tasks start suspended.
-	if err := s.taskManager.Suspend(ctx, task, workspace, gateway); err != nil {
+	if err := s.taskManager.Create(ctx, task, workspace, gateway); err != nil {
 		slog.Error("provisioning task on substrate failed", "atespace", atespace, "task", taskName, "error", err)
 		s.deleteFailedCreate(ctx, task)
 		return nil, substrateError(err, "provisioning task on substrate")
@@ -358,15 +358,7 @@ func (s *Server) SuspendTask(ctx context.Context, req *v1alpha1.SuspendTaskReque
 	if task.Status == nil {
 		task.Status = &v1alpha1.TaskStatus{}
 	}
-	ws, err := s.fetchWorkspace(ctx, atespace, task)
-	if err != nil {
-		return nil, err
-	}
-	gw, err := s.fetchGateway(ctx, atespace, task)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.taskManager.Suspend(ctx, task, ws, gw); err != nil {
+	if err := s.taskManager.Suspend(ctx, task); err != nil {
 		return nil, substrateError(err, "suspending task on substrate")
 	}
 	if err := s.clearStoredTaskState(ctx, task); err != nil {
@@ -398,11 +390,7 @@ func (s *Server) ResumeTask(ctx context.Context, req *v1alpha1.ResumeTaskRequest
 	if err != nil {
 		return nil, err
 	}
-	gw, err := s.fetchGateway(ctx, atespace, task)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.taskManager.Resume(ctx, task, ws, gw); err != nil {
+	if err := s.taskManager.Resume(ctx, task, ws); err != nil {
 		slog.Error("resuming task on substrate failed", "atespace", atespace, "task", req.Name, "error", err)
 		return nil, substrateError(err, "resuming task on substrate")
 	}
@@ -438,11 +426,15 @@ func (s *Server) clearStoredTaskState(ctx context.Context, task *v1alpha1.Task) 
 }
 
 // substrateError returns err from Substrate as a gRPC status error prefixed
-// with msg: Unavailable if a retry may fix it (substrate.IsTransientError), and
-// Internal otherwise.
+// with msg: FailedPrecondition if the task's actor no longer exists,
+// Unavailable if a retry may fix it (substrate.IsTransientError), and Internal
+// otherwise.
 func substrateError(err error, msg string) error {
 	code := codes.Internal
-	if substrate.IsTransientError(err) {
+	switch {
+	case errors.Is(err, controller.ErrActorNotFound):
+		code = codes.FailedPrecondition
+	case substrate.IsTransientError(err):
 		code = codes.Unavailable
 	}
 	return status.Errorf(code, "%s: %v", msg, err)
@@ -733,23 +725,6 @@ func (s *Server) fetchWorkspace(ctx context.Context, atespace string, task *v1al
 		return nil, status.Errorf(codes.Internal, "getting workspace %q: %v", name, err)
 	}
 	return ws, nil
-}
-
-// fetchGateway loads the Gateway the task binds, or nil when the task binds
-// none or the Gateway does not exist.
-func (s *Server) fetchGateway(ctx context.Context, atespace string, task *v1alpha1.Task) (*v1alpha1.Gateway, error) {
-	name := task.GetSpec().GetGateway().GetName()
-	if name == "" {
-		return nil, nil
-	}
-	gw, err := s.store.GetGateway(ctx, atespace, name)
-	if errors.Is(err, store.ErrNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, status.Errorf(codes.Internal, "getting gateway %q: %v", name, err)
-	}
-	return gw, nil
 }
 
 // --- Models ---

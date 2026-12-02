@@ -464,8 +464,7 @@ func (c *Client) EnsureActorFromTag(ctx context.Context, atespace, actorName, te
 }
 
 // resolveExistingActor handles AlreadyExists when EnsureActor/EnsureActorFromTag
-// is called on subsequent Suspend/Resume cycles or retries for an actor that was
-// already provisioned on Substrate.
+// is called for an actor that an earlier attempt left on Substrate.
 func (c *Client) resolveExistingActor(ctx context.Context, req *ateapipb.CreateActorRequest, atespace, actorName string) (*ateapipb.Actor, error) {
 	existing, err := c.GetActor(ctx, atespace, actorName)
 	if status.Code(err) == codes.NotFound {
@@ -497,14 +496,10 @@ func (c *Client) resolveExistingActor(ctx context.Context, req *ateapipb.CreateA
 // and recreates the actor from scratch.
 func (c *Client) recoverCrashedActor(ctx context.Context, req *ateapipb.CreateActorRequest, atespace, actorName string) (*ateapipb.Actor, error) {
 	// Revert to the last snapshot so the workspace survives the crash.
-	reverted, revertErr := callWithRetry(ctx, func() (*ateapipb.RevertActorResponse, error) {
-		return c.control.RevertActor(ctx, &ateapipb.RevertActorRequest{
-			Actor: &ateapipb.ObjectRef{Atespace: atespace, Name: actorName},
-		})
-	}, codes.Aborted)
+	reverted, revertErr := c.RevertActor(ctx, atespace, actorName)
 	if revertErr == nil {
 		slog.Warn("existing actor is crashed, reverted to its last snapshot", "actor", actorName)
-		return reverted.GetActor(), nil
+		return reverted, nil
 	}
 
 	slog.Warn("existing actor is crashed and could not be reverted, deleting and recreating", "actor", actorName, "error", revertErr)
@@ -518,6 +513,19 @@ func (c *Client) recoverCrashedActor(ctx context.Context, req *ateapipb.CreateAc
 		return nil, fmt.Errorf("recreating actor %s/%s after crash: %w", atespace, actorName, err)
 	}
 	return actor, nil
+}
+
+// RevertActor rolls the actor back to its last snapshot.
+func (c *Client) RevertActor(ctx context.Context, atespace, actorName string) (*ateapipb.Actor, error) {
+	reverted, err := callWithRetry(ctx, func() (*ateapipb.RevertActorResponse, error) {
+		return c.control.RevertActor(ctx, &ateapipb.RevertActorRequest{
+			Actor: &ateapipb.ObjectRef{Atespace: atespace, Name: actorName},
+		})
+	}, codes.Aborted)
+	if err != nil {
+		return nil, fmt.Errorf("reverting actor %s/%s: %w", atespace, actorName, err)
+	}
+	return reverted.GetActor(), nil
 }
 
 // recreateDeletingActor waits briefly for a previous actor of the same name to
