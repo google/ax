@@ -25,6 +25,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/ax/internal/install/executil"
 	"gopkg.in/yaml.v3"
@@ -116,6 +117,26 @@ func TestKindProviderUpCreatesCluster(t *testing.T) {
 	}
 	if !sawProxyARP || !sawSetContext {
 		t.Fatalf("missing expected calls (proxyARP=%v, setContext=%v)", sawProxyARP, sawSetContext)
+	}
+}
+
+// A node that was just started (`ax local start` after `ax local stop`)
+// refuses the first request: its API server has not loaded RBAC yet.
+func TestKindProviderWaitNodesReadyRetries(t *testing.T) {
+	rr := &recordedRunner{}
+	rr.runFn = func(executil.Spec) (executil.Result, error) {
+		if len(rr.calls) == 1 {
+			return executil.Result{}, errors.New(`nodes is forbidden: User "kubernetes-admin" cannot list resource "nodes"`)
+		}
+		return executil.Result{}, nil
+	}
+
+	p := NewKindProvider(rr, &bytes.Buffer{})
+	if err := p.waitNodesReady(context.Background(), "kubectl", "ax-local", time.Millisecond); err != nil {
+		t.Fatalf("waitNodesReady: %v", err)
+	}
+	if len(rr.calls) != 2 {
+		t.Fatalf("kubectl wait ran %d times, want 2", len(rr.calls))
 	}
 }
 
