@@ -139,16 +139,12 @@ func main() {
 	manager.RunnerVolumeImage = runnerVolumeImage
 	manager.RouterURL = routerURL
 	manager.GatewayStore = backend
-	workspaces := controller.NewWorkspaceManager(subClient, controller.WorkspaceManagerOptions{
-		Locker:      backend,
-		Store:       backend,
-		SetupRunner: controller.NewHTTPSetupRunner(routerURL),
-		RunnerImage: runnerVolumeImage,
-	})
-	manager.WorkspaceManager = workspaces
+	// Workspace pre-warming is disabled: tasks run Workspace.spec.setup inside
+	// their own sandbox on startup instead of pre-warming a shared snapshot.
+	// NewServer still constructs a default WorkspaceManager (without a
+	// SetupRunner) so DeleteWorkspace cleans up any pre-existing Substrate tags.
 	srv := server.NewServer(backend, manager, server.Options{
-		Locker:           backend,
-		WorkspaceManager: workspaces,
+		Locker: backend,
 	})
 
 	httpServer := &http.Server{

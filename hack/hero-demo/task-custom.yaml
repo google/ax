@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# AX v1alpha1 Task manifest for Step 4 of the hero demo: Custom Image Task, without a starter template.
+# AX v1alpha1 Task manifest for Step 3 of the hero demo: Custom Image Task, without a starter template.
 #
 # Runs the workspace's unit tests in a plain Python image, in the same
 # hero-demo-ws workspace as the starter task.

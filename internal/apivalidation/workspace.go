@@ -36,19 +36,6 @@ func ValidateListWorkspacesRequest(ctx context.Context, req *v1alpha1.ListWorksp
 	return Validate_ListWorkspacesRequest(ctx, op, nil, req, nil)
 }
 
-// ValidateCustom_CreateWorkspaceRequest_Workspace holds the rules that span
-// more than one field of a workspace. Setup steps run in a sandbox started
-// from the workspace's profile when the Workspace is pre-warmed, so a
-// Workspace with any step must set a profile.
-func ValidateCustom_CreateWorkspaceRequest_Workspace(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ *v1alpha1.Workspace) field.ErrorList {
-	spec := value.GetSpec()
-	setup := spec.GetSetup()
-	if (len(setup.GetGit()) > 0 || len(setup.GetFiles()) > 0 || setup.GetSkills() != nil || len(setup.GetCommands()) > 0) && !ProfileNamesImage(spec.GetProfile()) {
-		return field.ErrorList{field.Required(fldPath.Child("spec", "profile"), "must set image or ate_template.name when spec.setup has steps")}
-	}
-	return nil
-}
-
 // This is needed because a format's pattern can express neither rule: blank
 // means strings.TrimSpace, and Go regular expressions have no negative
 // lookahead to exclude a prefix.

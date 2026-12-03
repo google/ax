@@ -17,7 +17,7 @@
 #
 # Usage: ./hack/hero-demo/run.sh [--step N] [--remote-context <kube-context>]
 #
-# Runs the five hero demo steps in order and prints a scoreboard
+# Runs the four hero demo steps in order and prints a scoreboard
 # (🟢 PASS / 🟡 STUB / 🔴 FAIL). By default it makes no calls to a cluster, so it
 # runs cleanly anywhere. Set RUN_LIVE_STEPS=1 to run the steps that already work
 # on main against the AX server of your current kube context.
@@ -27,8 +27,8 @@
 # Environment:
 #   AX_BIN          ax CLI to use (default: ax on PATH, else ./bin/ax)
 #   RUN_LIVE_STEPS  1 to call the AX server (default: 0)
-#   STARTER_IMAGE   Starter image digest override for Step 3 / Step 5
-#   REMOTE_CONTEXT  kube context of a remote cluster for Step 5 (same as --remote-context)
+#   STARTER_IMAGE   Starter image digest override for Step 2 / Step 4
+#   REMOTE_CONTEXT  kube context of a remote cluster for Step 4 (same as --remote-context)
 #   AX_TIMEOUT      seconds allowed per ax call in live mode (default: 300)
 #   VERBOSE         1 to print task goals, outputs, and test logs (default: 0)
 
@@ -88,17 +88,16 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
-if [[ -n "${ONLY_STEP}" && ! "${ONLY_STEP}" =~ ^[1-5]$ ]]; then
-  echo "--step takes a number from 1 to 5" >&2
+if [[ -n "${ONLY_STEP}" && ! "${ONLY_STEP}" =~ ^[1-4]$ ]]; then
+  echo "--step takes a number from 1 to 4" >&2
   exit 2
 fi
 
 STEPS=(
   "1. Local Up"
-  "2. Warm Workspace Snapshot"
-  "3. Starter Task"
-  "4. Custom Image Task"
-  "5. Remote Cluster Promotion"
+  "2. Starter Task"
+  "3. Custom Image Task"
+  "4. Remote Cluster Promotion"
 )
 # Keyed by step number: stock macOS bash 3.2 has no declare -A.
 STATUS=()
@@ -293,32 +292,13 @@ step1_local_up() {
   mark_pass "${step}" "ax-server reachable"
 }
 
-# ------------------------------------------------------------------------------
-# Step 2: Warm Workspace Snapshot
-# ------------------------------------------------------------------------------
-step2_warm_workspace() {
-  local step="${STEPS[1]}"
-  echo "==> [Step 2] Warm Workspace Snapshot"
-  if ! live; then
-    mark_stub "${step}" "Set RUN_LIVE_STEPS=1 to apply workspace.yaml"
-    return
-  fi
-  local tmp_manifest
-  tmp_manifest="$(mktemp)"
-  render_starter_manifest "${tmp_manifest}" "${WORKSPACE_MANIFEST}"
-  # Workspaces are immutable, and applying an identical spec again is a no-op.
-  # The first apply waits for the pre-warm: image pull, spec.setup, snapshot.
-  if ! AX_TIMEOUT=600 ax_quiet apply -f "${tmp_manifest}"; then
-    rm -f "${tmp_manifest}"
+# apply_workspace ensures hero-demo-ws exists; re-applying an identical spec is a no-op.
+apply_workspace() {
+  local step="$1"
+  if ! ax_quiet apply -f "${WORKSPACE_MANIFEST}"; then
     mark_fail "${step}" "ax apply -f workspace.yaml failed"
-    return
+    return 1
   fi
-  rm -f "${tmp_manifest}"
-  if ! run_ax describe workspace "${WORKSPACE_NAME}" 2>/dev/null | grep -q 'SnapshotReady  *True'; then
-    mark_fail "${step}" "Workspace ${WORKSPACE_NAME} has no warm snapshot; see 'ax describe workspace ${WORKSPACE_NAME}'"
-    return
-  fi
-  mark_pass "${step}" "Workspace ${WORKSPACE_NAME} is Ready with a warm snapshot"
 }
 
 # verify_starter_work checks that the starter task added subtract() and passed unit tests.
@@ -347,16 +327,17 @@ verify_starter_work() {
 }
 
 # ------------------------------------------------------------------------------
-# Step 3: Starter Task
+# Step 2: Starter Task
 # ------------------------------------------------------------------------------
-step3_starter_task_session() {
-  local step="${STEPS[2]}"
-  echo "==> [Step 3] Starter Task"
+step2_starter_task_session() {
+  local step="${STEPS[1]}"
+  echo "==> [Step 2] Starter Task"
   if ! live; then
     mark_stub "${step}" "Set RUN_LIVE_STEPS=1 to run the starter task"
     return
   fi
   check_gateway_secret "${step}" || return
+  apply_workspace "${step}" || return
   # A task can only bind a Gateway that already exists.
   if ! ax_quiet apply -f "${GATEWAY_MANIFEST}"; then
     mark_fail "${step}" "ax apply -f gateway.yaml failed"
@@ -386,15 +367,16 @@ step3_starter_task_session() {
 }
 
 # ------------------------------------------------------------------------------
-# Step 4: Custom Image Task Without Starter Template
+# Step 3: Custom Image Task Without Starter Template
 # ------------------------------------------------------------------------------
-step4_custom_image_task() {
-  local step="${STEPS[3]}"
-  echo "==> [Step 4] Custom Image Task - No Starter Template"
+step3_custom_image_task() {
+  local step="${STEPS[2]}"
+  echo "==> [Step 3] Custom Image Task - No Starter Template"
   if ! live; then
     mark_stub "${step}" "Set RUN_LIVE_STEPS=1 to run the custom image task"
     return
   fi
+  apply_workspace "${step}" || return
   # The image is a plain one: ax-server mounts ax-runner into it from its
   # runner volume image.
   start_task "${step}" "${CUSTOM_TASK}" "${CUSTOM_MANIFEST}" task-custom.yaml || return
@@ -417,11 +399,11 @@ step4_custom_image_task() {
 }
 
 # ------------------------------------------------------------------------------
-# Step 5: Remote Cluster Promotion
+# Step 4: Remote Cluster Promotion
 # ------------------------------------------------------------------------------
-step5_remote_promote() {
-  local step="${STEPS[4]}"
-  echo "==> [Step 5] Remote Cluster Promotion"
+step4_remote_promote() {
+  local step="${STEPS[3]}"
+  echo "==> [Step 4] Remote Cluster Promotion"
   if [[ -z "${REMOTE_CONTEXT}" ]]; then
     # TODO(@YoyinZyc, @MushuEE): Wire a Kind remote context into the E2E run.
     mark_stub "${step}" "Set REMOTE_CONTEXT or --remote-context to promote"
@@ -432,12 +414,11 @@ step5_remote_promote() {
     return
   fi
   check_gateway_secret "${step}" --context "${REMOTE_CONTEXT}" || return
-  # Copies the starter task that Step 3 runs, with the Gateway and Workspace it
+  # Copies the starter task that Step 2 runs, with the Gateway and Workspace it
   # binds, to the remote cluster. --suspend-source suspends it here, since its
   # sandbox stays up after the agent finishes. --replace lets a rerun start
-  # from a fresh task there. Use 600s like Step 2 because promote pre-warms
-  # hero-demo-ws synchronously when the target does not have it yet.
-  if ! AX_TIMEOUT=600 ax_quiet promote task "${STARTER_TASK}" --to "${REMOTE_CONTEXT}" --replace --suspend-source; then
+  # from a fresh task there.
+  if ! ax_quiet promote task "${STARTER_TASK}" --to "${REMOTE_CONTEXT}" --replace --suspend-source; then
     mark_fail "${step}" "ax promote task ${STARTER_TASK} --to ${REMOTE_CONTEXT} failed"
     return
   fi
@@ -447,7 +428,7 @@ step5_remote_promote() {
   mark_pass "${step}" "${STARTER_TASK} promoted to ${REMOTE_CONTEXT} and passed unit tests"
 }
 
-FUNCS=(step1_local_up step2_warm_workspace step3_starter_task_session step4_custom_image_task step5_remote_promote)
+FUNCS=(step1_local_up step2_starter_task_session step3_custom_image_task step4_remote_promote)
 for i in "${!FUNCS[@]}"; do
   if [[ -n "${ONLY_STEP}" && "${ONLY_STEP}" != "$((i + 1))" ]]; then
     continue

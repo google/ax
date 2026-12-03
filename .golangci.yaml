@@ -21,3 +21,8 @@ linters:
     rules:
       - path: _test\.go
         linters: [errcheck]
+      # Temporary exclusion while deprecated Workspace.status and
+      # WorkspaceSpec.profile remain wired for backwards compatibility before
+      # removal in a follow-up PR.
+      - text: 'SA1019: .*(WorkspaceStatus|WorkspaceSpec\)\.(Get)?Profile|Workspace\)\.(Get)?Status)'
+        linters: [staticcheck]

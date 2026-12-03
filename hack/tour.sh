@@ -249,18 +249,16 @@ spec:
 EOF
 run ax describe gateway "${GATEWAY}"
 
-step "3. A Workspace: prepared once, snapshotted, reused by every task"
+step "3. A Workspace: declarative startup config reused by every task"
 say "Setup clones a repository, writes files (here, a small agent), and runs"
-say "commands in a setup sandbox that setup.gateway lets reach GitHub. The"
-say "MCP servers are handed to every task's agent."
+say "commands in each task's sandbox when it starts. The MCP servers are handed"
+say "to every task's agent."
 apply << EOF
 apiVersion: ax.io/v1alpha1
 kind: Workspace
 metadata:
   name: ${WORKSPACE}
 spec:
-  profile:
-    image: "${AX_TASK_IMAGE}"
   mcp:
     servers:
       - name: docs
@@ -322,6 +320,8 @@ kind: Task
 metadata:
   name: ${AGENT}
 spec:
+  profile:
+    image: "${AX_TASK_IMAGE}"
   workspace:
     name: ${WORKSPACE}
   gateway:
@@ -371,6 +371,8 @@ kind: Task
 metadata:
   name: ${AGENT}
 spec:
+  profile:
+    image: "${AX_TASK_IMAGE}"
   workspace:
     name: ${WORKSPACE}
   goal:
@@ -379,7 +381,7 @@ EOF
 run ax delete task "${AGENT}"
 expect_fail ax delete task "${AGENT}"
 
-step "7. Fan out: many tasks, one snapshot, isolated copies"
+step "7. Fan out: many tasks, one Workspace config, isolated copies"
 say "Two tasks bind the same Workspace with different goals and config."
 for spec in "${FANOUT_A}|Find the JavaScript.|chalk|*.js" "${FANOUT_B}|Find the docs.|chalk|*.md"; do
   IFS='|' read -r name goal dir pattern <<< "${spec}"
@@ -389,8 +391,12 @@ kind: Task
 metadata:
   name: ${name}
 spec:
+  profile:
+    image: "${AX_TASK_IMAGE}"
   workspace:
     name: ${WORKSPACE}
+  gateway:
+    name: ${GATEWAY}
   goal:
     text: "${goal}"
   config:
@@ -458,8 +464,6 @@ kind: Workspace
 metadata:
   name: ${GEMINI_WORKSPACE}
 spec:
-  profile:
-    image: "${AX_TASK_IMAGE}"
   setup:
     gateway:
       name: ${GEMINI_GATEWAY}
@@ -492,6 +496,8 @@ kind: Task
 metadata:
   name: ${GEMINI_TASK}
 spec:
+  profile:
+    image: "${AX_TASK_IMAGE}"
   workspace:
     name: ${GEMINI_WORKSPACE}
   gateway:

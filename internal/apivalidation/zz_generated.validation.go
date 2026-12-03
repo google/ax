@@ -142,10 +142,6 @@ func Validate_CreateWorkspaceRequest(
 			if earlyReturn {
 				return // do not proceed
 			}
-			// custom validation
-			if e := ValidateCustom_CreateWorkspaceRequest_Workspace(ctx, op, fldPath, obj, oldObj); len(e) != 0 {
-				errs = append(errs, e...)
-			}
 			// call the type's validation function
 			errs = append(errs, Validate_Workspace(ctx, op, fldPath, obj, oldObj)...)
 			return

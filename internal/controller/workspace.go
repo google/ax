@@ -211,12 +211,12 @@ func NewWorkspaceManager(client *substrate.Client, opts ...WorkspaceManagerOptio
 	}
 }
 
-// PrewarmEnabled reports whether m has a SetupRunner to run setup actors
-// with. cmd/ax-server always provides an HTTPSetupRunner; without one, Workspaces are
-// stored but never pre-warmed, tasks run spec.setup in their own sandbox, and
+// PrewarmEnabled reports whether workspace snapshot pre-warming is enabled.
+// Pre-warming is disabled: Workspaces are stored as declarative startup
+// configuration, tasks run spec.setup in their own sandbox, and
 // spec.setup.gateway has no effect.
 func (m *WorkspaceManager) PrewarmEnabled() bool {
-	return m != nil && m.setup != nil
+	return false
 }
 
 // stageError attaches structured lifecycle metadata to an error returned inside

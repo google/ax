@@ -94,8 +94,8 @@ func (x *WorkspaceRef) GetPath() string {
 	return ""
 }
 
-// Workspace defines a pre-warmed, shareable environment recipe and its cached
-// snapshots across one or more compute Profiles.
+// Workspace defines a shareable declarative environment recipe applied by
+// ax-runner when a task starts.
 type Workspace struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	ApiVersion string                 `protobuf:"bytes,1,opt,name=api_version,json=apiVersion,proto3" json:"api_version,omitempty"`
@@ -104,7 +104,10 @@ type Workspace struct {
 	Metadata *ObjectMeta `protobuf:"bytes,3,opt,name=metadata,proto3" json:"metadata,omitempty"`
 	// +k8s:optional
 	Spec *WorkspaceSpec `protobuf:"bytes,4,opt,name=spec,proto3" json:"spec,omitempty"`
-	// Set by the server; ignored on input.
+	// Deprecated: Workspace is declarative startup configuration with no actor
+	// lifecycle of its own. Set by the server; ignored on input.
+	//
+	// Deprecated: Marked as deprecated in pkg/apis/v1alpha1/workspace.proto.
 	Status        *WorkspaceStatus `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -168,6 +171,7 @@ func (x *Workspace) GetSpec() *WorkspaceSpec {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in pkg/apis/v1alpha1/workspace.proto.
 func (x *Workspace) GetStatus() *WorkspaceStatus {
 	if x != nil {
 		return x.Status
@@ -181,21 +185,14 @@ type WorkspaceSpec struct {
 	// Resolved dynamically by ax-server on every Task wakeup (create/resume) and
 	// delivered to the runner rather than baked into an immutable snapshot.
 	Mcp *MCPConfig `protobuf:"bytes,1,opt,name=mcp,proto3" json:"mcp,omitempty"`
-	// Default compute profile (image, resources, ate_template) used to
-	// pre-warm the workspace snapshot upon Workspace creation for fast warm task
-	// startup, and used as the profile of Tasks binding this Workspace that omit
-	// TaskSpec.profile. When set, it must set image or ate_template.name; a
-	// Workspace with setup steps must set it.
-	//
-	// WorkspaceSpec.profile never restricts or merges fields into an explicit
-	// TaskSpec.profile: if a Task sets its own profile and it differs from
-	// WorkspaceSpec.profile, the Task uses its own profile as-is and cold-boots
-	// workspace setup rather than starting from the pre-warmed snapshot.
+	// Deprecated: Workspace pre-warming is disabled; set TaskSpec.profile on each
+	// Task instead.
 	//
 	// +k8s:optional
+	//
+	// Deprecated: Marked as deprecated in pkg/apis/v1alpha1/workspace.proto.
 	Profile *Profile `protobuf:"bytes,2,opt,name=profile,proto3" json:"profile,omitempty"`
-	// Setup steps executed once in a setup actor and captured into the workspace
-	// snapshot.
+	// Setup steps executed by ax-runner inside each task's sandbox on startup.
 	//
 	// +k8s:optional
 	Setup         *WorkspaceSetup `protobuf:"bytes,3,opt,name=setup,proto3" json:"setup,omitempty"`
@@ -240,6 +237,7 @@ func (x *WorkspaceSpec) GetMcp() *MCPConfig {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in pkg/apis/v1alpha1/workspace.proto.
 func (x *WorkspaceSpec) GetProfile() *Profile {
 	if x != nil {
 		return x.Profile
@@ -803,6 +801,9 @@ func (x *SkillRegistry) GetQuery() string {
 	return ""
 }
 
+// Deprecated: Workspace has no actor or pre-warm lifecycle of its own.
+//
+// Deprecated: Marked as deprecated in pkg/apis/v1alpha1/workspace.proto.
 type WorkspaceStatus struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Lifecycle phase: Preparing | Ready | Failed.
@@ -1043,7 +1044,6 @@ func (x *ListWorkspacesResponse) GetNextPageToken() string {
 type CreateWorkspaceRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// +k8s:required
-	// +k8s:customValidation # setup steps need a profile
 	Workspace     *Workspace `protobuf:"bytes,1,opt,name=workspace,proto3" json:"workspace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1145,17 +1145,17 @@ const file_pkg_apis_v1alpha1_workspace_proto_rawDesc = "" +
 	"!pkg/apis/v1alpha1/workspace.proto\x12\vax.v1alpha1\x1a\x1epkg/apis/v1alpha1/common.proto\x1a\x1fpkg/apis/v1alpha1/gateway.proto\"<\n" +
 	"\fWorkspaceRef\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
-	"\x04path\x18\x03 \x01(\tR\x04pathJ\x04\b\x02\x10\x03\"\xdb\x01\n" +
+	"\x04path\x18\x03 \x01(\tR\x04pathJ\x04\b\x02\x10\x03\"\xdf\x01\n" +
 	"\tWorkspace\x12\x1f\n" +
 	"\vapi_version\x18\x01 \x01(\tR\n" +
 	"apiVersion\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x123\n" +
 	"\bmetadata\x18\x03 \x01(\v2\x17.ax.v1alpha1.ObjectMetaR\bmetadata\x12.\n" +
-	"\x04spec\x18\x04 \x01(\v2\x1a.ax.v1alpha1.WorkspaceSpecR\x04spec\x124\n" +
-	"\x06status\x18\x05 \x01(\v2\x1c.ax.v1alpha1.WorkspaceStatusR\x06status\"\x9c\x01\n" +
+	"\x04spec\x18\x04 \x01(\v2\x1a.ax.v1alpha1.WorkspaceSpecR\x04spec\x128\n" +
+	"\x06status\x18\x05 \x01(\v2\x1c.ax.v1alpha1.WorkspaceStatusB\x02\x18\x01R\x06status\"\xa0\x01\n" +
 	"\rWorkspaceSpec\x12(\n" +
-	"\x03mcp\x18\x01 \x01(\v2\x16.ax.v1alpha1.MCPConfigR\x03mcp\x12.\n" +
-	"\aprofile\x18\x02 \x01(\v2\x14.ax.v1alpha1.ProfileR\aprofile\x121\n" +
+	"\x03mcp\x18\x01 \x01(\v2\x16.ax.v1alpha1.MCPConfigR\x03mcp\x122\n" +
+	"\aprofile\x18\x02 \x01(\v2\x14.ax.v1alpha1.ProfileB\x02\x18\x01R\aprofile\x121\n" +
 	"\x05setup\x18\x03 \x01(\v2\x1b.ax.v1alpha1.WorkspaceSetupR\x05setup\"\xe3\x01\n" +
 	"\x0eWorkspaceSetup\x12&\n" +
 	"\x03git\x18\x01 \x03(\v2\x14.ax.v1alpha1.GitRepoR\x03git\x12'\n" +
@@ -1195,13 +1195,13 @@ const file_pkg_apis_v1alpha1_workspace_proto_rawDesc = "" +
 	"\rSkillRegistry\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x18\n" +
 	"\aproject\x18\x02 \x01(\tR\aproject\x12\x14\n" +
-	"\x05query\x18\x03 \x01(\tR\x05query\"\x89\x01\n" +
+	"\x05query\x18\x03 \x01(\tR\x05query\"\x8d\x01\n" +
 	"\x0fWorkspaceStatus\x12\x14\n" +
 	"\x05phase\x18\x01 \x01(\tR\x05phase\x126\n" +
 	"\n" +
 	"conditions\x18\x02 \x03(\v2\x16.ax.v1alpha1.ConditionR\n" +
 	"conditions\x12(\n" +
-	"\x10last_setup_error\x18\x03 \x01(\tR\x0elastSetupError\"E\n" +
+	"\x10last_setup_error\x18\x03 \x01(\tR\x0elastSetupError:\x02\x18\x01\"E\n" +
 	"\x13GetWorkspaceRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"o\n" +

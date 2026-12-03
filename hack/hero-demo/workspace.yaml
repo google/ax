@@ -12,28 +12,18 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# AX v1alpha1 Workspace manifest for Step 2 of the hero demo: Warm Workspace Snapshot.
+# AX v1alpha1 Workspace manifest for the hero demo.
 #
-# spec.setup runs once and is captured in the workspace snapshot, so tasks that
-# bind this workspace start with $AX_WORKSPACE/app already in place.
+# spec.setup runs inside each task's sandbox when the task starts, creating
+# $AX_WORKSPACE/app.
 apiVersion: ax.io/v1alpha1
 kind: Workspace
 metadata:
   name: hero-demo-ws
   atespace: default
 spec:
-  # Same image and limits as task-starter.yaml, so the starter task starts from
-  # this workspace's snapshot.
-  profile:
-    image: "ghcr.io/agentexecutor/agy-cli@sha256:d7b489d9ba103d74316b4138ac7ce6637b3b2208e7e43f86d9a41075a8a00948"
-    resources:
-      limits:
-        cpu: "2"
-        memory: "4Gi"
   setup:
-    # A task with another profile, such as task-custom.yaml, gets a snapshot of
-    # its own, built by running these commands in its image. A plain image has
-    # no git, so the repository is optional.
+    # A plain image (such as task-custom.yaml) has no git, so the repository is optional.
     commands:
       - git init "${AX_WORKSPACE:?}/app" 2>/dev/null || mkdir -p "$AX_WORKSPACE/app"
       - printf "def add(a, b):\n    return a + b\n" > "$AX_WORKSPACE/app/math_utils.py"

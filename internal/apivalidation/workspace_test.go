@@ -45,7 +45,6 @@ func TestValidateCreateWorkspaceRequest(t *testing.T) {
 	notGitArgument := func(path *field.Path) field.ErrorList {
 		return field.ErrorList{field.Invalid(path, nil, "").WithOrigin("format=ax-git-argument")}
 	}
-	noProfile := field.ErrorList{field.Required(spec.Child("profile"), "")}
 	tests := []struct {
 		name string
 		req  *v1alpha1.CreateWorkspaceRequest
@@ -121,18 +120,16 @@ func TestValidateCreateWorkspaceRequest(t *testing.T) {
 		{name: "setup with image", req: setup(&v1alpha1.WorkspaceSetup{Commands: []string{"npm ci"}})},
 		{name: "ateTemplate", req: workspace(&v1alpha1.WorkspaceSpec{Profile: &v1alpha1.Profile{AteTemplate: &v1alpha1.ObjectRef{Name: "tpl"}}})},
 		{name: "setup gateway only", req: workspace(&v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Gateway: &v1alpha1.GatewayRef{Name: "gw"}}})},
-		{name: "commands without profile", req: workspace(&v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Commands: []string{"npm ci"}}}), want: noProfile},
+		{name: "commands without profile", req: workspace(&v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Commands: []string{"npm ci"}}})},
 		{
 			name: "git without profile",
 			req:  workspace(&v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Git: []*v1alpha1.GitRepo{{Repo: "https://github.com/google/ax"}}}}),
-			want: noProfile,
 		},
 		{
 			name: "files without profile",
 			req:  workspace(&v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Files: []*v1alpha1.File{{Path: "AGENTS.md"}}}}),
-			want: noProfile,
 		},
-		{name: "skills without profile", req: workspace(&v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Skills: &v1alpha1.SkillsConfig{}}}), want: noProfile},
+		{name: "skills without profile", req: workspace(&v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Skills: &v1alpha1.SkillsConfig{}}})},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
