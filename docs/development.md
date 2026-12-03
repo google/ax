@@ -1,33 +1,60 @@
 # Development
 
+To install a prebuilt release binary without Go or a source checkout, follow the [Quick start](../README.md#quick-start) or [Local Installer](local_installer.md) guide instead.
+
 ## Prerequisites
 
 - Go 1.27+
 - Podman or Docker for building container images
-- A Kubernetes cluster and kubeconfig
+- A Kubernetes cluster and kubeconfig (or `ax local` with Docker or Podman)
 
 ## Build
 
 ```bash
 make build                 # bin/ax, bin/ax-server
 make install               # install the ax CLI into $(go env GOPATH)/bin
-make images                # build and push the ax-server and ax-runner images to $AX_IMAGE_REPO
+make images                # build and push ax-server, ax-runner, and ax-runner-volume to $AX_IMAGE_REPO
 ```
 
-### Build and push images
+### Using locally built images
 
-When developing from source (unversioned dev builds require `--server-image` and `--runner-volume-image`, or `$AX_SERVER_IMAGE` and `$AX_RUNNER_VOLUME_IMAGE`, instead of using official release defaults), build and push your images and pin them by digest:
+`make build-local-cluster` builds `ax` and the AX images from your checkout, pushes them to a `kind-registry` container on `localhost:5001`, starts the local Kind cluster with them, and prints the `AX_TASK_IMAGE` digest to use. Rerun it after a code change to roll out a new `ax-server`:
+
+```bash
+make build-local-cluster
+```
+
+To run the steps by hand against `kind-registry`:
+
+```bash
+docker run -d -p 127.0.0.1:5001:5000 --name kind-registry registry:3
+make build
+make images AX_IMAGE_REPO=localhost:5001 IMAGE_ARCH=$(go env GOARCH) CONTAINER_CLI=docker   # prints the AX_SERVER_IMAGE and AX_RUNNER_VOLUME_IMAGE exports to run
+./bin/ax local start --server-image "$AX_SERVER_IMAGE" --runner-volume-image "$AX_RUNNER_VOLUME_IMAGE"
+```
+
+### Build and push to a remote registry
+
+Unversioned source builds require `--server-image` and `--runner-volume-image` (or `$AX_SERVER_IMAGE` and `$AX_RUNNER_VOLUME_IMAGE`) instead of official release defaults:
 
 ```bash
 export AX_IMAGE_REPO=<your-registry>   # e.g. gcr.io/my-project
 make images                            # prints the digest of each pushed image
-export AX_SERVER_IMAGE="$AX_IMAGE_REPO/ax-server@<digest>"
-export AX_RUNNER_VOLUME_IMAGE="$AX_IMAGE_REPO/ax-runner-volume@<digest>"
-export AX_TASK_IMAGE="$AX_IMAGE_REPO/ax-runner@<digest>"
-ax local start --server-image "$AX_SERVER_IMAGE" --runner-volume-image "$AX_RUNNER_VOLUME_IMAGE"
+export AX_SERVER_IMAGE="$AX_IMAGE_REPO/ax-server@sha256:<digest>"
+export AX_RUNNER_VOLUME_IMAGE="$AX_IMAGE_REPO/ax-runner-volume@sha256:<digest>"
+export AX_TASK_IMAGE="$AX_IMAGE_REPO/ax-runner@sha256:<digest>"
+./bin/ax install --server-image "$AX_SERVER_IMAGE" --runner-volume-image "$AX_RUNNER_VOLUME_IMAGE"
 ```
 
-For `ax local start`, you can use a registry on `localhost` instead of a remote one: see [Using Locally Built Images](local_installer.md#using-locally-built-images).
+### Tour
+
+After starting a cluster with `make build-local-cluster` (or setting `AX_TASK_IMAGE` to a digest-pinned runner image), run [`./hack/tour.sh`](../hack/tour.sh) against the current context:
+
+```bash
+./hack/tour.sh
+```
+
+It walks through Tasks, Gateways, Workspaces with setup, suspend and resume, fan-out from a workspace snapshot, atespaces, and Models, and deletes everything it creates when it exits.
 
 ## Test
 

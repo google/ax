@@ -14,8 +14,8 @@
 # limitations under the License.
 
 # Builds ax and the AX images from this checkout, pushes the images to a
-# registry on localhost, and runs `ax local start` with them: "Using Locally
-# Built Images" in docs/local_installer.md. Every task mounts the runner volume
+# registry on localhost, and runs `ax local start` with them: "Using locally
+# built images" in docs/development.md. Every task mounts the runner volume
 # image, so prebuilt agent images without a runner, such as Antigravity's, run
 # too. Unlike hack/test-local-install.sh, it uses your kubeconfig and ~/.ax and
 # leaves the cluster and the registry running. Run it again after a change: an existing cluster only rolls out the

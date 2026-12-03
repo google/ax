@@ -91,15 +91,13 @@ Or on an existing cluster with [Agent Substrate](https://github.com/agent-substr
 
 ```bash
 ax install
-kubectl apply -f examples/workerpool.yaml
+kubectl apply -f https://raw.githubusercontent.com/google/ax/main/examples/workerpool.yaml
 ```
 
 ### Run your first task
 
-From your ax checkout:
-
 ```bash
-ax apply -f examples/simple.yaml         # the smallest useful Task
+curl -fsSL https://raw.githubusercontent.com/google/ax/main/examples/simple.yaml | ax apply -f -
 ax resume task simple-task               # new tasks start Suspended; resume schedules the actor and starts it
 ax get tasks
 # NAME          ATESPACE   STATE     ACTOR         AGE
@@ -112,15 +110,11 @@ ax resume task simple-task               # pick up where it left off
 
 The first resume also waits for the workspace to initialize (cloning its git repos), so it can take a while; if the CLI gives up first, the task keeps coming up in the background — `ax get tasks` tells you where it is.
 
-Every Task runs an image pinned by digest, named by `spec.profile.image` or `spec.profile.ateTemplate.name` or inherited from its Workspace's `spec.profile`; replace the image in `examples/simple.yaml` with `$AX_TASK_IMAGE` if you built your own.
+Every Task runs an image pinned by digest, named by `spec.profile.image` or `spec.profile.ateTemplate.name` or inherited from its Workspace's `spec.profile`.
 
 ### Prebuilt agent images
 
 Ready-to-run agent images, such as Antigravity, are published from [agentexecutor/images](https://github.com/agentexecutor/images). Each image's README has a complete Gateway and Task manifest.
-
-### Tour
-
-Want a tour of AX end to end? Run [`./hack/tour.sh`](hack/tour.sh) against the current context. It walks through Tasks, Gateways, Workspaces with setup, suspend and resume, fan-out from a workspace snapshot, atespaces, and Models, and deletes everything it creates when it exits.
 
 ## Documentation
 
@@ -136,7 +130,7 @@ Want a tour of AX end to end? Run [`./hack/tour.sh`](hack/tour.sh) against the c
 | [Networking](docs/networking.md) | Reach a running task through the atenet router from the cluster, your laptop, or a gRPC client. |
 | [Observability](docs/observability.md) | Collect ax-server's logs, metrics, traces, and events, and configure where they go. |
 | [Architecture](DESIGN.md) | Understand how the control plane fits together, plus the [API reference](DESIGN.md#api-reference). |
-| [Development](docs/development.md) | Build, test, and ship changes to AX itself. |
+| [Development](docs/development.md) | Build and run AX from source, run the end-to-end tour, and test changes. |
 | [Roadmap](docs/roadmap.md) | See planned milestones across core specs, actor architecture, agentic environments, and governance. |
 
 ## CLI usage
@@ -146,7 +140,7 @@ Want a tour of AX end to end? Run [`./hack/tour.sh`](hack/tour.sh) against the c
 ### Everyday commands
 
 ```bash
-# Apply anything (multi-document YAML, file or stdin)
+# Apply anything (multi-document YAML, file, URL, or stdin)
 ax apply -f examples/simple.yaml
 
 # Tasks

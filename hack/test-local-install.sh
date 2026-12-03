@@ -13,8 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Smoke test of the local installer. By default it does what "Using Locally
-# Built Images" in docs/local_installer.md describes: it builds the AX images
+# Smoke test of the local installer. By default it does what "Using locally
+# built images" in docs/development.md describes: it builds the AX images
 # into a registry on localhost, runs `ax local start` with them, and runs a task
 # from a locally built image. With AX_VERSION set to a published release tag, it
 # installs that release via install.sh without building anything locally, runs
