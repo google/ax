@@ -40,6 +40,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -581,6 +582,10 @@ type failListTasksStore struct {
 }
 
 func (f *failListTasksStore) ListTasks(context.Context, string, int64, int64) ([]*v1alpha1.Task, error) {
+	return nil, f.err
+}
+
+func (f *failListTasksStore) ListByIndex(context.Context, string, string, string, string, int64) ([]proto.Message, error) {
 	return nil, f.err
 }
 
@@ -1781,5 +1786,70 @@ func TestServer_ActorUIDIsLiveAndNotStored(t *testing.T) {
 	}
 	if uid := got.GetStatus().GetActorUid(); uid != "" {
 		t.Errorf("UID after actor deletion = %q, want empty", uid)
+	}
+}
+
+// spyIndexStore wraps a Store to verify that delete handlers look up bound
+// tasks through secondary indexes (with limit=1) instead of scanning all tasks
+// via ListTasks.
+type spyIndexStore struct {
+	store.Store
+	listTasksCalls int
+	indexLimits    []int64
+}
+
+func (s *spyIndexStore) ListTasks(ctx context.Context, atespace string, limit, offset int64) ([]*v1alpha1.Task, error) {
+	s.listTasksCalls++
+	return s.Store.ListTasks(ctx, atespace, limit, offset)
+}
+
+func (s *spyIndexStore) ListByIndex(ctx context.Context, kind, indexName, atespace, value string, limit int64) ([]proto.Message, error) {
+	s.indexLimits = append(s.indexLimits, limit)
+	return s.Store.ListByIndex(ctx, kind, indexName, atespace, value, limit)
+}
+
+// TestDeleteWorkspaceAndGateway_UseIndexWithoutFullScan verifies that
+// DeleteWorkspace and DeleteGateway check for bound tasks via ListByIndex with
+// limit=1 and never fall back to a paginated ListTasks scan.
+func TestDeleteWorkspaceAndGateway_UseIndexWithoutFullScan(t *testing.T) {
+	ctx := t.Context()
+	mem := memory.NewStore()
+	spy := &spyIndexStore{Store: mem}
+	sub := substratetest.NewServer(t)
+	srv := server.NewServer(spy, newTestTaskManager(sub))
+
+	if err := mem.SaveWorkspace(ctx, &v1alpha1.Workspace{
+		Metadata: &v1alpha1.ObjectMeta{Atespace: "default", Name: "ws"},
+		Spec:     &v1alpha1.WorkspaceSpec{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.SaveGateway(ctx, &v1alpha1.Gateway{
+		Metadata: &v1alpha1.ObjectMeta{Atespace: "default", Name: "gw"},
+		Spec:     &v1alpha1.GatewaySpec{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.SaveTask(ctx, &v1alpha1.Task{
+		Metadata: &v1alpha1.ObjectMeta{Atespace: "default", Name: "t-bound"},
+		Spec: &v1alpha1.TaskSpec{
+			Workspace: &v1alpha1.WorkspaceRef{Name: "ws"},
+			Gateway:   &v1alpha1.GatewayRef{Name: "gw"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := srv.DeleteWorkspace(ctx, &v1alpha1.DeleteWorkspaceRequest{Name: "ws"}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("DeleteWorkspace with bound task = %v, want FailedPrecondition", err)
+	}
+	if _, err := srv.DeleteGateway(ctx, &v1alpha1.DeleteGatewayRequest{Name: "gw"}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("DeleteGateway with bound task = %v, want FailedPrecondition", err)
+	}
+	if spy.listTasksCalls != 0 {
+		t.Fatalf("ListTasks called %d times, want 0", spy.listTasksCalls)
+	}
+	if !slices.Equal(spy.indexLimits, []int64{1, 1}) {
+		t.Fatalf("ListByIndex limits = %v, want [1 1]", spy.indexLimits)
 	}
 }

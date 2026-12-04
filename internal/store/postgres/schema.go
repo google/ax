@@ -55,3 +55,24 @@ func createSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	return nil
 }
+
+// createIndex idempotently creates a partial B-tree expression index on a
+// resource table's jsonb data column, serialized under schemaLockID so
+// concurrent replicas do not race on DDL.
+func createIndex(ctx context.Context, pool *pgxpool.Pool, t table, name, jsonPath string) error {
+	ddl := fmt.Sprintf(
+		`CREATE INDEX IF NOT EXISTS %s_idx_%s ON %s (atespace, (data #>> '{%s}'), saved_at DESC, name) WHERE (data #>> '{%s}') IS NOT NULL`,
+		t, name, t, jsonPath, jsonPath,
+	)
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(schemaLockID)); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, ddl)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("creating postgres index %s_idx_%s: %w", t, name, err)
+	}
+	return nil
+}

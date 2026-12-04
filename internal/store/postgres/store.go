@@ -24,6 +24,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/ax/internal/lock"
@@ -50,12 +53,29 @@ type Options struct {
 	LockRetryInterval time.Duration
 }
 
+// indexKey uniquely identifies a secondary index by resource kind and name.
+type indexKey struct {
+	kind string
+	name string
+}
+
+// pgIndex stores the resolved table, JSONB path, and message constructor for a
+// registered secondary index.
+type pgIndex struct {
+	table     table
+	fieldPath []string
+	jsonPath  string
+	newMsg    func() proto.Message
+}
+
 // Store is a PostgreSQL implementation of store.Store. It is also a
 // lock.Locker (see Lock) whose locks are shared by every ax-server replica
 // using the same database.
 type Store struct {
-	pool *pgxpool.Pool
-	opts Options
+	pool    *pgxpool.Pool
+	opts    Options
+	mu      sync.RWMutex
+	indexes map[indexKey]pgIndex
 }
 
 var (
@@ -88,7 +108,20 @@ func Open(ctx context.Context, connURL string, opts Options) (*Store, error) {
 		pool.Close()
 		return nil, err
 	}
-	return &Store{pool: pool, opts: opts}, nil
+	s := &Store{
+		pool:    pool,
+		opts:    opts,
+		indexes: make(map[indexKey]pgIndex),
+	}
+	if err := store.AddIndex(ctx, s, store.TaskByWorkspaceIndex); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	if err := store.AddIndex(ctx, s, store.TaskByGatewayIndex); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	return s, nil
 }
 
 // Close closes all connections.
@@ -441,4 +474,114 @@ func (s *Store) DeleteModel(ctx context.Context, atespace, name string) error {
 		return store.ErrNotFound
 	}
 	return nil
+}
+
+// --- Secondary Indexes ---
+
+// kindTable resolves a v1alpha1 resource kind to its Postgres table and a
+// constructor for unmarshaling rows of that kind.
+func kindTable(kind string) (table, func() proto.Message, error) {
+	switch kind {
+	case v1alpha1.KindTask:
+		return tasksTable, func() proto.Message { return &v1alpha1.Task{} }, nil
+	case v1alpha1.KindWorkspace:
+		return workspacesTable, func() proto.Message { return &v1alpha1.Workspace{} }, nil
+	case v1alpha1.KindGateway:
+		return gatewaysTable, func() proto.Message { return &v1alpha1.Gateway{} }, nil
+	case v1alpha1.KindModel:
+		return modelsTable, func() proto.Message { return &v1alpha1.Model{} }, nil
+	default:
+		return "", nil, fmt.Errorf("unsupported index kind %q", kind)
+	}
+}
+
+// AddIndex registers a secondary index and ensures a matching Postgres
+// expression index exists on the resource table.
+func (s *Store) AddIndex(ctx context.Context, spec store.IndexSpec) error {
+	if err := store.ValidateIndexSpec(spec); err != nil {
+		return err
+	}
+	t, newMsg, err := kindTable(spec.Kind)
+	if err != nil {
+		return err
+	}
+	key := indexKey{kind: spec.Kind, name: spec.Name}
+
+	s.mu.RLock()
+	existing, ok := s.indexes[key]
+	s.mu.RUnlock()
+	if ok {
+		if slices.Equal(existing.fieldPath, spec.FieldPath) {
+			return nil
+		}
+		return fmt.Errorf("index %s/%s already registered with field path %v", spec.Kind, spec.Name, existing.fieldPath)
+	}
+
+	jsonPath := strings.Join(spec.FieldPath, ",")
+	if err := createIndex(ctx, s.pool, t, spec.Name, jsonPath); err != nil {
+		return err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if existing, ok := s.indexes[key]; ok {
+		if slices.Equal(existing.fieldPath, spec.FieldPath) {
+			return nil
+		}
+		return fmt.Errorf("index %s/%s already registered with field path %v", spec.Kind, spec.Name, existing.fieldPath)
+	}
+	s.indexes[key] = pgIndex{
+		table:     t,
+		fieldPath: slices.Clone(spec.FieldPath),
+		jsonPath:  jsonPath,
+		newMsg:    newMsg,
+	}
+	return nil
+}
+
+// ListByIndex returns resources matching a registered secondary index, most
+// recently saved first. A limit <= 0 returns all matching resources.
+func (s *Store) ListByIndex(ctx context.Context, kind, indexName, atespace, value string, limit int64) ([]proto.Message, error) {
+	s.mu.RLock()
+	idx, ok := s.indexes[indexKey{kind: kind, name: indexName}]
+	s.mu.RUnlock()
+	if !ok {
+		return nil, fmt.Errorf("index %q not registered for kind %q", indexName, kind)
+	}
+	if value == "" {
+		return nil, nil
+	}
+
+	expr := fmt.Sprintf(`(data #>> '{%s}')`, idx.jsonPath)
+	query := `SELECT data FROM ` + string(idx.table) + ` WHERE `
+	args := []any{}
+	if atespace != "" && atespace != "*" {
+		args = append(args, atespace)
+		query += fmt.Sprintf(`atespace = $%d AND `, len(args))
+	}
+	args = append(args, value)
+	query += fmt.Sprintf(`%s = $%d ORDER BY saved_at DESC, atespace, name`, expr, len(args))
+	if limit > 0 {
+		args = append(args, limit)
+		query += fmt.Sprintf(` LIMIT $%d`, len(args))
+	}
+
+	rows, err := s.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("listing %s by index %s: %w", idx.table, indexName, err)
+	}
+	datas, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
+	if err != nil {
+		return nil, fmt.Errorf("listing %s by index %s: %w", idx.table, indexName, err)
+	}
+	out := make([]proto.Message, 0, len(datas))
+	for _, data := range datas {
+		m := idx.newMsg()
+		if err := unmarshalOpts.Unmarshal(data, m); err != nil {
+			slog.Warn("skipping unreadable record", "table", idx.table, "index", indexName, "error", err)
+			continue
+		}
+		out = append(out, m)
+	}
+	return out, nil
 }

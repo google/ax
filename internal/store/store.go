@@ -19,6 +19,7 @@ import (
 	"errors"
 
 	"github.com/google/ax/pkg/apis/v1alpha1"
+	"google.golang.org/protobuf/proto"
 )
 
 var (
@@ -51,6 +52,15 @@ type Store interface {
 	ListModels(ctx context.Context, atespace string) ([]*v1alpha1.Model, error)
 	// DeleteModel returns ErrNotFound if the model does not exist.
 	DeleteModel(ctx context.Context, atespace, name string) error
+
+	// AddIndex registers a secondary index for a resource kind. Use the
+	// package-level generic AddIndex helper for type-safe registration.
+	AddIndex(ctx context.Context, index IndexSpec) error
+	// ListByIndex returns resources of kind in atespace (or across all
+	// atespaces when atespace is "" or "*") whose indexed value equals value.
+	// A limit <= 0 returns all matching resources. Use the package-level
+	// generic ListByIndex helper for type-safe queries.
+	ListByIndex(ctx context.Context, kind, indexName, atespace, value string, limit int64) ([]proto.Message, error)
 
 	Close() error
 }

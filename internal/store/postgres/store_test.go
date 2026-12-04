@@ -19,11 +19,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/ax/internal/store"
 	"github.com/google/ax/pkg/apis/v1alpha1"
+	"github.com/jackc/pgx/v5"
 )
 
 // testURL returns the database URL from $AX_TEST_POSTGRES_URL, skipping the
@@ -391,5 +394,142 @@ func TestSaveTaskPreservesUnspecifiedState(t *testing.T) {
 	}
 	if got.GetStatus().GetState() != v1alpha1.TaskState_TASK_STATE_UNSPECIFIED {
 		t.Fatalf("stored state = %v, want UNSPECIFIED", got.GetStatus().GetState())
+	}
+}
+
+func TestListByIndexAndCustomIndex(t *testing.T) {
+	s := openTest(t, Options{})
+	ctx := t.Context()
+
+	tasks := []*v1alpha1.Task{
+		{
+			Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "t1"},
+			Spec: &v1alpha1.TaskSpec{
+				Workspace: &v1alpha1.WorkspaceRef{Name: "ws-1"},
+				Gateway:   &v1alpha1.GatewayRef{Name: "gw-1"},
+			},
+		},
+		{
+			Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "t2"},
+			Spec: &v1alpha1.TaskSpec{
+				Workspace: &v1alpha1.WorkspaceRef{Name: "ws-1"},
+			},
+		},
+		{
+			Metadata: &v1alpha1.ObjectMeta{Atespace: "ns2", Name: "t3"},
+			Spec: &v1alpha1.TaskSpec{
+				Workspace: &v1alpha1.WorkspaceRef{Name: "ws-1"},
+				Gateway:   &v1alpha1.GatewayRef{Name: "gw-1"},
+			},
+		},
+		{
+			Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "t-unbound"},
+			Spec:     &v1alpha1.TaskSpec{},
+		},
+	}
+	for _, task := range tasks {
+		if err := s.SaveTask(ctx, task); err != nil {
+			t.Fatalf("SaveTask(%s): %v", task.Metadata.Name, err)
+		}
+	}
+
+	taskNames := func(items []*v1alpha1.Task) []string {
+		var out []string
+		for _, item := range items {
+			out = append(out, item.GetMetadata().GetAtespace()+"/"+item.GetMetadata().GetName())
+		}
+		return out
+	}
+
+	// Newest first within ns1, no limit.
+	got, err := store.ListByIndex(ctx, s, store.TaskByWorkspaceIndex, "ns1", "ws-1", 0)
+	if err != nil || !slices.Equal(taskNames(got), []string{"ns1/t2", "ns1/t1"}) {
+		t.Fatalf("ListByIndex(workspace, ns1, ws-1) = %v, %v; want [ns1/t2 ns1/t1]", taskNames(got), err)
+	}
+
+	// limit=1 returns the newest matching task.
+	got, err = store.ListByIndex(ctx, s, store.TaskByWorkspaceIndex, "ns1", "ws-1", 1)
+	if err != nil || !slices.Equal(taskNames(got), []string{"ns1/t2"}) {
+		t.Fatalf("ListByIndex(workspace, ns1, ws-1, limit=1) = %v, %v; want [ns1/t2]", taskNames(got), err)
+	}
+
+	// Wildcard atespace spans all atespaces.
+	got, err = store.ListByIndex(ctx, s, store.TaskByWorkspaceIndex, "*", "ws-1", 0)
+	if err != nil || !slices.Equal(taskNames(got), []string{"ns2/t3", "ns1/t2", "ns1/t1"}) {
+		t.Fatalf("ListByIndex(workspace, *, ws-1) = %v, %v; want [ns2/t3 ns1/t2 ns1/t1]", taskNames(got), err)
+	}
+
+	// Gateway index isolates by atespace.
+	got, err = store.ListByIndex(ctx, s, store.TaskByGatewayIndex, "ns1", "gw-1", 0)
+	if err != nil || !slices.Equal(taskNames(got), []string{"ns1/t1"}) {
+		t.Fatalf("ListByIndex(gateway, ns1, gw-1) = %v, %v; want [ns1/t1]", taskNames(got), err)
+	}
+
+	// Delete removes the task from index results.
+	if err := s.DeleteTask(ctx, "ns1", "t1"); err != nil {
+		t.Fatalf("DeleteTask: %v", err)
+	}
+	got, err = store.ListByIndex(ctx, s, store.TaskByGatewayIndex, "ns1", "gw-1", 0)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("ListByIndex(gateway after delete) = %v, %v; want empty", taskNames(got), err)
+	}
+
+	// Custom index on workspaces created dynamically via AddIndex.
+	if err := s.SaveWorkspace(ctx, &v1alpha1.Workspace{
+		Metadata: &v1alpha1.ObjectMeta{Atespace: "default", Name: "ws-ready"},
+		Status:   &v1alpha1.WorkspaceStatus{Phase: v1alpha1.WorkspacePhaseReady},
+	}); err != nil {
+		t.Fatalf("SaveWorkspace: %v", err)
+	}
+	phaseIdx := store.Index[*v1alpha1.Workspace]{
+		Name:      "phase",
+		FieldPath: []string{"status", "phase"},
+		Key:       func(ws *v1alpha1.Workspace) string { return ws.GetStatus().GetPhase() },
+	}
+	if _, err := store.ListByIndex(ctx, s, phaseIdx, "default", v1alpha1.WorkspacePhaseReady, 0); err == nil {
+		t.Fatal("ListByIndex before AddIndex succeeded, want error")
+	}
+	if err := store.AddIndex(ctx, s, phaseIdx); err != nil {
+		t.Fatalf("AddIndex: %v", err)
+	}
+	if err := store.AddIndex(ctx, s, phaseIdx); err != nil {
+		t.Fatalf("AddIndex (idempotent): %v", err)
+	}
+	wsList, err := store.ListByIndex(ctx, s, phaseIdx, "default", v1alpha1.WorkspacePhaseReady, 0)
+	if err != nil || len(wsList) != 1 || wsList[0].GetMetadata().GetName() != "ws-ready" {
+		t.Fatalf("ListByIndex(workspace phase) = %v, %v; want [ws-ready]", wsList, err)
+	}
+
+	// Verify the Postgres query planner can use both built-in task indexes.
+	for _, tc := range []struct {
+		indexName string
+		jsonPath  string
+	}{
+		{"tasks_idx_workspace", "spec,workspace,name"},
+		{"tasks_idx_gateway", "spec,gateway,name"},
+	} {
+		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
+				return err
+			}
+			rows, err := tx.Query(ctx,
+				fmt.Sprintf(`EXPLAIN SELECT data FROM tasks WHERE atespace = $1 AND (data #>> '{%s}') = $2 ORDER BY saved_at DESC, atespace, name LIMIT 1`, tc.jsonPath),
+				"ns1", "ws-1")
+			if err != nil {
+				return err
+			}
+			planLines, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				return err
+			}
+			plan := strings.Join(planLines, "\n")
+			if !strings.Contains(plan, tc.indexName) {
+				return fmt.Errorf("expected query plan to use %s, got:\n%s", tc.indexName, plan)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 }

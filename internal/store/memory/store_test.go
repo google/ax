@@ -172,3 +172,165 @@ func TestSaveAndUpdateTask(t *testing.T) {
 		t.Fatalf("stored state after update = %v, want SUSPENDED", got.GetStatus().GetState())
 	}
 }
+
+func TestBuiltInTaskIndexes(t *testing.T) {
+	ctx := t.Context()
+	s := memory.NewStore()
+
+	tasks := []*v1alpha1.Task{
+		{
+			Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "t-b"},
+			Spec: &v1alpha1.TaskSpec{
+				Workspace: &v1alpha1.WorkspaceRef{Name: "ws-1"},
+				Gateway:   &v1alpha1.GatewayRef{Name: "gw-1"},
+			},
+		},
+		{
+			Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "t-a"},
+			Spec: &v1alpha1.TaskSpec{
+				Workspace: &v1alpha1.WorkspaceRef{Name: "ws-1"},
+			},
+		},
+		{
+			Metadata: &v1alpha1.ObjectMeta{Atespace: "ns2", Name: "t-other"},
+			Spec: &v1alpha1.TaskSpec{
+				Workspace: &v1alpha1.WorkspaceRef{Name: "ws-1"},
+				Gateway:   &v1alpha1.GatewayRef{Name: "gw-1"},
+			},
+		},
+		{
+			Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "t-unbound"},
+			Spec:     &v1alpha1.TaskSpec{},
+		},
+	}
+	for _, task := range tasks {
+		if err := s.SaveTask(ctx, task); err != nil {
+			t.Fatalf("SaveTask(%s): %v", task.Metadata.Name, err)
+		}
+	}
+
+	taskNames := func(items []*v1alpha1.Task) []string {
+		var out []string
+		for _, item := range items {
+			out = append(out, item.GetMetadata().GetAtespace()+"/"+item.GetMetadata().GetName())
+		}
+		return out
+	}
+
+	// All matching tasks in ns1, no limit.
+	got, err := store.ListByIndex(ctx, s, store.TaskByWorkspaceIndex, "ns1", "ws-1", 0)
+	if err != nil || !slices.Equal(taskNames(got), []string{"ns1/t-a", "ns1/t-b"}) {
+		t.Fatalf("ListByIndex(workspace, ns1, ws-1) = %v, %v; want [ns1/t-a ns1/t-b]", taskNames(got), err)
+	}
+
+	// limit=1 caps results.
+	got, err = store.ListByIndex(ctx, s, store.TaskByWorkspaceIndex, "ns1", "ws-1", 1)
+	if err != nil || !slices.Equal(taskNames(got), []string{"ns1/t-a"}) {
+		t.Fatalf("ListByIndex(workspace, ns1, ws-1, limit=1) = %v, %v; want [ns1/t-a]", taskNames(got), err)
+	}
+
+	// Wildcard atespace spans all atespaces.
+	got, err = store.ListByIndex(ctx, s, store.TaskByWorkspaceIndex, "*", "ws-1", 0)
+	if err != nil || !slices.Equal(taskNames(got), []string{"ns1/t-a", "ns1/t-b", "ns2/t-other"}) {
+		t.Fatalf("ListByIndex(workspace, *, ws-1) = %v, %v; want [ns1/t-a ns1/t-b ns2/t-other]", taskNames(got), err)
+	}
+
+	// Gateway index isolates by atespace.
+	got, err = store.ListByIndex(ctx, s, store.TaskByGatewayIndex, "ns1", "gw-1", 0)
+	if err != nil || !slices.Equal(taskNames(got), []string{"ns1/t-b"}) {
+		t.Fatalf("ListByIndex(gateway, ns1, gw-1) = %v, %v; want [ns1/t-b]", taskNames(got), err)
+	}
+
+	// Empty value returns no results.
+	got, err = store.ListByIndex(ctx, s, store.TaskByWorkspaceIndex, "ns1", "", 0)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("ListByIndex(empty value) = %v, %v; want empty", taskNames(got), err)
+	}
+
+	// Re-saving a task updates the index.
+	if err := s.SaveTask(ctx, &v1alpha1.Task{
+		Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "t-a"},
+		Spec:     &v1alpha1.TaskSpec{Workspace: &v1alpha1.WorkspaceRef{Name: "ws-2"}},
+	}); err != nil {
+		t.Fatalf("SaveTask(rebind): %v", err)
+	}
+	got, err = store.ListByIndex(ctx, s, store.TaskByWorkspaceIndex, "ns1", "ws-1", 0)
+	if err != nil || !slices.Equal(taskNames(got), []string{"ns1/t-b"}) {
+		t.Fatalf("after rebind, ws-1 = %v, %v; want [ns1/t-b]", taskNames(got), err)
+	}
+	got, err = store.ListByIndex(ctx, s, store.TaskByWorkspaceIndex, "ns1", "ws-2", 0)
+	if err != nil || !slices.Equal(taskNames(got), []string{"ns1/t-a"}) {
+		t.Fatalf("after rebind, ws-2 = %v, %v; want [ns1/t-a]", taskNames(got), err)
+	}
+
+	// Deleting a task removes it from both indexes.
+	if err := s.DeleteTask(ctx, "ns1", "t-b"); err != nil {
+		t.Fatalf("DeleteTask: %v", err)
+	}
+	got, err = store.ListByIndex(ctx, s, store.TaskByWorkspaceIndex, "ns1", "ws-1", 0)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("after delete, ws-1 = %v, %v; want empty", taskNames(got), err)
+	}
+	got, err = store.ListByIndex(ctx, s, store.TaskByGatewayIndex, "ns1", "gw-1", 0)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("after delete, gw-1 = %v, %v; want empty", taskNames(got), err)
+	}
+}
+
+func TestCustomIndexBackfillAndErrors(t *testing.T) {
+	ctx := t.Context()
+	s := memory.NewStore()
+
+	// Save a workspace before registering the index to verify backfill.
+	if err := s.SaveWorkspace(ctx, &v1alpha1.Workspace{
+		Metadata: &v1alpha1.ObjectMeta{Atespace: "default", Name: "ws-1"},
+		Status:   &v1alpha1.WorkspaceStatus{Phase: v1alpha1.WorkspacePhasePreparing},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	phaseIdx := store.Index[*v1alpha1.Workspace]{
+		Name:      "phase",
+		FieldPath: []string{"status", "phase"},
+		Key:       func(ws *v1alpha1.Workspace) string { return ws.GetStatus().GetPhase() },
+	}
+
+	// Querying before registration fails.
+	if _, err := store.ListByIndex(ctx, s, phaseIdx, "default", v1alpha1.WorkspacePhasePreparing, 0); err == nil {
+		t.Fatal("ListByIndex before AddIndex succeeded, want error")
+	}
+
+	if err := store.AddIndex(ctx, s, phaseIdx); err != nil {
+		t.Fatalf("AddIndex: %v", err)
+	}
+	// Idempotent re-registration succeeds.
+	if err := store.AddIndex(ctx, s, phaseIdx); err != nil {
+		t.Fatalf("AddIndex (idempotent): %v", err)
+	}
+	// Conflicting field path fails.
+	if err := store.AddIndex(ctx, s, store.Index[*v1alpha1.Workspace]{
+		Name:      "phase",
+		FieldPath: []string{"status", "other"},
+		Key:       func(ws *v1alpha1.Workspace) string { return ws.GetStatus().GetPhase() },
+	}); err == nil {
+		t.Fatal("AddIndex with conflicting field path succeeded, want error")
+	}
+
+	got, err := store.ListByIndex(ctx, s, phaseIdx, "default", v1alpha1.WorkspacePhasePreparing, 0)
+	if err != nil || len(got) != 1 || got[0].GetMetadata().GetName() != "ws-1" {
+		t.Fatalf("ListByIndex(Preparing) = %v, %v; want [ws-1]", got, err)
+	}
+
+	// UpdateWorkspaceStatus updates the secondary index.
+	if err := s.UpdateWorkspaceStatus(ctx, "default", "ws-1", &v1alpha1.WorkspaceStatus{Phase: v1alpha1.WorkspacePhaseReady}); err != nil {
+		t.Fatalf("UpdateWorkspaceStatus: %v", err)
+	}
+	got, err = store.ListByIndex(ctx, s, phaseIdx, "default", v1alpha1.WorkspacePhasePreparing, 0)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("ListByIndex(Preparing after update) = %v, %v; want empty", got, err)
+	}
+	got, err = store.ListByIndex(ctx, s, phaseIdx, "default", v1alpha1.WorkspacePhaseReady, 0)
+	if err != nil || len(got) != 1 || got[0].GetMetadata().GetName() != "ws-1" {
+		t.Fatalf("ListByIndex(Ready after update) = %v, %v; want [ws-1]", got, err)
+	}
+}
