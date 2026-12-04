@@ -98,7 +98,8 @@ func TestRenderServer(t *testing.T) {
 			}
 		}
 		for _, want := range []string{
-			"name: ax-server-team-a",
+			"name: team-a",
+			"namespace: team-a",
 			"ax-postgres.team-a.svc.cluster.local:5432",
 			srvImg,
 		} {
