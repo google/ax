@@ -44,6 +44,7 @@ spec:
       requests:
         cpu: "250m"
         memory: "1Gi"
+      # Keep memory above your task limit to leave headroom for the worker.
       limits:
-        cpu: "1"
-        memory: "1Gi"
+        cpu: "2"
+        memory: "6Gi"
