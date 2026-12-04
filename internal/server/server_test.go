@@ -1858,6 +1858,6 @@ func TestDeleteWorkspaceAndGateway_UseIndexWithoutFullScan(t *testing.T) {
 		t.Fatalf("ListTasks called %d times, want 0", spy.listTasksCalls)
 	}
 	if !slices.Equal(spy.indexLimits, []int64{1, 1}) {
-		t.Fatalf("ListByIndex limits = %v, want [1 1]", spy.indexLimits)
+		t.Fatalf("indexed lookup limits = %v, want [1 1]", spy.indexLimits)
 	}
 }

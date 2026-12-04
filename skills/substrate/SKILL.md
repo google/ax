@@ -122,8 +122,8 @@ instead. No mocking library is in `go.mod`.
   fails when Substrate refuses them. `ResumeTask` treats a deleted Workspace
   as none, and fails before it touches the actor when the store cannot read
   it (`fetchWorkspace` in `internal/server/server.go`). `DeleteWorkspace` and
-  `DeleteGateway` refuse while a task binds the object (`findTask`, same
-  file).
+  `DeleteGateway` refuse while a task binds the object (`findTaskByWorkspace`
+  and `findTaskByGateway`, same file).
 - A Task is stored only once its actor exists. When provisioning or the store
   write fails, `CreateTask` (`internal/server/server.go`) deletes the actor
   and stores nothing (`deleteFailedCreate`). Only `CreateTask` creates the
