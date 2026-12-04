@@ -20,7 +20,7 @@ on:
   # required check; if it becomes one, replace paths-ignore with a job-level
   # filter, or a skipped run leaves the required check pending forever.
   push:
-    branches: [ main ]
+    branches: [ main, 'release-[0-9]+.[0-9]+' ]
     paths-ignore: &skip-paths
     - '**.md'
     - 'docs/**'
@@ -34,7 +34,7 @@ on:
     - '.github/workflows/rulesets.yml'
     - 'hack/apply-rulesets.sh'
   pull_request:
-    branches: [ main ]
+    branches: [ main, 'release-[0-9]+.[0-9]+' ]
     paths-ignore: *skip-paths
   # Nightly run against the Substrate release in go.mod, so breakage from
   # outside this repo (Kind, runner images, ghcr.io) shows up without a PR.
