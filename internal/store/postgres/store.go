@@ -246,6 +246,42 @@ func (s *Store) ListTasks(ctx context.Context, atespace string, limit, offset in
 	return list(ctx, s, tasksTable, atespace, limit, offset, func() *v1alpha1.Task { return &v1alpha1.Task{} })
 }
 
+// ListTaskNamesByWorkspace returns the names of tasks in atespace binding
+// workspace, newest first. A limit <= 0 returns all matching task names.
+func (s *Store) ListTaskNamesByWorkspace(ctx context.Context, atespace, workspace string, limit int64) ([]string, error) {
+	return s.listTaskNamesByField(ctx, `(data #>> '{spec,workspace,name}')`, atespace, workspace, limit)
+}
+
+// ListTaskNamesByGateway returns the names of tasks in atespace binding
+// gateway, newest first. A limit <= 0 returns all matching task names.
+func (s *Store) ListTaskNamesByGateway(ctx context.Context, atespace, gateway string, limit int64) ([]string, error) {
+	return s.listTaskNamesByField(ctx, `(data #>> '{spec,gateway,name}')`, atespace, gateway, limit)
+}
+
+// listTaskNamesByField queries task names in atespace where fieldExpr equals
+// value, newest first, without reading or unmarshaling the JSON payload.
+// fieldExpr must be a constant SQL expression matching a tasks index.
+func (s *Store) listTaskNamesByField(ctx context.Context, fieldExpr, atespace, value string, limit int64) ([]string, error) {
+	if value == "" {
+		return nil, nil
+	}
+	query := `SELECT name FROM tasks WHERE atespace = $1 AND ` + fieldExpr + ` = $2 ORDER BY saved_at DESC, name`
+	args := []any{defaultAtespace(atespace), value}
+	if limit > 0 {
+		query += ` LIMIT $3`
+		args = append(args, limit)
+	}
+	rows, err := s.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("listing task names: %w", err)
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("listing task names: %w", err)
+	}
+	return names, nil
+}
+
 // UpdateTaskStatus replaces only the status of a task. It does not change the
 // task's position in lists.
 func (s *Store) UpdateTaskStatus(ctx context.Context, atespace, name string, status *v1alpha1.TaskStatus) error {

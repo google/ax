@@ -19,11 +19,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/ax/internal/store"
 	"github.com/google/ax/pkg/apis/v1alpha1"
+	"github.com/jackc/pgx/v5"
 )
 
 // testURL returns the database URL from $AX_TEST_POSTGRES_URL, skipping the
@@ -391,5 +394,108 @@ func TestSaveTaskPreservesUnspecifiedState(t *testing.T) {
 	}
 	if got.GetStatus().GetState() != v1alpha1.TaskState_TASK_STATE_UNSPECIFIED {
 		t.Fatalf("stored state = %v, want UNSPECIFIED", got.GetStatus().GetState())
+	}
+}
+
+func TestListTaskNamesByWorkspaceAndGateway(t *testing.T) {
+	s := openTest(t, Options{})
+	ctx := t.Context()
+
+	tasks := []*v1alpha1.Task{
+		{
+			Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "t1"},
+			Spec: &v1alpha1.TaskSpec{
+				Workspace: &v1alpha1.WorkspaceRef{Name: "ws-1"},
+				Gateway:   &v1alpha1.GatewayRef{Name: "gw-1"},
+			},
+		},
+		{
+			Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "t2"},
+			Spec: &v1alpha1.TaskSpec{
+				Workspace: &v1alpha1.WorkspaceRef{Name: "ws-1"},
+			},
+		},
+		{
+			Metadata: &v1alpha1.ObjectMeta{Atespace: "ns2", Name: "t3"},
+			Spec: &v1alpha1.TaskSpec{
+				Workspace: &v1alpha1.WorkspaceRef{Name: "ws-1"},
+				Gateway:   &v1alpha1.GatewayRef{Name: "gw-1"},
+			},
+		},
+		{
+			Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "t-unbound"},
+			Spec:     &v1alpha1.TaskSpec{},
+		},
+	}
+	for _, task := range tasks {
+		if err := s.SaveTask(ctx, task); err != nil {
+			t.Fatalf("SaveTask(%s): %v", task.Metadata.Name, err)
+		}
+	}
+
+	// Newest first within ns1, no limit.
+	got, err := s.ListTaskNamesByWorkspace(ctx, "ns1", "ws-1", 0)
+	if err != nil || !slices.Equal(got, []string{"t2", "t1"}) {
+		t.Fatalf("ListTaskNamesByWorkspace(ns1, ws-1, 0) = %v, %v; want [t2 t1]", got, err)
+	}
+
+	// limit=1 returns the newest matching task.
+	got, err = s.ListTaskNamesByWorkspace(ctx, "ns1", "ws-1", 1)
+	if err != nil || !slices.Equal(got, []string{"t2"}) {
+		t.Fatalf("ListTaskNamesByWorkspace(ns1, ws-1, 1) = %v, %v; want [t2]", got, err)
+	}
+
+	// Gateway index isolates by atespace.
+	got, err = s.ListTaskNamesByGateway(ctx, "ns1", "gw-1", 0)
+	if err != nil || !slices.Equal(got, []string{"t1"}) {
+		t.Fatalf("ListTaskNamesByGateway(ns1, gw-1, 0) = %v, %v; want [t1]", got, err)
+	}
+
+	// Empty target returns no results.
+	got, err = s.ListTaskNamesByWorkspace(ctx, "ns1", "", 0)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("ListTaskNamesByWorkspace(empty) = %v, %v; want empty", got, err)
+	}
+
+	// Delete removes the task from index results.
+	if err := s.DeleteTask(ctx, "ns1", "t1"); err != nil {
+		t.Fatalf("DeleteTask: %v", err)
+	}
+	got, err = s.ListTaskNamesByGateway(ctx, "ns1", "gw-1", 0)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("ListTaskNamesByGateway after delete = %v, %v; want empty", got, err)
+	}
+
+	// Verify the Postgres query planner uses both task binding indexes.
+	for _, tc := range []struct {
+		indexName string
+		jsonPath  string
+	}{
+		{"tasks_workspace_idx", "spec,workspace,name"},
+		{"tasks_gateway_idx", "spec,gateway,name"},
+	} {
+		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
+				return err
+			}
+			rows, err := tx.Query(ctx,
+				fmt.Sprintf(`EXPLAIN SELECT name FROM tasks WHERE atespace = $1 AND (data #>> '{%s}') = $2 ORDER BY saved_at DESC, name LIMIT 1`, tc.jsonPath),
+				"ns1", "ws-1")
+			if err != nil {
+				return err
+			}
+			planLines, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				return err
+			}
+			plan := strings.Join(planLines, "\n")
+			if !strings.Contains(plan, tc.indexName) {
+				return fmt.Errorf("expected query plan to use %s, got:\n%s", tc.indexName, plan)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 }

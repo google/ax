@@ -192,7 +192,7 @@ func (s *Server) DeleteWorkspace(ctx context.Context, req *v1alpha1.DeleteWorksp
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "getting workspace: %v", err)
 	}
-	task, err := s.findTask(ctx, atespace, func(spec *v1alpha1.TaskSpec) bool { return spec.GetWorkspace().GetName() == wsName })
+	task, err := s.findTaskByWorkspace(ctx, atespace, wsName)
 	if err != nil {
 		return nil, err
 	}

@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 
@@ -35,13 +36,24 @@ func clone[T proto.Message](m T) T {
 	return proto.Clone(m).(T)
 }
 
+// bindingKey identifies a bound Workspace or Gateway within an atespace.
+type bindingKey struct {
+	atespace string
+	name     string
+}
+
+// nameSet is a set of task names.
+type nameSet map[string]struct{}
+
 // MemoryStore is an in-memory implementation of store.Store for testing and single-node setups.
 type MemoryStore struct {
-	mu         sync.RWMutex
-	tasks      map[string]*v1alpha1.Task
-	models     map[string]*v1alpha1.Model
-	workspaces map[string]*v1alpha1.Workspace
-	gateways   map[string]*v1alpha1.Gateway
+	mu               sync.RWMutex
+	tasks            map[string]*v1alpha1.Task
+	tasksByWorkspace map[bindingKey]nameSet
+	tasksByGateway   map[bindingKey]nameSet
+	models           map[string]*v1alpha1.Model
+	workspaces       map[string]*v1alpha1.Workspace
+	gateways         map[string]*v1alpha1.Gateway
 }
 
 var _ store.Store = (*MemoryStore)(nil)
@@ -49,10 +61,12 @@ var _ store.Store = (*MemoryStore)(nil)
 // NewStore creates a new in-memory Store.
 func NewStore() *MemoryStore {
 	return &MemoryStore{
-		tasks:      make(map[string]*v1alpha1.Task),
-		models:     make(map[string]*v1alpha1.Model),
-		workspaces: make(map[string]*v1alpha1.Workspace),
-		gateways:   make(map[string]*v1alpha1.Gateway),
+		tasks:            make(map[string]*v1alpha1.Task),
+		tasksByWorkspace: make(map[bindingKey]nameSet),
+		tasksByGateway:   make(map[bindingKey]nameSet),
+		models:           make(map[string]*v1alpha1.Model),
+		workspaces:       make(map[string]*v1alpha1.Workspace),
+		gateways:         make(map[string]*v1alpha1.Gateway),
 	}
 }
 
@@ -113,9 +127,14 @@ func (s *MemoryStore) SaveTask(ctx context.Context, task *v1alpha1.Task) error {
 	}
 
 	key := taskKey(task.Metadata.Atespace, task.Metadata.Name)
+	cp := clone(task)
 
 	s.mu.Lock()
-	s.tasks[key] = clone(task)
+	if old, ok := s.tasks[key]; ok {
+		s.unindexTaskLocked(old)
+	}
+	s.tasks[key] = cp
+	s.indexTaskLocked(cp)
 	s.mu.Unlock()
 
 	return nil
@@ -161,10 +180,94 @@ func (s *MemoryStore) UpdateTaskStatus(ctx context.Context, atespace, name strin
 }
 
 func (s *MemoryStore) DeleteTask(ctx context.Context, atespace, name string) error {
+	key := taskKey(atespace, name)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.tasks, taskKey(atespace, name))
+	if old, ok := s.tasks[key]; ok {
+		s.unindexTaskLocked(old)
+		delete(s.tasks, key)
+	}
 	return nil
+}
+
+// ListTaskNamesByWorkspace returns the names of tasks in atespace binding
+// workspace, sorted by name. A limit <= 0 returns all matching task names.
+func (s *MemoryStore) ListTaskNamesByWorkspace(_ context.Context, atespace, workspace string, limit int64) ([]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return listTaskNames(s.tasksByWorkspace, atespace, workspace, limit), nil
+}
+
+// ListTaskNamesByGateway returns the names of tasks in atespace binding
+// gateway, sorted by name. A limit <= 0 returns all matching task names.
+func (s *MemoryStore) ListTaskNamesByGateway(_ context.Context, atespace, gateway string, limit int64) ([]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return listTaskNames(s.tasksByGateway, atespace, gateway, limit), nil
+}
+
+// indexTaskLocked records task's Workspace and Gateway bindings. Caller must hold s.mu.Lock.
+func (s *MemoryStore) indexTaskLocked(task *v1alpha1.Task) {
+	atespace, name := task.Metadata.Atespace, task.Metadata.Name
+	addBinding(s.tasksByWorkspace, atespace, task.GetSpec().GetWorkspace().GetName(), name)
+	addBinding(s.tasksByGateway, atespace, task.GetSpec().GetGateway().GetName(), name)
+}
+
+// unindexTaskLocked removes task's Workspace and Gateway bindings. Caller must hold s.mu.Lock.
+func (s *MemoryStore) unindexTaskLocked(task *v1alpha1.Task) {
+	atespace, name := task.Metadata.Atespace, task.Metadata.Name
+	removeBinding(s.tasksByWorkspace, atespace, task.GetSpec().GetWorkspace().GetName(), name)
+	removeBinding(s.tasksByGateway, atespace, task.GetSpec().GetGateway().GetName(), name)
+}
+
+// addBinding inserts taskName into index under (atespace, target) when target is non-empty.
+func addBinding(index map[bindingKey]nameSet, atespace, target, taskName string) {
+	if target == "" {
+		return
+	}
+	k := bindingKey{atespace: atespace, name: target}
+	names := index[k]
+	if names == nil {
+		names = make(nameSet)
+		index[k] = names
+	}
+	names[taskName] = struct{}{}
+}
+
+// removeBinding deletes taskName from index under (atespace, target) and prunes empty sets.
+func removeBinding(index map[bindingKey]nameSet, atespace, target, taskName string) {
+	if target == "" {
+		return
+	}
+	k := bindingKey{atespace: atespace, name: target}
+	names := index[k]
+	delete(names, taskName)
+	if len(names) == 0 {
+		delete(index, k)
+	}
+}
+
+// listTaskNames returns sorted task names bound to target in atespace, capped at limit when limit > 0.
+func listTaskNames(index map[bindingKey]nameSet, atespace, target string, limit int64) []string {
+	if target == "" {
+		return nil
+	}
+	if atespace == "" {
+		atespace = "default"
+	}
+	names := index[bindingKey{atespace: atespace, name: target}]
+	if len(names) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(names))
+	for n := range names {
+		out = append(out, n)
+	}
+	slices.Sort(out)
+	if limit > 0 && int64(len(out)) > limit {
+		out = out[:limit]
+	}
+	return out
 }
 
 func (s *MemoryStore) SaveModel(ctx context.Context, model *v1alpha1.Model) error {

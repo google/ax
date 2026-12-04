@@ -515,23 +515,30 @@ func (s *Server) listTasks(ctx context.Context, atespace string, limit, offset i
 	return tasks, nil
 }
 
-// findTask returns the name of a task in atespace whose spec match accepts, or
-// "" when there is none.
-func (s *Server) findTask(ctx context.Context, atespace string, match func(*v1alpha1.TaskSpec) bool) (string, error) {
-	for offset := int64(0); ; offset += maxPageSize {
-		tasks, err := s.store.ListTasks(ctx, atespace, maxPageSize, offset)
-		if err != nil {
-			return "", status.Errorf(codes.Internal, "listing tasks: %v", err)
-		}
-		for _, t := range tasks {
-			if match(t.GetSpec()) {
-				return t.GetMetadata().GetName(), nil
-			}
-		}
-		if len(tasks) < maxPageSize {
-			return "", nil
-		}
+// findTaskByWorkspace returns the name of a task in atespace binding workspace,
+// or "" when there is none.
+func (s *Server) findTaskByWorkspace(ctx context.Context, atespace, workspace string) (string, error) {
+	names, err := s.store.ListTaskNamesByWorkspace(ctx, atespace, workspace, 1)
+	if err != nil {
+		return "", status.Errorf(codes.Internal, "listing tasks: %v", err)
 	}
+	if len(names) == 0 {
+		return "", nil
+	}
+	return names[0], nil
+}
+
+// findTaskByGateway returns the name of a task in atespace binding gateway,
+// or "" when there is none.
+func (s *Server) findTaskByGateway(ctx context.Context, atespace, gateway string) (string, error) {
+	names, err := s.store.ListTaskNamesByGateway(ctx, atespace, gateway, 1)
+	if err != nil {
+		return "", status.Errorf(codes.Internal, "listing tasks: %v", err)
+	}
+	if len(names) == 0 {
+		return "", nil
+	}
+	return names[0], nil
 }
 
 // saveTask stores task without its Substrate-owned status. task is not modified.
