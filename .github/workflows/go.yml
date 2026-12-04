@@ -67,3 +67,6 @@ jobs:
       env:
         AX_TEST_POSTGRES_URL: postgres://ax:ax@localhost:5432/ax?sslmode=disable
       run: go test -v ./...
+
+    - name: Test release scripts
+      run: ./hack/release/cut-release_test.sh

@@ -24,19 +24,30 @@ This workflow is the release-on-tag stage of the build and release epic
 
 ## Cutting a release
 
-1. Check that `main` is green, including the nightly E2E run, and that `go.mod`
-   pins the Substrate release you want to ship against.
-2. Tag a commit on `main` (or a `release-*` branch; the workflow refuses any
-   other commit) and push the tag:
+1. Create or update the minor release branch (`release-X.Y`) and verify that
+   `go.mod` pins the Substrate release you want to ship against.
+2. Wait for postsubmit **Go** and **E2E** workflows to finish green on
+   `release-X.Y`. (If the final commit on `release-X.Y` only touched docs or
+   metadata skipped by `.github/workflows/e2e.yml`'s `paths-ignore`, dispatch
+   E2E manually with `gh workflow run e2e.yml --repo google/ax --ref release-X.Y`.)
+3. Vet the branch and push the annotated tag with
+   [`hack/release/cut-release.sh`](../hack/release/cut-release.sh) (requires
+   repo admin rights under `protect-tags`):
 
    ```sh
-   git tag -a v0.4.0 -m v0.4.0 <commit>
-   git push origin v0.4.0
+   hack/release/cut-release.sh --dry-run v0.4.0-rc.1 release-0.4
+   hack/release/cut-release.sh v0.4.0-rc.1 release-0.4
    ```
 
-3. Watch the **Release** workflow in the Actions tab. When it finishes, the
+   `cut-release.sh` checks version/branch matching, tag ordering, duplicate tags
+   or GitHub releases, and confirms that the latest **Go** (`build-and-test`)
+   and **E2E** (`E2E (Kind / Substrate go.mod)`, `Local install (ax local start)`)
+   suites on `release-X.Y` HEAD passed with no pending runs before creating and
+   pushing the annotated tag.
+
+4. Watch the **Release** workflow in the Actions tab. When it finishes, the
    release is published.
-4. Optionally, edit the release to add a summary above the generated notes and
+5. Optionally, edit the release to add a summary above the generated notes and
    to describe breaking changes with their upgrade steps.
 
 Tags with a `-PRERELEASE` suffix (`v0.4.0-rc.1`) are published as
