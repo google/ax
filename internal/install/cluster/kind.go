@@ -148,7 +148,7 @@ func (p *KindProvider) Up(ctx context.Context, opts UpOptions) (Info, error) {
 	}
 
 	// Wait for node readiness before running node-level sysctl / registry setup.
-	if err := p.waitNodesReady(ctx, kubectlBin, kubeCtx, time.Second); err != nil {
+	if err := p.waitNodesReady(ctx, kubectlBin, kubeCtx, 2*time.Minute, time.Second); err != nil {
 		return Info{}, fmt.Errorf("waiting for Kind node readiness: %w", err)
 	}
 
@@ -170,15 +170,18 @@ func (p *KindProvider) Up(ctx context.Context, opts UpOptions) (Info, error) {
 	}, nil
 }
 
-// waitNodesReady waits until every node is Ready. The API server of a node that
-// was just started answers before it has loaded RBAC, and kubectl wait gives up
-// on that Forbidden, so the wait is repeated every retry for up to two minutes.
-func (p *KindProvider) waitNodesReady(ctx context.Context, kubectlBin, kubeCtx string, retry time.Duration) error {
-	deadline := time.Now().Add(2 * time.Minute)
+// waitNodesReady waits up to timeout for every node to be Ready. The API server
+// of a node that was just started answers before it has loaded RBAC, and kubectl
+// wait gives up on that Forbidden, so the wait is repeated every retry.
+func (p *KindProvider) waitNodesReady(ctx context.Context, kubectlBin, kubeCtx string, timeout, retry time.Duration) error {
+	deadline := time.Now().Add(timeout)
 	for {
+		// Each attempt gets the time that is left, and at least one second:
+		// kubectl wait takes a negative --timeout to mean "wait for a week".
+		seconds := max(1, int(time.Until(deadline).Round(time.Second).Seconds()))
 		_, err := p.Runner.Run(ctx, executil.Spec{
 			Name: kubectlBin,
-			Args: []string{"--context", kubeCtx, "wait", "--for=condition=Ready", "node", "--all", "--timeout=120s"},
+			Args: []string{"--context", kubeCtx, "wait", "--for=condition=Ready", "node", "--all", fmt.Sprintf("--timeout=%ds", seconds)},
 		})
 		if err == nil {
 			return nil
