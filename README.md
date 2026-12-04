@@ -15,6 +15,15 @@ AX is a highly efficient, declarative orchestrator to run millions of autonomous
 ```yaml
 # task.yaml
 apiVersion: ax.io/v1alpha1
+kind: Gateway
+metadata:
+  name: github
+spec:
+  egress:
+    - https:
+        hostnames: ["github.com"]
+---
+apiVersion: ax.io/v1alpha1
 kind: Workspace
 metadata:
   name: golang
@@ -22,6 +31,8 @@ spec:
   profile:          # tasks that bind this workspace and omit spec.profile use it
     image: "ghcr.io/my-org/my-coding-agent@sha256:..."
   setup:
+    gateway:        # setup can reach only the hosts this Gateway allows
+      name: github
     git:
       - repo: https://github.com/golang/go.git
         ref: "my-fix"
@@ -62,7 +73,7 @@ Agents are a new kind of workload. They are neither stateless microservices nor 
 | Pre-wire Git repos, MCP servers, and skill packages so every agent starts warm | **`Workspace`** |
 | Configure which LLM the platform itself uses, with credentials from a Kubernetes secret | **`Model`** |
 | Decide which hosts an agent can reach, and inject credentials without the agent ever seeing them | **`Gateway`** |
-| Pause an idle agent and pick up exactly where it left off | `ax suspend` / `ax resume` |
+| Pause an idle agent and resume it later with its `/workspace` intact | `ax suspend` / `ax resume` |
 | Shell into a running agent to see what it is doing | `ax ssh` |
 
 Everything is expressed as `ax.io/v1alpha1` manifests and applied with a single command.
@@ -105,7 +116,7 @@ ax get tasks
 
 ax ssh simple-task -- ls -la /workspace  # poke around inside the sandbox
 ax suspend task simple-task              # checkpoint and pause
-ax resume task simple-task               # pick up where it left off
+ax resume task simple-task               # restart the command on the saved /workspace
 ```
 
 The first resume also waits for the workspace to initialize (cloning its git repos), so it can take a while; if the CLI gives up first, the task keeps coming up in the background — `ax get tasks` tells you where it is.
