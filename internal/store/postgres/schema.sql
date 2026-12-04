@@ -13,10 +13,10 @@ CREATE TABLE IF NOT EXISTS tasks (
 );
 CREATE INDEX IF NOT EXISTS tasks_saved_at_idx ON tasks (saved_at DESC, atespace, name);
 CREATE INDEX IF NOT EXISTS tasks_atespace_saved_at_idx ON tasks (atespace, saved_at DESC, name);
-CREATE INDEX IF NOT EXISTS tasks_idx_workspace
+CREATE INDEX IF NOT EXISTS tasks_workspace_idx
     ON tasks (atespace, (data #>> '{spec,workspace,name}'), saved_at DESC, name)
     WHERE (data #>> '{spec,workspace,name}') IS NOT NULL;
-CREATE INDEX IF NOT EXISTS tasks_idx_gateway
+CREATE INDEX IF NOT EXISTS tasks_gateway_idx
     ON tasks (atespace, (data #>> '{spec,gateway,name}'), saved_at DESC, name)
     WHERE (data #>> '{spec,gateway,name}') IS NOT NULL;
 

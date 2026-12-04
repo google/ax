@@ -133,7 +133,7 @@ func (s *Server) DeleteGateway(ctx context.Context, req *v1alpha1.DeleteGatewayR
 		}
 		return nil, status.Errorf(codes.Internal, "getting gateway: %v", err)
 	}
-	task, err := s.findTask(ctx, store.TaskByGatewayIndex, atespace, gwName)
+	task, err := s.findTaskByGateway(ctx, atespace, gwName)
 	if err != nil {
 		return nil, err
 	}

@@ -515,17 +515,30 @@ func (s *Server) listTasks(ctx context.Context, atespace string, limit, offset i
 	return tasks, nil
 }
 
-// findTask returns the name of a task in atespace whose indexed field equals
-// value, or "" when there is none.
-func (s *Server) findTask(ctx context.Context, idx store.Index[*v1alpha1.Task], atespace, value string) (string, error) {
-	tasks, err := store.ListByIndex(ctx, s.store, idx, atespace, value, 1)
+// findTaskByWorkspace returns the name of a task in atespace binding workspace,
+// or "" when there is none.
+func (s *Server) findTaskByWorkspace(ctx context.Context, atespace, workspace string) (string, error) {
+	names, err := s.store.ListTaskNamesByWorkspace(ctx, atespace, workspace, 1)
 	if err != nil {
 		return "", status.Errorf(codes.Internal, "listing tasks: %v", err)
 	}
-	if len(tasks) == 0 {
+	if len(names) == 0 {
 		return "", nil
 	}
-	return tasks[0].GetMetadata().GetName(), nil
+	return names[0], nil
+}
+
+// findTaskByGateway returns the name of a task in atespace binding gateway,
+// or "" when there is none.
+func (s *Server) findTaskByGateway(ctx context.Context, atespace, gateway string) (string, error) {
+	names, err := s.store.ListTaskNamesByGateway(ctx, atespace, gateway, 1)
+	if err != nil {
+		return "", status.Errorf(codes.Internal, "listing tasks: %v", err)
+	}
+	if len(names) == 0 {
+		return "", nil
+	}
+	return names[0], nil
 }
 
 // saveTask stores task without its Substrate-owned status. task is not modified.

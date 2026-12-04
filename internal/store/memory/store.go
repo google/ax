@@ -36,55 +36,38 @@ func clone[T proto.Message](m T) T {
 	return proto.Clone(m).(T)
 }
 
-// indexKey uniquely identifies a secondary index by resource kind and name.
-type indexKey struct {
-	kind string
-	name string
-}
-
-// indexValueKey identifies an index bucket by atespace and indexed field value.
-type indexValueKey struct {
+// bindingKey identifies a bound Workspace or Gateway within an atespace.
+type bindingKey struct {
 	atespace string
-	value    string
+	name     string
 }
 
-// keySet is a set of primary resource keys ("atespace:name").
-type keySet map[string]struct{}
-
-// memIndex stores an in-memory secondary index for one resource kind.
-type memIndex struct {
-	spec    store.IndexSpec
-	entries map[indexValueKey]keySet
-}
+// nameSet is a set of task names.
+type nameSet map[string]struct{}
 
 // MemoryStore is an in-memory implementation of store.Store for testing and single-node setups.
 type MemoryStore struct {
-	mu         sync.RWMutex
-	tasks      map[string]*v1alpha1.Task
-	models     map[string]*v1alpha1.Model
-	workspaces map[string]*v1alpha1.Workspace
-	gateways   map[string]*v1alpha1.Gateway
-	indexes    map[indexKey]*memIndex
+	mu               sync.RWMutex
+	tasks            map[string]*v1alpha1.Task
+	tasksByWorkspace map[bindingKey]nameSet
+	tasksByGateway   map[bindingKey]nameSet
+	models           map[string]*v1alpha1.Model
+	workspaces       map[string]*v1alpha1.Workspace
+	gateways         map[string]*v1alpha1.Gateway
 }
 
 var _ store.Store = (*MemoryStore)(nil)
 
-// NewStore creates a new in-memory Store with the built-in task indexes registered.
+// NewStore creates a new in-memory Store.
 func NewStore() *MemoryStore {
-	s := &MemoryStore{
-		tasks:      make(map[string]*v1alpha1.Task),
-		models:     make(map[string]*v1alpha1.Model),
-		workspaces: make(map[string]*v1alpha1.Workspace),
-		gateways:   make(map[string]*v1alpha1.Gateway),
-		indexes:    make(map[indexKey]*memIndex),
+	return &MemoryStore{
+		tasks:            make(map[string]*v1alpha1.Task),
+		tasksByWorkspace: make(map[bindingKey]nameSet),
+		tasksByGateway:   make(map[bindingKey]nameSet),
+		models:           make(map[string]*v1alpha1.Model),
+		workspaces:       make(map[string]*v1alpha1.Workspace),
+		gateways:         make(map[string]*v1alpha1.Gateway),
 	}
-	if err := store.AddIndex(context.Background(), s, store.TaskByWorkspaceIndex); err != nil {
-		panic(fmt.Sprintf("registering built-in workspace index: %v", err))
-	}
-	if err := store.AddIndex(context.Background(), s, store.TaskByGatewayIndex); err != nil {
-		panic(fmt.Sprintf("registering built-in gateway index: %v", err))
-	}
-	return s
 }
 
 // sortByKey orders resources by atespace and name, so that lists, and pages
@@ -148,10 +131,10 @@ func (s *MemoryStore) SaveTask(ctx context.Context, task *v1alpha1.Task) error {
 
 	s.mu.Lock()
 	if old, ok := s.tasks[key]; ok {
-		s.indexDeleteLocked(v1alpha1.KindTask, key, old.Metadata.Atespace, old)
+		s.unindexTaskLocked(old)
 	}
 	s.tasks[key] = cp
-	s.indexAddLocked(v1alpha1.KindTask, key, cp.Metadata.Atespace, cp)
+	s.indexTaskLocked(cp)
 	s.mu.Unlock()
 
 	return nil
@@ -192,9 +175,7 @@ func (s *MemoryStore) UpdateTaskStatus(ctx context.Context, atespace, name strin
 	if !ok {
 		return store.ErrNotFound
 	}
-	s.indexDeleteLocked(v1alpha1.KindTask, key, t.Metadata.Atespace, t)
 	t.Status = clone(status)
-	s.indexAddLocked(v1alpha1.KindTask, key, t.Metadata.Atespace, t)
 	return nil
 }
 
@@ -203,10 +184,90 @@ func (s *MemoryStore) DeleteTask(ctx context.Context, atespace, name string) err
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if old, ok := s.tasks[key]; ok {
-		s.indexDeleteLocked(v1alpha1.KindTask, key, old.Metadata.Atespace, old)
+		s.unindexTaskLocked(old)
 		delete(s.tasks, key)
 	}
 	return nil
+}
+
+// ListTaskNamesByWorkspace returns the names of tasks in atespace binding
+// workspace, sorted by name. A limit <= 0 returns all matching task names.
+func (s *MemoryStore) ListTaskNamesByWorkspace(_ context.Context, atespace, workspace string, limit int64) ([]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return listTaskNames(s.tasksByWorkspace, atespace, workspace, limit), nil
+}
+
+// ListTaskNamesByGateway returns the names of tasks in atespace binding
+// gateway, sorted by name. A limit <= 0 returns all matching task names.
+func (s *MemoryStore) ListTaskNamesByGateway(_ context.Context, atespace, gateway string, limit int64) ([]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return listTaskNames(s.tasksByGateway, atespace, gateway, limit), nil
+}
+
+// indexTaskLocked records task's Workspace and Gateway bindings. Caller must hold s.mu.Lock.
+func (s *MemoryStore) indexTaskLocked(task *v1alpha1.Task) {
+	atespace, name := task.Metadata.Atespace, task.Metadata.Name
+	addBinding(s.tasksByWorkspace, atespace, task.GetSpec().GetWorkspace().GetName(), name)
+	addBinding(s.tasksByGateway, atespace, task.GetSpec().GetGateway().GetName(), name)
+}
+
+// unindexTaskLocked removes task's Workspace and Gateway bindings. Caller must hold s.mu.Lock.
+func (s *MemoryStore) unindexTaskLocked(task *v1alpha1.Task) {
+	atespace, name := task.Metadata.Atespace, task.Metadata.Name
+	removeBinding(s.tasksByWorkspace, atespace, task.GetSpec().GetWorkspace().GetName(), name)
+	removeBinding(s.tasksByGateway, atespace, task.GetSpec().GetGateway().GetName(), name)
+}
+
+// addBinding inserts taskName into index under (atespace, target) when target is non-empty.
+func addBinding(index map[bindingKey]nameSet, atespace, target, taskName string) {
+	if target == "" {
+		return
+	}
+	k := bindingKey{atespace: atespace, name: target}
+	names := index[k]
+	if names == nil {
+		names = make(nameSet)
+		index[k] = names
+	}
+	names[taskName] = struct{}{}
+}
+
+// removeBinding deletes taskName from index under (atespace, target) and prunes empty sets.
+func removeBinding(index map[bindingKey]nameSet, atespace, target, taskName string) {
+	if target == "" {
+		return
+	}
+	k := bindingKey{atespace: atespace, name: target}
+	names := index[k]
+	delete(names, taskName)
+	if len(names) == 0 {
+		delete(index, k)
+	}
+}
+
+// listTaskNames returns sorted task names bound to target in atespace, capped at limit when limit > 0.
+func listTaskNames(index map[bindingKey]nameSet, atespace, target string, limit int64) []string {
+	if target == "" {
+		return nil
+	}
+	if atespace == "" {
+		atespace = "default"
+	}
+	names := index[bindingKey{atespace: atespace, name: target}]
+	if len(names) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(names))
+	for n := range names {
+		out = append(out, n)
+	}
+	slices.Sort(out)
+	if limit > 0 && int64(len(out)) > limit {
+		out = out[:limit]
+	}
+	return out
 }
 
 func (s *MemoryStore) SaveModel(ctx context.Context, model *v1alpha1.Model) error {
@@ -225,15 +286,10 @@ func (s *MemoryStore) SaveModel(ctx context.Context, model *v1alpha1.Model) erro
 	if model.Kind == "" {
 		model.Kind = v1alpha1.KindModel
 	}
-	key := metaKey(model.Metadata)
-	cp := clone(model)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if old, ok := s.models[key]; ok {
-		s.indexDeleteLocked(v1alpha1.KindModel, key, old.Metadata.Atespace, old)
-	}
-	s.models[key] = cp
-	s.indexAddLocked(v1alpha1.KindModel, key, cp.Metadata.Atespace, cp)
+	cp := clone(model)
+	s.models[metaKey(model.Metadata)] = cp
 	return nil
 }
 
@@ -269,11 +325,9 @@ func (s *MemoryStore) DeleteModel(ctx context.Context, atespace, name string) er
 	defer s.mu.Unlock()
 
 	key := taskKey(atespace, name)
-	old, ok := s.models[key]
-	if !ok {
+	if _, ok := s.models[key]; !ok {
 		return store.ErrNotFound
 	}
-	s.indexDeleteLocked(v1alpha1.KindModel, key, old.Metadata.Atespace, old)
 	delete(s.models, key)
 	return nil
 }
@@ -294,15 +348,10 @@ func (s *MemoryStore) SaveWorkspace(ctx context.Context, ws *v1alpha1.Workspace)
 	if ws.Kind == "" {
 		ws.Kind = v1alpha1.KindWorkspace
 	}
-	key := metaKey(ws.Metadata)
-	cp := clone(ws)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if old, ok := s.workspaces[key]; ok {
-		s.indexDeleteLocked(v1alpha1.KindWorkspace, key, old.Metadata.Atespace, old)
-	}
-	s.workspaces[key] = cp
-	s.indexAddLocked(v1alpha1.KindWorkspace, key, cp.Metadata.Atespace, cp)
+	cp := clone(ws)
+	s.workspaces[metaKey(ws.Metadata)] = cp
 	return nil
 }
 
@@ -343,21 +392,15 @@ func (s *MemoryStore) UpdateWorkspaceStatus(ctx context.Context, atespace, name 
 	if !ok {
 		return store.ErrNotFound
 	}
-	s.indexDeleteLocked(v1alpha1.KindWorkspace, key, ws.Metadata.Atespace, ws)
 	ws.Status = clone(status)
-	s.indexAddLocked(v1alpha1.KindWorkspace, key, ws.Metadata.Atespace, ws)
 	return nil
 }
 
 func (s *MemoryStore) DeleteWorkspace(ctx context.Context, atespace, name string) error {
-	key := taskKey(atespace, name)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if old, ok := s.workspaces[key]; ok {
-		s.indexDeleteLocked(v1alpha1.KindWorkspace, key, old.Metadata.Atespace, old)
-		delete(s.workspaces, key)
-	}
+	delete(s.workspaces, taskKey(atespace, name))
 	return nil
 }
 
@@ -377,15 +420,10 @@ func (s *MemoryStore) SaveGateway(ctx context.Context, gw *v1alpha1.Gateway) err
 	if gw.Kind == "" {
 		gw.Kind = v1alpha1.KindGateway
 	}
-	key := metaKey(gw.Metadata)
-	cp := clone(gw)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if old, ok := s.gateways[key]; ok {
-		s.indexDeleteLocked(v1alpha1.KindGateway, key, old.Metadata.Atespace, old)
-	}
-	s.gateways[key] = cp
-	s.indexAddLocked(v1alpha1.KindGateway, key, cp.Metadata.Atespace, cp)
+	cp := clone(gw)
+	s.gateways[metaKey(gw.Metadata)] = cp
 	return nil
 }
 
@@ -417,181 +455,11 @@ func (s *MemoryStore) ListGateways(ctx context.Context, atespace string) ([]*v1a
 }
 
 func (s *MemoryStore) DeleteGateway(ctx context.Context, atespace, name string) error {
-	key := taskKey(atespace, name)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if old, ok := s.gateways[key]; ok {
-		s.indexDeleteLocked(v1alpha1.KindGateway, key, old.Metadata.Atespace, old)
-		delete(s.gateways, key)
-	}
+	delete(s.gateways, taskKey(atespace, name))
 	return nil
-}
-
-// AddIndex registers a secondary index and backfills it from existing resources
-// of the same kind. Re-registering an identical index is a no-op; re-registering
-// the same kind and name with a different field path returns an error.
-func (s *MemoryStore) AddIndex(_ context.Context, spec store.IndexSpec) error {
-	if err := store.ValidateIndexSpec(spec); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	k := indexKey{kind: spec.Kind, name: spec.Name}
-	if existing, ok := s.indexes[k]; ok {
-		if slices.Equal(existing.spec.FieldPath, spec.FieldPath) {
-			return nil
-		}
-		return fmt.Errorf("index %s/%s already registered with field path %v", spec.Kind, spec.Name, existing.spec.FieldPath)
-	}
-	idx := &memIndex{
-		spec:    spec,
-		entries: make(map[indexValueKey]keySet),
-	}
-	s.indexes[k] = idx
-	s.backfillIndexLocked(idx)
-	return nil
-}
-
-// ListByIndex returns cloned resources matching a registered secondary index,
-// ordered by atespace and name. When atespace is "" or "*", all atespaces are
-// matched. A limit <= 0 returns all matching resources.
-func (s *MemoryStore) ListByIndex(_ context.Context, kind, indexName, atespace, value string, limit int64) ([]proto.Message, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	idx := s.indexes[indexKey{kind: kind, name: indexName}]
-	if idx == nil {
-		return nil, fmt.Errorf("index %q not registered for kind %q", indexName, kind)
-	}
-	if value == "" {
-		return nil, nil
-	}
-
-	var keys []string
-	if atespace == "" || atespace == "*" {
-		for vk, bucket := range idx.entries {
-			if vk.value != value {
-				continue
-			}
-			for k := range bucket {
-				keys = append(keys, k)
-			}
-		}
-	} else {
-		for k := range idx.entries[indexValueKey{atespace: atespace, value: value}] {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	if limit > 0 && int64(len(keys)) > limit {
-		keys = keys[:limit]
-	}
-
-	result := make([]proto.Message, 0, len(keys))
-	for _, k := range keys {
-		if msg, ok := s.getLocked(kind, k); ok {
-			result = append(result, msg)
-		}
-	}
-	return result, nil
-}
-
-// indexAddLocked inserts key into every secondary index registered for kind.
-// Caller must hold s.mu.Lock.
-func (s *MemoryStore) indexAddLocked(kind, key, atespace string, msg proto.Message) {
-	for _, idx := range s.indexes {
-		if idx.spec.Kind == kind {
-			idx.add(key, atespace, msg)
-		}
-	}
-}
-
-// indexDeleteLocked removes key from every secondary index registered for kind.
-// Caller must hold s.mu.Lock.
-func (s *MemoryStore) indexDeleteLocked(kind, key, atespace string, msg proto.Message) {
-	for _, idx := range s.indexes {
-		if idx.spec.Kind == kind {
-			idx.remove(key, atespace, msg)
-		}
-	}
-}
-
-// add inserts a resource key into the index if its extracted value is non-empty.
-func (idx *memIndex) add(key, atespace string, msg proto.Message) {
-	val := idx.spec.Key(msg)
-	if val == "" {
-		return
-	}
-	vk := indexValueKey{atespace: atespace, value: val}
-	bucket := idx.entries[vk]
-	if bucket == nil {
-		bucket = make(keySet)
-		idx.entries[vk] = bucket
-	}
-	bucket[key] = struct{}{}
-}
-
-// remove deletes a resource key from the index and prunes empty buckets.
-func (idx *memIndex) remove(key, atespace string, msg proto.Message) {
-	val := idx.spec.Key(msg)
-	if val == "" {
-		return
-	}
-	vk := indexValueKey{atespace: atespace, value: val}
-	bucket := idx.entries[vk]
-	delete(bucket, key)
-	if len(bucket) == 0 {
-		delete(idx.entries, vk)
-	}
-}
-
-// backfillIndexLocked populates a newly registered index from all currently
-// stored resources of its kind. Caller must hold s.mu.Lock.
-func (s *MemoryStore) backfillIndexLocked(idx *memIndex) {
-	switch idx.spec.Kind {
-	case v1alpha1.KindTask:
-		for k, v := range s.tasks {
-			idx.add(k, v.Metadata.Atespace, v)
-		}
-	case v1alpha1.KindWorkspace:
-		for k, v := range s.workspaces {
-			idx.add(k, v.Metadata.Atespace, v)
-		}
-	case v1alpha1.KindGateway:
-		for k, v := range s.gateways {
-			idx.add(k, v.Metadata.Atespace, v)
-		}
-	case v1alpha1.KindModel:
-		for k, v := range s.models {
-			idx.add(k, v.Metadata.Atespace, v)
-		}
-	}
-}
-
-// getLocked returns a deep copy of the stored resource for kind and primary key.
-// Caller must hold s.mu.RLock or s.mu.Lock.
-func (s *MemoryStore) getLocked(kind, key string) (proto.Message, bool) {
-	switch kind {
-	case v1alpha1.KindTask:
-		if v, ok := s.tasks[key]; ok {
-			return clone(v), true
-		}
-	case v1alpha1.KindWorkspace:
-		if v, ok := s.workspaces[key]; ok {
-			return clone(v), true
-		}
-	case v1alpha1.KindGateway:
-		if v, ok := s.gateways[key]; ok {
-			return clone(v), true
-		}
-	case v1alpha1.KindModel:
-		if v, ok := s.models[key]; ok {
-			return clone(v), true
-		}
-	}
-	return nil, false
 }
 
 func (s *MemoryStore) Close() error {

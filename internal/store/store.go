@@ -19,7 +19,6 @@ import (
 	"errors"
 
 	"github.com/google/ax/pkg/apis/v1alpha1"
-	"google.golang.org/protobuf/proto"
 )
 
 var (
@@ -33,6 +32,12 @@ type Store interface {
 	SaveTask(ctx context.Context, task *v1alpha1.Task) error
 	GetTask(ctx context.Context, atespace, name string) (*v1alpha1.Task, error)
 	ListTasks(ctx context.Context, atespace string, limit, offset int64) ([]*v1alpha1.Task, error)
+	// ListTaskNamesByWorkspace returns the names of tasks in atespace binding
+	// workspace. A limit <= 0 returns all matching task names.
+	ListTaskNamesByWorkspace(ctx context.Context, atespace, workspace string, limit int64) ([]string, error)
+	// ListTaskNamesByGateway returns the names of tasks in atespace binding
+	// gateway. A limit <= 0 returns all matching task names.
+	ListTaskNamesByGateway(ctx context.Context, atespace, gateway string, limit int64) ([]string, error)
 	UpdateTaskStatus(ctx context.Context, atespace, name string, status *v1alpha1.TaskStatus) error
 	DeleteTask(ctx context.Context, atespace, name string) error
 
@@ -52,15 +57,6 @@ type Store interface {
 	ListModels(ctx context.Context, atespace string) ([]*v1alpha1.Model, error)
 	// DeleteModel returns ErrNotFound if the model does not exist.
 	DeleteModel(ctx context.Context, atespace, name string) error
-
-	// AddIndex registers a secondary index for a resource kind. Use the
-	// package-level generic AddIndex helper for type-safe registration.
-	AddIndex(ctx context.Context, index IndexSpec) error
-	// ListByIndex returns resources of kind in atespace (or across all
-	// atespaces when atespace is "" or "*") whose indexed value equals value.
-	// A limit <= 0 returns all matching resources. Use the package-level
-	// generic ListByIndex helper for type-safe queries.
-	ListByIndex(ctx context.Context, kind, indexName, atespace, value string, limit int64) ([]proto.Message, error)
 
 	Close() error
 }

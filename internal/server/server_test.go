@@ -40,7 +40,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -585,7 +584,11 @@ func (f *failListTasksStore) ListTasks(context.Context, string, int64, int64) ([
 	return nil, f.err
 }
 
-func (f *failListTasksStore) ListByIndex(context.Context, string, string, string, string, int64) ([]proto.Message, error) {
+func (f *failListTasksStore) ListTaskNamesByWorkspace(context.Context, string, string, int64) ([]string, error) {
+	return nil, f.err
+}
+
+func (f *failListTasksStore) ListTaskNamesByGateway(context.Context, string, string, int64) ([]string, error) {
 	return nil, f.err
 }
 
@@ -1803,14 +1806,19 @@ func (s *spyIndexStore) ListTasks(ctx context.Context, atespace string, limit, o
 	return s.Store.ListTasks(ctx, atespace, limit, offset)
 }
 
-func (s *spyIndexStore) ListByIndex(ctx context.Context, kind, indexName, atespace, value string, limit int64) ([]proto.Message, error) {
+func (s *spyIndexStore) ListTaskNamesByWorkspace(ctx context.Context, atespace, workspace string, limit int64) ([]string, error) {
 	s.indexLimits = append(s.indexLimits, limit)
-	return s.Store.ListByIndex(ctx, kind, indexName, atespace, value, limit)
+	return s.Store.ListTaskNamesByWorkspace(ctx, atespace, workspace, limit)
+}
+
+func (s *spyIndexStore) ListTaskNamesByGateway(ctx context.Context, atespace, gateway string, limit int64) ([]string, error) {
+	s.indexLimits = append(s.indexLimits, limit)
+	return s.Store.ListTaskNamesByGateway(ctx, atespace, gateway, limit)
 }
 
 // TestDeleteWorkspaceAndGateway_UseIndexWithoutFullScan verifies that
-// DeleteWorkspace and DeleteGateway check for bound tasks via ListByIndex with
-// limit=1 and never fall back to a paginated ListTasks scan.
+// DeleteWorkspace and DeleteGateway check for bound tasks via indexed task-name
+// queries with limit=1 and never fall back to a paginated ListTasks scan.
 func TestDeleteWorkspaceAndGateway_UseIndexWithoutFullScan(t *testing.T) {
 	ctx := t.Context()
 	mem := memory.NewStore()
