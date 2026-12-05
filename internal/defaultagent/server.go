@@ -33,7 +33,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -92,9 +91,6 @@ const (
 	// maxEvents is how many of its most recent events a session retains.
 	maxEvents = 10000
 )
-
-// sessionIDPattern is what a client-chosen session ID must match.
-var sessionIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 // Option configures a Server.
 type Option func(*Server)
@@ -181,8 +177,11 @@ func (s *Server) Send(ctx context.Context, req *v1alpha1.SendRequest) (*v1alpha1
 		return nil, status.Error(codes.InvalidArgument, "input.text: must not contain NUL bytes")
 	}
 	id := req.GetSessionId()
-	if id != "" && !sessionIDPattern.MatchString(id) {
-		return nil, status.Errorf(codes.InvalidArgument, "session_id: %q must be 1 to 128 letters, digits, '.', '_' and '-', starting with a letter or a digit", id)
+	if id != "" {
+		u, err := uuid.Parse(id)
+		if err != nil || u.String() != strings.ToLower(id) {
+			return nil, status.Errorf(codes.InvalidArgument, "session_id: %q must be a UUID", id)
+		}
 	}
 	mode := req.GetPermissionMode()
 	if _, ok := v1alpha1.PermissionMode_name[int32(mode)]; !ok {

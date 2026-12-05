@@ -267,18 +267,19 @@ func TestSend_ContinuesSession(t *testing.T) {
 		return http.StatusOK, `{"status": "completed", "steps": [{"type": "model_output", "content": [{"type": "text", "text": "Jaana."}]}]}`
 	})
 	// The client chooses the session ID; the first input creates the session.
+	const sessionID = "550e8400-e29b-41d4-a716-446655440000"
 	first := send("I am Jaana.")
-	first.SessionId = "my-session"
+	first.SessionId = sessionID
 	first.PermissionMode = v1alpha1.PermissionMode_PERMISSION_MODE_ACCEPT_EDITS
 	sess := sendToEnd(t, s, first)
-	if sess.GetId() != "my-session" {
-		t.Fatalf("session ID = %q, want my-session", sess.GetId())
+	if sess.GetId() != sessionID {
+		t.Fatalf("session ID = %q, want %s", sess.GetId(), sessionID)
 	}
 
 	ctx := context.Background()
 	for name, req := range map[string]*v1alpha1.SendRequest{
-		"another agent":           {Agent: &v1alpha1.AgentRef{Name: "other"}, SessionId: "my-session", Input: &v1alpha1.InputEvent{Text: "Hi."}},
-		"another permission mode": {SessionId: "my-session", Input: &v1alpha1.InputEvent{Text: "Hi."}, PermissionMode: v1alpha1.PermissionMode_PERMISSION_MODE_BYPASS},
+		"another agent":           {Agent: &v1alpha1.AgentRef{Name: "other"}, SessionId: sessionID, Input: &v1alpha1.InputEvent{Text: "Hi."}},
+		"another permission mode": {SessionId: sessionID, Input: &v1alpha1.InputEvent{Text: "Hi."}, PermissionMode: v1alpha1.PermissionMode_PERMISSION_MODE_BYPASS},
 	} {
 		if _, err := s.Send(ctx, req); status.Code(err) != codes.FailedPrecondition {
 			t.Errorf("%s: error = %v, want FailedPrecondition", name, err)
@@ -286,7 +287,7 @@ func TestSend_ContinuesSession(t *testing.T) {
 	}
 
 	// A later input needs neither the agent nor the permission mode.
-	sess = sendToEnd(t, s, &v1alpha1.SendRequest{SessionId: "my-session", Input: &v1alpha1.InputEvent{Text: "Who am I?"}})
+	sess = sendToEnd(t, s, &v1alpha1.SendRequest{SessionId: sessionID, Input: &v1alpha1.InputEvent{Text: "Who am I?"}})
 	if res := sess.GetLastResult(); res.GetStatus() != v1alpha1.Status_STATUS_COMPLETED || res.GetOutput() != "Jaana." || sess.GetPermissionMode() != v1alpha1.PermissionMode_PERMISSION_MODE_ACCEPT_EDITS {
 		t.Errorf("session = %v, want COMPLETED with output Jaana. in accept_edits mode", sess)
 	}
@@ -300,7 +301,7 @@ func TestSend_ContinuesSession(t *testing.T) {
 	if got := g.requests()[1]["input"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("second Gemini input = %v, want %v", got, want)
 	}
-	assertEvents(t, getRecord(t, s, "my-session").Events,
+	assertEvents(t, getRecord(t, s, sessionID).Events,
 		"1 status:RUNNING", "2 input:I am Jaana.", "3 output:Hi, Jaana.", "4 status:COMPLETED", "5 status:IDLE",
 		"6 status:RUNNING", "7 input:Who am I?", "8 output:Jaana.", "9 status:COMPLETED", "10 status:IDLE")
 }
@@ -496,7 +497,7 @@ func TestRequestErrors(t *testing.T) {
 		{"blank input", sendErr(send(" \n")), codes.InvalidArgument, "blank"},
 		{"NUL in input", sendErr(send("a\x00b")), codes.InvalidArgument, "NUL"},
 		{"input too large", sendErr(send(strings.Repeat("a", maxInputBytes+1))), codes.InvalidArgument, "at most"},
-		{"bad session id", sendErr(&v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, SessionId: "-a/b", Input: &v1alpha1.InputEvent{Text: "Hi."}}), codes.InvalidArgument, "session_id"},
+		{"bad session id", sendErr(&v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, SessionId: "not-a-uuid", Input: &v1alpha1.InputEvent{Text: "Hi."}}), codes.InvalidArgument, "UUID"},
 		{"unknown permission mode", sendErr(&v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Input: &v1alpha1.InputEvent{Text: "Hi."}, PermissionMode: 9}), codes.InvalidArgument, "permission_mode"},
 		{"unknown agent", sendErr(&v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "nobody"}, Input: &v1alpha1.InputEvent{Text: "Hi."}}), codes.NotFound, "nobody"},
 		{"other atespace", sendErr(&v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "bot", Atespace: "other"}, Input: &v1alpha1.InputEvent{Text: "Hi."}}), codes.NotFound, "bot"},

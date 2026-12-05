@@ -25,8 +25,7 @@ agent's activity is published as **events**.
 - **`Send`:** sends `input`, an `InputEvent`, to a session and returns the `Session` at once,
   in `STATUS_RUNNING`. There is no separate RPC to create a session: its
   first input creates it.
-  - `session_id` is chosen by the client (1 to 128 letters, digits, `.`, `_`
-    and `-`, starting with a letter or digit), or empty for a generated
+  - `session_id` is a UUID chosen by the client, or empty for a generated
     UUID. A session that does not exist is created with that ID.
   - `agent` is an `AgentRef`; its `atespace` (default `default`) is the
     session's. In the first input, an unset `agent`, or one with an empty
