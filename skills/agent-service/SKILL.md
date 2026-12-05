@@ -151,11 +151,9 @@ Gemini Interactions API (`POST /v1beta/interactions`):
     atespace.
   - **Thought summaries:** Gemini returns them only when they are turned
     on. Set `thinkingSummaries: auto` in `spec.model.parameters` of the
-    Agent, or of the `default-model` Model for the default agent.
+    Agent.
   - The empty name is the **default agent**. It needs no Agent resource:
-    - it uses the atespace's `default-model` Model, as Tasks do;
-    - if there is no such Model, it uses `gemini-3.8-flash`, with the key
-      in Secret `gemini-api-secret`.
+    it uses `gemini-3.8-flash`, with the key in Secret `gemini-api-secret`.
 - **No tools yet:** the agent runs no tools, so parts of the protocol have
   nothing to do:
   - it never publishes `tool_use`, `tool_result` or permission events, and

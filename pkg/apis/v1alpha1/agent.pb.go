@@ -209,8 +209,7 @@ func (x *AgentSpec) GetGateway() *GatewayRef {
 type AgentRef struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Name of the Agent (its metadata.name). Empty means the default agent,
-	// which uses the atespace's "default-model" Model, or gemini-3.8-flash with
-	// the API key in Secret gemini-api-secret if there is no such Model.
+	// which uses gemini-3.8-flash with the API key in Secret gemini-api-secret.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// Atespace of the Agent. Defaults to "default".
 	Atespace      string `protobuf:"bytes,2,opt,name=atespace,proto3" json:"atespace,omitempty"`

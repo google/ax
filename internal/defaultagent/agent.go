@@ -52,9 +52,8 @@ type SecretFunc func(ctx context.Context, namespace, name, key string) (string, 
 // StoreResolver resolves agents from the Agent resources in a store. The
 // agent's API key is in the Secret spec.model.secretKey of its atespace.
 //
-// The agent named "" is the default agent. It uses the atespace's
-// "default-model" Model, as Tasks do, or the default model with the API key
-// in the default Secret if there is no such Model.
+// The agent named "" is the default agent. It uses the default model with the
+// API key in the default Secret.
 type StoreResolver struct {
 	Store store.Store
 	// Secret reads the API key. If nil, it is model.GetKubernetesSecret.
@@ -64,7 +63,7 @@ type StoreResolver struct {
 // ResolveAgent implements AgentResolver.
 func (r *StoreResolver) ResolveAgent(ctx context.Context, atespace, name string) (*Agent, error) {
 	if name == "" {
-		return r.resolveDefault(ctx, atespace)
+		return r.fromModelSpec(ctx, atespace, "the default agent", &v1alpha1.ModelSpec{Provider: model.ProviderGoogle, Model: model.DefaultModel})
 	}
 	a, err := r.Store.GetAgent(ctx, atespace, name)
 	if errors.Is(err, store.ErrNotFound) {
@@ -74,17 +73,6 @@ func (r *StoreResolver) ResolveAgent(ctx context.Context, atespace, name string)
 		return nil, status.Errorf(codes.Internal, "getting agent %q: %v", name, err)
 	}
 	return r.fromModelSpec(ctx, atespace, fmt.Sprintf("agent %q", name), a.GetSpec().GetModel())
-}
-
-func (r *StoreResolver) resolveDefault(ctx context.Context, atespace string) (*Agent, error) {
-	m, err := r.Store.GetModel(ctx, atespace, model.DefaultModelResourceName)
-	if errors.Is(err, store.ErrNotFound) {
-		return r.fromModelSpec(ctx, atespace, "the default agent", &v1alpha1.ModelSpec{Provider: model.ProviderGoogle, Model: model.DefaultModel})
-	}
-	if err != nil {
-		return nil, status.Errorf(codes.Internal, "getting model %q: %v", model.DefaultModelResourceName, err)
-	}
-	return r.fromModelSpec(ctx, atespace, fmt.Sprintf("the default agent (model %q)", model.DefaultModelResourceName), m.GetSpec())
 }
 
 // fromModelSpec builds the agent that spec configures; who names it in
