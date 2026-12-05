@@ -152,6 +152,7 @@ func main() {
 		Locker:           backend,
 		WorkspaceManager: workspaces,
 	})
+	// TODO: Run the default agent in a Task instead of in-process inside ax-server.
 	agents := defaultagent.NewServer(&defaultagent.StoreResolver{Store: backend}, backend)
 	v1alpha1.RegisterAgentServiceServer(srv.GRPCServer(), agents)
 	resumeCtx, resumeCancel := context.WithTimeout(context.Background(), time.Minute)

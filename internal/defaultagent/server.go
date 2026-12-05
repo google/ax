@@ -25,6 +25,8 @@
 // stopped ax-server is resumed by Resume. Every update to a session is
 // conditional on the version it read, so an input that is canceled, or
 // processed twice by two replicas, leaves a single consistent session.
+//
+// TODO: Run the default agent in a Task instead of in-process inside ax-server.
 package defaultagent
 
 import (
