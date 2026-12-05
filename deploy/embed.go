@@ -54,18 +54,6 @@ func ValidateNamespace(ns string) error {
 	return nil
 }
 
-// ClusterRoleName returns the ClusterRole / ClusterRoleBinding name used for
-// an AX installation in namespace. Keeping "ax-server" for the default
-// namespace preserves compatibility with deploy/ax-server.yaml, while suffixing
-// non-default namespaces avoids collisions across multi-namespace installs on
-// the same cluster.
-func ClusterRoleName(namespace string) string {
-	if namespace == "" || namespace == v1alpha1.DefaultSystemNamespace {
-		return "ax-server"
-	}
-	return "ax-server-" + namespace
-}
-
 // RenderPostgres renders deploy/postgres.yaml for the target namespace.
 func RenderPostgres(namespace string) ([]byte, error) {
 	if namespace == "" {
@@ -116,25 +104,6 @@ func RenderServer(cfg ServerConfig) ([]byte, error) {
 			"kubectl -n ax-system ",
 			"kubectl -n "+ns+" ",
 		)
-		roleName := ClusterRoleName(ns)
-		rendered = strings.Replace(
-			rendered,
-			"kind: ClusterRole\nmetadata:\n  name: ax-server\n",
-			fmt.Sprintf("kind: ClusterRole\nmetadata:\n  name: %s\n", roleName),
-			1,
-		)
-		rendered = strings.Replace(
-			rendered,
-			"kind: ClusterRoleBinding\nmetadata:\n  name: ax-server\n",
-			fmt.Sprintf("kind: ClusterRoleBinding\nmetadata:\n  name: %s\n", roleName),
-			1,
-		)
-		rendered = strings.Replace(
-			rendered,
-			"  kind: ClusterRole\n  name: ax-server\n",
-			fmt.Sprintf("  kind: ClusterRole\n  name: %s\n", roleName),
-			1,
-		)
 	}
 	return []byte(rendered), nil
 }
@@ -150,6 +119,5 @@ func rewriteNamespace(manifest, namespace string) string {
 		1,
 	)
 	out = strings.ReplaceAll(out, "  namespace: ax-system\n", fmt.Sprintf("  namespace: %s\n", namespace))
-	out = strings.ReplaceAll(out, "    namespace: ax-system\n", fmt.Sprintf("    namespace: %s\n", namespace))
 	return out
 }

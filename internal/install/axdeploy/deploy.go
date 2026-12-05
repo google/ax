@@ -190,7 +190,7 @@ func stopTunnel(kubeContext, ns string) {
 	}
 }
 
-// Uninstall removes AX workloads and RBAC from Namespace (preserving
+// Uninstall removes AX workloads from Namespace (preserving
 // ax-postgres PVCs and password Secret by default) and revokes ax-server's
 // caller permissions in Agent Substrate.
 func Uninstall(ctx context.Context, opts UninstallOptions) error {
@@ -223,15 +223,12 @@ func Uninstall(ctx context.Context, opts UninstallOptions) error {
 	k := &kubectlClient{runner: r, kubectl: kubectlBin, context: opts.KubeContext, out: out}
 
 	fmt.Fprintf(out, "==> Removing AX workloads from namespace %q (preserving PostgreSQL PVC data)...\n", ns)
-	roleName := deploy.ClusterRoleName(ns)
 	for _, target := range [][]string{
 		{"-n", ns, "delete", "deployment", "ax-server", "--ignore-not-found"},
 		{"-n", ns, "delete", "service", "ax-server", "--ignore-not-found"},
 		{"-n", ns, "delete", "configmap", "ax-otel-config", "--ignore-not-found"},
 		{"-n", ns, "delete", "networkpolicy", "ax-server", "--ignore-not-found"},
 		{"-n", ns, "delete", "serviceaccount", "ax-server", "--ignore-not-found"},
-		{"delete", "clusterrolebinding", roleName, "--ignore-not-found"},
-		{"delete", "clusterrole", roleName, "--ignore-not-found"},
 		{"-n", ns, "delete", "statefulset", "ax-postgres", "--ignore-not-found"},
 		{"-n", ns, "delete", "service", "ax-postgres", "--ignore-not-found"},
 		{"-n", ns, "delete", "networkpolicy", "ax-postgres", "--ignore-not-found"},
