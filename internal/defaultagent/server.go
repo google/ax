@@ -87,7 +87,7 @@ const (
 	// maxAttempts is how many times a turn calls the model when it is
 	// Unavailable, for example overloaded.
 	maxAttempts = 5
-	// maxInputBytes bounds SendRequest.input.
+	// maxInputBytes bounds the text of SendRequest.input.
 	maxInputBytes = 1 << 20
 	// maxEvents is how many of its most recent events a session retains.
 	maxEvents = 10000
@@ -171,14 +171,14 @@ func (s *Server) Send(ctx context.Context, req *v1alpha1.SendRequest) (*v1alpha1
 	if err := invalid(apivalidation.Validate_SendRequest(ctx, createOp, nil, req, nil)); err != nil {
 		return nil, err
 	}
-	input := req.GetInput()
+	input := req.GetInput().GetText()
 	switch {
 	case strings.TrimSpace(input) == "":
-		return nil, status.Error(codes.InvalidArgument, "input: must not be blank")
+		return nil, status.Error(codes.InvalidArgument, "input.text: must not be blank")
 	case len(input) > maxInputBytes:
-		return nil, status.Errorf(codes.InvalidArgument, "input: must be at most %d bytes, got %d", maxInputBytes, len(input))
+		return nil, status.Errorf(codes.InvalidArgument, "input.text: must be at most %d bytes, got %d", maxInputBytes, len(input))
 	case strings.ContainsRune(input, 0):
-		return nil, status.Error(codes.InvalidArgument, "input: must not contain NUL bytes")
+		return nil, status.Error(codes.InvalidArgument, "input.text: must not contain NUL bytes")
 	}
 	id := req.GetSessionId()
 	if id != "" && !sessionIDPattern.MatchString(id) {
@@ -253,9 +253,9 @@ func accept(rec *store.SessionRecord, input string, now *timestamppb.Timestamp) 
 	}
 	publish(rec, now, &v1alpha1.Event{Type: &v1alpha1.Event_Status{Status: &v1alpha1.StatusEvent{
 		Status: v1alpha1.Status_STATUS_RUNNING,
-		Text:   input,
 		Agent:  proto.CloneOf(rec.Session.GetAgent()),
 	}}})
+	publish(rec, now, &v1alpha1.Event{Type: &v1alpha1.Event_Input{Input: &v1alpha1.InputEvent{Text: input}}})
 }
 
 // finish ends the input the session is processing: it publishes ev, the
@@ -579,7 +579,7 @@ func record(rec *store.SessionRecord, now *timestamppb.Timestamp, res *geminiRes
 			}
 		case "model_output":
 			if text := stepText(step, "content"); text != "" {
-				events = append(events, &v1alpha1.Event{Type: &v1alpha1.Event_Text{Text: &v1alpha1.TextEvent{Text: text}}})
+				events = append(events, &v1alpha1.Event{Type: &v1alpha1.Event_Output{Output: &v1alpha1.OutputEvent{Text: text}}})
 				output.WriteString(text)
 			}
 		}
@@ -591,11 +591,10 @@ func record(rec *store.SessionRecord, now *timestamppb.Timestamp, res *geminiRes
 	result.Output = output.String()
 	result.Usage = res.usage
 	if res.incomplete {
-		finish(rec, now, &v1alpha1.StatusEvent{Status: v1alpha1.Status_STATUS_FAILED, Text: result.GetOutput(), Error: "the model stopped at its output token limit"})
+		finish(rec, now, &v1alpha1.StatusEvent{Status: v1alpha1.Status_STATUS_FAILED, Error: "the model stopped at its output token limit", Usage: res.usage})
 		return nil
 	}
-	publish(rec, now, &v1alpha1.Event{Type: &v1alpha1.Event_Result{Result: &v1alpha1.ResultEvent{Text: result.GetOutput(), Usage: res.usage}}})
-	finish(rec, now, &v1alpha1.StatusEvent{Status: v1alpha1.Status_STATUS_COMPLETED, Text: result.GetOutput(), Usage: res.usage})
+	finish(rec, now, &v1alpha1.StatusEvent{Status: v1alpha1.Status_STATUS_COMPLETED, Usage: res.usage})
 	return nil
 }
 

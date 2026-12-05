@@ -127,7 +127,7 @@ func mustJSON(t *testing.T, s string) map[string]any {
 }
 
 func send(input string) *v1alpha1.SendRequest {
-	return &v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Input: input}
+	return &v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Input: &v1alpha1.InputEvent{Text: input}}
 }
 
 // sendToEnd sends req, waits for its turn to end, and returns the session.
@@ -137,7 +137,7 @@ func sendToEnd(t *testing.T, s *Server, req *v1alpha1.SendRequest) *v1alpha1.Ses
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res := sess.GetLastResult(); sess.GetStatus() != v1alpha1.Status_STATUS_RUNNING || sess.GetId() == "" || res.GetStatus() != v1alpha1.Status_STATUS_RUNNING || res.GetInput() != req.GetInput() {
+	if res := sess.GetLastResult(); sess.GetStatus() != v1alpha1.Status_STATUS_RUNNING || sess.GetId() == "" || res.GetStatus() != v1alpha1.Status_STATUS_RUNNING || res.GetInput() != req.GetInput().GetText() {
 		t.Errorf("session after Send = %v, want RUNNING with an ID and the input", sess)
 	}
 	s.wg.Wait()
@@ -153,7 +153,7 @@ func getRecord(t *testing.T, s *Server, id string) *store.SessionRecord {
 	return rec
 }
 
-// describe returns the events as strings such as "3 text:Hello.", which
+// describe returns the events as strings such as "3 output:Hello.", which
 // checks their seq, type and main field.
 func describe(events []*v1alpha1.Event) []string {
 	var out []string
@@ -165,12 +165,12 @@ func describe(events []*v1alpha1.Event) []string {
 			if t.Status.GetError() != "" {
 				d += ":" + t.Status.GetError()
 			}
-		case *v1alpha1.Event_Text:
-			d = "text:" + t.Text.GetText()
 		case *v1alpha1.Event_Thinking:
 			d = "thinking:" + t.Thinking.GetText()
-		case *v1alpha1.Event_Result:
-			d = "result:" + t.Result.GetText()
+		case *v1alpha1.Event_Input:
+			d = "input:" + t.Input.GetText()
+		case *v1alpha1.Event_Output:
+			d = "output:" + t.Output.GetText()
 		case *v1alpha1.Event_Error:
 			d = "error:" + t.Error.GetText()
 		default:
@@ -229,12 +229,12 @@ func TestSend_Completed(t *testing.T) {
 		t.Errorf("usage = %v, want 7 in, 23 out, 2 cached, 79 total", u)
 	}
 	rec := getRecord(t, s, sess.GetId())
-	assertEvents(t, rec.Events, "1 status:RUNNING", "2 thinking:Thinking.", "3 text:Hello.", "4 result:Hello.", "5 status:COMPLETED", "6 status:IDLE")
-	if st := rec.Events[0].GetStatus(); st.GetText() != "Hi." || st.GetAgent().GetName() != "bot" {
-		t.Errorf("running event = %v, want the input and the agent", st)
+	assertEvents(t, rec.Events, "1 status:RUNNING", "2 input:Hi.", "3 thinking:Thinking.", "4 output:Hello.", "5 status:COMPLETED", "6 status:IDLE")
+	if st := rec.Events[0].GetStatus(); st.GetAgent().GetName() != "bot" {
+		t.Errorf("running event = %v, want the agent", st)
 	}
-	if st := rec.Events[4].GetStatus(); st.GetText() != "Hello." || st.GetUsage().GetTotalTokens() != 79 {
-		t.Errorf("completed event = %v, want the output and usage", st)
+	if st := rec.Events[4].GetStatus(); st.GetUsage().GetTotalTokens() != 79 {
+		t.Errorf("completed event = %v, want the usage", st)
 	}
 
 	got, err := s.GetSession(context.Background(), &v1alpha1.GetSessionRequest{SessionId: sess.GetId()})
@@ -247,7 +247,7 @@ func TestSend_DefaultAgent(t *testing.T) {
 	g := &fakeGemini{t: t, respond: reply(http.StatusOK, `{"status": "completed", "steps": []}`)}
 	agents := staticResolver{"default/": {Model: "gemini-default", APIKey: "key-0"}}
 	s := NewServer(agents, memory.NewStore(), WithBaseURL("https://gemini.test"), WithHTTPClient(&http.Client{Transport: g}))
-	sess := sendToEnd(t, s, &v1alpha1.SendRequest{Input: "Hi."})
+	sess := sendToEnd(t, s, &v1alpha1.SendRequest{Input: &v1alpha1.InputEvent{Text: "Hi."}})
 	if sess.GetLastResult().GetStatus() != v1alpha1.Status_STATUS_COMPLETED || sess.GetAgent().GetName() != "" || sess.GetAgent().GetAtespace() != "default" {
 		t.Errorf("session = %v, want COMPLETED for the default agent", sess)
 	}
@@ -277,8 +277,8 @@ func TestSend_ContinuesSession(t *testing.T) {
 
 	ctx := context.Background()
 	for name, req := range map[string]*v1alpha1.SendRequest{
-		"another agent":           {Agent: &v1alpha1.AgentRef{Name: "other"}, SessionId: "my-session", Input: "Hi."},
-		"another permission mode": {SessionId: "my-session", Input: "Hi.", PermissionMode: v1alpha1.PermissionMode_PERMISSION_MODE_BYPASS},
+		"another agent":           {Agent: &v1alpha1.AgentRef{Name: "other"}, SessionId: "my-session", Input: &v1alpha1.InputEvent{Text: "Hi."}},
+		"another permission mode": {SessionId: "my-session", Input: &v1alpha1.InputEvent{Text: "Hi."}, PermissionMode: v1alpha1.PermissionMode_PERMISSION_MODE_BYPASS},
 	} {
 		if _, err := s.Send(ctx, req); status.Code(err) != codes.FailedPrecondition {
 			t.Errorf("%s: error = %v, want FailedPrecondition", name, err)
@@ -286,7 +286,7 @@ func TestSend_ContinuesSession(t *testing.T) {
 	}
 
 	// A later input needs neither the agent nor the permission mode.
-	sess = sendToEnd(t, s, &v1alpha1.SendRequest{SessionId: "my-session", Input: "Who am I?"})
+	sess = sendToEnd(t, s, &v1alpha1.SendRequest{SessionId: "my-session", Input: &v1alpha1.InputEvent{Text: "Who am I?"}})
 	if res := sess.GetLastResult(); res.GetStatus() != v1alpha1.Status_STATUS_COMPLETED || res.GetOutput() != "Jaana." || sess.GetPermissionMode() != v1alpha1.PermissionMode_PERMISSION_MODE_ACCEPT_EDITS {
 		t.Errorf("session = %v, want COMPLETED with output Jaana. in accept_edits mode", sess)
 	}
@@ -301,8 +301,8 @@ func TestSend_ContinuesSession(t *testing.T) {
 		t.Errorf("second Gemini input = %v, want %v", got, want)
 	}
 	assertEvents(t, getRecord(t, s, "my-session").Events,
-		"1 status:RUNNING", "2 text:Hi, Jaana.", "3 result:Hi, Jaana.", "4 status:COMPLETED", "5 status:IDLE",
-		"6 status:RUNNING", "7 text:Jaana.", "8 result:Jaana.", "9 status:COMPLETED", "10 status:IDLE")
+		"1 status:RUNNING", "2 input:I am Jaana.", "3 output:Hi, Jaana.", "4 status:COMPLETED", "5 status:IDLE",
+		"6 status:RUNNING", "7 input:Who am I?", "8 output:Jaana.", "9 status:COMPLETED", "10 status:IDLE")
 }
 
 func TestSend_Busy(t *testing.T) {
@@ -312,7 +312,7 @@ func TestSend_Busy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Send(context.Background(), &v1alpha1.SendRequest{SessionId: sess.GetId(), Input: "And?"}); status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "busy") {
+	if _, err := s.Send(context.Background(), &v1alpha1.SendRequest{SessionId: sess.GetId(), Input: &v1alpha1.InputEvent{Text: "And?"}}); status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "busy") {
 		t.Errorf("input to a running session: error = %v, want FailedPrecondition, busy", err)
 	}
 	close(g.block)
@@ -327,7 +327,7 @@ func TestSend_Incomplete(t *testing.T) {
 		t.Errorf("session = %v, want IDLE with a FAILED result that keeps the output", sess)
 	}
 	assertEvents(t, getRecord(t, s, sess.GetId()).Events,
-		"1 status:RUNNING", "2 text:Once upon", "3 status:FAILED:the model stopped at its output token limit", "4 status:IDLE")
+		"1 status:RUNNING", "2 input:Hi.", "3 output:Once upon", "4 status:FAILED:the model stopped at its output token limit", "5 status:IDLE")
 }
 
 func TestSend_GeminiErrors(t *testing.T) {
@@ -351,7 +351,7 @@ func TestSend_GeminiErrors(t *testing.T) {
 				t.Errorf("session = %v, want IDLE with a FAILED result with error %q", sess, tt.wantError)
 			}
 			assertEvents(t, getRecord(t, s, sess.GetId()).Events,
-				"1 status:RUNNING", "2 error:"+tt.wantError, "3 status:FAILED:"+tt.wantError, "4 status:IDLE")
+				"1 status:RUNNING", "2 input:Hi.", "3 error:"+tt.wantError, "4 status:FAILED:"+tt.wantError, "5 status:IDLE")
 
 			// The session goes on: the failed input is not part of the
 			// conversation.
@@ -359,7 +359,7 @@ func TestSend_GeminiErrors(t *testing.T) {
 			g.bodies = nil
 			g.respond = reply(http.StatusOK, twoStepReply)
 			g.mu.Unlock()
-			sess = sendToEnd(t, s, &v1alpha1.SendRequest{SessionId: sess.GetId(), Input: "Again."})
+			sess = sendToEnd(t, s, &v1alpha1.SendRequest{SessionId: sess.GetId(), Input: &v1alpha1.InputEvent{Text: "Again."}})
 			if res := sess.GetLastResult(); res.GetStatus() != v1alpha1.Status_STATUS_COMPLETED || res.GetError() != "" {
 				t.Errorf("result after a failed input = %v, want COMPLETED", res)
 			}
@@ -387,7 +387,7 @@ func TestCancel(t *testing.T) {
 	if res := rec.Session.GetLastResult(); rec.Session.GetStatus() != v1alpha1.Status_STATUS_IDLE || res.GetStatus() != v1alpha1.Status_STATUS_CANCELED || res.GetError() != "canceled" {
 		t.Errorf("session = %v, want IDLE with a CANCELED result", rec.Session)
 	}
-	assertEvents(t, rec.Events, "1 status:RUNNING", "2 status:CANCELED:canceled", "3 status:IDLE")
+	assertEvents(t, rec.Events, "1 status:RUNNING", "2 input:Hi.", "3 status:CANCELED:canceled", "4 status:IDLE")
 	if _, err := s.Cancel(ctx, &v1alpha1.CancelRequest{SessionId: sess.GetId()}); status.Code(err) != codes.FailedPrecondition {
 		t.Errorf("second cancel: error = %v, want FailedPrecondition", err)
 	}
@@ -397,7 +397,7 @@ func TestCancel(t *testing.T) {
 	g.mu.Lock()
 	g.bodies = nil
 	g.mu.Unlock()
-	if res := sendToEnd(t, s, &v1alpha1.SendRequest{SessionId: sess.GetId(), Input: "Again."}).GetLastResult(); res.GetStatus() != v1alpha1.Status_STATUS_COMPLETED {
+	if res := sendToEnd(t, s, &v1alpha1.SendRequest{SessionId: sess.GetId(), Input: &v1alpha1.InputEvent{Text: "Again."}}).GetLastResult(); res.GetStatus() != v1alpha1.Status_STATUS_COMPLETED {
 		t.Errorf("result after a canceled input = %v, want COMPLETED", res)
 	}
 	if got := g.requests()[0]["input"].([]any); len(got) != 1 {
@@ -468,7 +468,7 @@ func TestResume(t *testing.T) {
 	if res := rec.Session.GetLastResult(); rec.Session.GetStatus() != v1alpha1.Status_STATUS_IDLE || res.GetStatus() != v1alpha1.Status_STATUS_COMPLETED || res.GetOutput() != "Back." {
 		t.Errorf("resumed session = %v, want IDLE with a COMPLETED result", rec.Session)
 	}
-	assertEvents(t, rec.Events, "7 status:RUNNING", "8 text:Back.", "9 result:Back.", "10 status:COMPLETED", "11 status:IDLE")
+	assertEvents(t, rec.Events, "7 status:RUNNING", "8 output:Back.", "9 status:COMPLETED", "10 status:IDLE")
 	if got := g.requests(); len(got) != 1 || len(got[0]["input"].([]any)) != 3 {
 		t.Errorf("Gemini requests = %v, want one with the history and the input", got)
 	}
@@ -491,14 +491,15 @@ func TestRequestErrors(t *testing.T) {
 		wantCode codes.Code
 		wantMsg  string
 	}{
-		{"no input", sendErr(send("")), codes.InvalidArgument, "input"},
+		{"no input", sendErr(&v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}}), codes.InvalidArgument, "input"},
+		{"empty input", sendErr(send("")), codes.InvalidArgument, "blank"},
 		{"blank input", sendErr(send(" \n")), codes.InvalidArgument, "blank"},
 		{"NUL in input", sendErr(send("a\x00b")), codes.InvalidArgument, "NUL"},
 		{"input too large", sendErr(send(strings.Repeat("a", maxInputBytes+1))), codes.InvalidArgument, "at most"},
-		{"bad session id", sendErr(&v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, SessionId: "-a/b", Input: "Hi."}), codes.InvalidArgument, "session_id"},
-		{"unknown permission mode", sendErr(&v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Input: "Hi.", PermissionMode: 9}), codes.InvalidArgument, "permission_mode"},
-		{"unknown agent", sendErr(&v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "nobody"}, Input: "Hi."}), codes.NotFound, "nobody"},
-		{"other atespace", sendErr(&v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "bot", Atespace: "other"}, Input: "Hi."}), codes.NotFound, "bot"},
+		{"bad session id", sendErr(&v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, SessionId: "-a/b", Input: &v1alpha1.InputEvent{Text: "Hi."}}), codes.InvalidArgument, "session_id"},
+		{"unknown permission mode", sendErr(&v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Input: &v1alpha1.InputEvent{Text: "Hi."}, PermissionMode: 9}), codes.InvalidArgument, "permission_mode"},
+		{"unknown agent", sendErr(&v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "nobody"}, Input: &v1alpha1.InputEvent{Text: "Hi."}}), codes.NotFound, "nobody"},
+		{"other atespace", sendErr(&v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "bot", Atespace: "other"}, Input: &v1alpha1.InputEvent{Text: "Hi."}}), codes.NotFound, "bot"},
 		{"get unknown", func(s *Server) error {
 			_, err := s.GetSession(ctx, &v1alpha1.GetSessionRequest{SessionId: "nope"})
 			return err
@@ -628,14 +629,14 @@ func TestStreamEvents_FollowsSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	stream, _ := streamInBackground(t, s, sess.GetId(), 0)
-	assertEvents(t, waitEvents(t, stream, 1), "1 status:RUNNING")
+	assertEvents(t, waitEvents(t, stream, 2), "1 status:RUNNING", "2 input:Hi.")
 	close(g.block)
-	assertEvents(t, waitEvents(t, stream, 5), "1 status:RUNNING", "2 text:Hello.", "3 result:Hello.", "4 status:COMPLETED", "5 status:IDLE")
+	assertEvents(t, waitEvents(t, stream, 5), "1 status:RUNNING", "2 input:Hi.", "3 output:Hello.", "4 status:COMPLETED", "5 status:IDLE")
 
 	// The stream stays open while the session is idle, and follows the next
 	// input.
 	s.wg.Wait()
-	if _, err := s.Send(context.Background(), &v1alpha1.SendRequest{SessionId: sess.GetId(), Input: "Again."}); err != nil {
+	if _, err := s.Send(context.Background(), &v1alpha1.SendRequest{SessionId: sess.GetId(), Input: &v1alpha1.InputEvent{Text: "Again."}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := waitEvents(t, stream, 10); got[9].GetSeq() != 10 || got[9].GetStatus().GetStatus() != v1alpha1.Status_STATUS_IDLE {
@@ -658,11 +659,11 @@ func TestStreamEvents_Canceled(t *testing.T) {
 		t.Fatal(err)
 	}
 	stream, _ := streamInBackground(t, s, sess.GetId(), 0)
-	waitEvents(t, stream, 1)
+	waitEvents(t, stream, 2)
 	if _, err := s.Cancel(context.Background(), &v1alpha1.CancelRequest{SessionId: sess.GetId()}); err != nil {
 		t.Fatal(err)
 	}
-	assertEvents(t, waitEvents(t, stream, 3), "1 status:RUNNING", "2 status:CANCELED:canceled", "3 status:IDLE")
+	assertEvents(t, waitEvents(t, stream, 4), "1 status:RUNNING", "2 input:Hi.", "3 status:CANCELED:canceled", "4 status:IDLE")
 }
 
 func TestStreamEvents_OtherReplica(t *testing.T) {
@@ -677,9 +678,9 @@ func TestStreamEvents_OtherReplica(t *testing.T) {
 		t.Fatal(err)
 	}
 	stream, _ := streamInBackground(t, b, sess.GetId(), 0)
-	waitEvents(t, stream, 1)
+	waitEvents(t, stream, 2)
 	close(g.block)
-	assertEvents(t, waitEvents(t, stream, 5), "1 status:RUNNING", "2 text:Hello.", "3 result:Hello.", "4 status:COMPLETED", "5 status:IDLE")
+	assertEvents(t, waitEvents(t, stream, 5), "1 status:RUNNING", "2 input:Hi.", "3 output:Hello.", "4 status:COMPLETED", "5 status:IDLE")
 }
 
 func TestStreamEvents_Errors(t *testing.T) {
@@ -703,7 +704,7 @@ func TestStreamEvents_Errors(t *testing.T) {
 func TestRetainedEvents(t *testing.T) {
 	rec := &store.SessionRecord{Session: &v1alpha1.Session{}}
 	for range maxEvents + 5 {
-		publish(rec, nil, &v1alpha1.Event{Type: &v1alpha1.Event_Text{Text: &v1alpha1.TextEvent{}}})
+		publish(rec, nil, &v1alpha1.Event{Type: &v1alpha1.Event_Output{Output: &v1alpha1.OutputEvent{}}})
 	}
 	if n, first, last := len(rec.Events), rec.Events[0].GetSeq(), rec.Events[len(rec.Events)-1].GetSeq(); n != maxEvents || first != 6 || last != maxEvents+5 {
 		t.Errorf("retained %d events with seq %d to %d, want %d with seq 6 to %d", n, first, last, maxEvents, maxEvents+5)
@@ -734,7 +735,7 @@ func TestDeleteSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	stream, streamDone := streamInBackground(t, s, running.GetId(), 0)
-	waitEvents(t, stream, 1)
+	waitEvents(t, stream, 2)
 	if _, err := s.DeleteSession(ctx, &v1alpha1.DeleteSessionRequest{SessionId: running.GetId()}); err != nil {
 		t.Fatal(err)
 	}
@@ -746,7 +747,7 @@ func TestDeleteSession(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("stream did not end after the session was deleted")
 	}
-	assertEvents(t, stream.received(), "1 status:RUNNING", "2 status:CLOSED")
+	assertEvents(t, stream.received(), "1 status:RUNNING", "2 input:Hi.", "3 status:CLOSED")
 	s.wg.Wait() // the canceled turn ends
 	if _, err := s.sessions.GetSession(ctx, "default", running.GetId()); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("the canceled turn recreated the session: error = %v", err)

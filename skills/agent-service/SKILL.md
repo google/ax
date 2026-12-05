@@ -22,7 +22,7 @@ conversation with one agent. Clients send **inputs** to it; the agent
 processes one input at a time, the server keeps the conversation, and the
 agent's activity is published as **events**.
 
-- **`Send`:** sends `input` to a session and returns the `Session` at once,
+- **`Send`:** sends `input`, an `InputEvent`, to a session and returns the `Session` at once,
   in `STATUS_RUNNING`. There is no separate RPC to create a session: its
   first input creates it.
   - `session_id` is chosen by the client (1 to 128 letters, digits, `.`, `_`
@@ -34,7 +34,7 @@ agent's activity is published as **events**.
     empty or the session's agent: a session cannot switch agents.
   - `permission_mode` is set by the first input and defaults to `ASK`. In
     later inputs it is unspecified or the session's mode.
-  - `input` is not blank, at most 1 MiB, and has no NUL bytes.
+  - `input.text` is not blank, at most 1 MiB, and has no NUL bytes.
   - A session that is `RUNNING` fails with `FailedPrecondition` (busy).
 - **`GetSession`:** returns the session: its `status`, `last_result` and
   `pending_permissions`.
@@ -61,9 +61,9 @@ The other RPCs address a session by `atespace` and `session_id`.
 | `Status` | Session | Result | Status event |
 |---|---|---|---|
 | `IDLE` | Accepts a new input | | The session accepts a new input |
-| `RUNNING` | Processing an input | The input is running | The session accepted an input; `text` is the input, `agent` the agent |
-| `COMPLETED` | | The agent answered | `text` is the output, with `usage` |
-| `FAILED` | | `error` says why | `error`, and `text` if there is output |
+| `RUNNING` | Processing an input | The input is running | The session accepted an input; `agent` is the agent |
+| `COMPLETED` | | The agent answered | With `usage` |
+| `FAILED` | | `error` says why | `error` |
 | `CANCELED` | | `error` is `canceled` | `error` |
 | `CLOSED` | | | The session was deleted; always the last event |
 
@@ -77,12 +77,12 @@ the envelope.
 
 | Event | Fields | Meaning |
 |---|---|---|
-| `status` | `status`, `text`, `agent`, `compaction`, `error`, `usage` | The session's status changed |
-| `text` | `text` | Assistant text |
+| `status` | `status`, `agent`, `compaction`, `error`, `usage` | The session's status changed |
+| `input` | `text` | The input the session accepted |
+| `output` | `text` | Assistant text: a block or a delta. An input may produce several; the final answer is `last_result.output` |
 | `thinking` | `text` | Reasoning content, when the agent exposes it |
 | `tool_use` | `tool`, `text` | The agent started a tool call |
 | `tool_result` | `tool` | A tool call finished |
-| `result` | `text`, `usage` | The agent's final answer for the input |
 | `error` | `text` | The agent reported an error |
 | `permission_request` | `request` | The agent asks to use a tool |
 | `permission_response` | `id`, `tool`, `decision`, `message` | The decision |
@@ -90,7 +90,7 @@ the envelope.
 One input produces:
 
 ```
-status RUNNING → agent events (thinking, text, …) → result → status COMPLETED → status IDLE
+status RUNNING → input → agent events (thinking, output, …) → status COMPLETED → status IDLE
 ```
 
 ## Storage and execution
@@ -127,9 +127,8 @@ Gemini Interactions API (`POST /v1beta/interactions`):
   when it succeeds; a failed or canceled input leaves no trace in it.
 - **Events:** the events of a turn are published once the turn ends:
   - a `thought` step with a summary is a `thinking` event;
-  - a `model_output` step is a `text` event, of its text content;
-  - the text of all `model_output` steps is the output, in the `result`
-    event and in the `COMPLETED` status event;
+  - a `model_output` step is an `output` event, of its text content;
+  - the text of all `model_output` steps is `last_result.output`;
   - other step and content types produce no events.
 - **Status:**
   - Gemini's `completed` status completes the input.
@@ -171,7 +170,11 @@ Gemini reference: <https://ai.google.dev/api/interactions-api.md.txt>
 ## Changing agent_service.proto
 
 - **Follow openh.** RPCs, messages and fields mirror openh's `SPEC.md`.
-  Check how openh names and defines something before adding it.
+  Check how openh names and defines something before adding it. The proto
+  differs on purpose in its events: the input is an `input` event (in
+  openh, the `text` of the running status event), assistant text is an
+  `output` event (in openh, `text`), there is no `result` event, and
+  status events carry no text. The final answer is `last_result.output`.
 - **Event types** take the next number from 100 in `Event`'s `type` oneof.
 - **Required fields** are `+k8s:required` tags. They are tested in
   `internal/apivalidation/agent_service_test.go`. The other request checks

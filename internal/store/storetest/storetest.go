@@ -40,7 +40,7 @@ func TestSessions(t *testing.T, s store.Store) {
 			Session: &v1alpha1.Session{Id: id, Agent: &v1alpha1.AgentRef{Name: "bot", Atespace: atespace}, Status: status},
 			History: history,
 			Events: []*v1alpha1.Event{
-				{Seq: 1, Type: &v1alpha1.Event_Status{Status: &v1alpha1.StatusEvent{Status: status, Text: "Hi."}}},
+				{Seq: 1, Type: &v1alpha1.Event_Status{Status: &v1alpha1.StatusEvent{Status: status, Error: "Hi."}}},
 			},
 		}
 	}
@@ -81,7 +81,7 @@ func TestSessions(t *testing.T, s store.Store) {
 	}
 	got.Session.Status = v1alpha1.Status_STATUS_IDLE
 	got.History.Values = append(got.History.Values, structpb.NewStringValue("more"))
-	got.Events = append(got.Events, &v1alpha1.Event{Seq: 2, Type: &v1alpha1.Event_Text{Text: &v1alpha1.TextEvent{Text: "Hello."}}})
+	got.Events = append(got.Events, &v1alpha1.Event{Seq: 2, Type: &v1alpha1.Event_Output{Output: &v1alpha1.OutputEvent{Text: "Hello."}}})
 	if err := s.SaveSession(ctx, got); err != nil {
 		t.Fatal(err)
 	}

@@ -57,7 +57,7 @@ const (
 // keeps the conversation. The agent's activity is published as events, which
 // StreamEvents replays and follows. One input produces:
 //
-//	status RUNNING, agent events (thinking, text, ...), result,
+//	status RUNNING, input, agent events (thinking, output, ...),
 //	status COMPLETED, status IDLE
 type AgentServiceClient interface {
 	// Sends an input to a session, creating the session if it does not exist.
@@ -189,7 +189,7 @@ func (c *agentServiceClient) DeleteSession(ctx context.Context, in *DeleteSessio
 // keeps the conversation. The agent's activity is published as events, which
 // StreamEvents replays and follows. One input produces:
 //
-//	status RUNNING, agent events (thinking, text, ...), result,
+//	status RUNNING, input, agent events (thinking, output, ...),
 //	status COMPLETED, status IDLE
 type AgentServiceServer interface {
 	// Sends an input to a session, creating the session if it does not exist.

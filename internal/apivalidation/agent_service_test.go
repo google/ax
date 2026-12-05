@@ -34,11 +34,11 @@ func TestValidateAgentServiceRequests(t *testing.T) {
 	}{
 		{
 			name: "send valid",
-			errs: apivalidation.Validate_SendRequest(ctx, op, nil, &v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "review-bot"}, SessionId: "s1", Input: "Hi."}, nil),
+			errs: apivalidation.Validate_SendRequest(ctx, op, nil, &v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "review-bot"}, SessionId: "s1", Input: &v1alpha1.InputEvent{Text: "Hi."}}, nil),
 		},
 		{
 			name: "send to the default agent",
-			errs: apivalidation.Validate_SendRequest(ctx, op, nil, &v1alpha1.SendRequest{Input: "Hi."}, nil),
+			errs: apivalidation.Validate_SendRequest(ctx, op, nil, &v1alpha1.SendRequest{Input: &v1alpha1.InputEvent{Text: "Hi."}}, nil),
 		},
 		{
 			name: "send missing input",

@@ -111,7 +111,7 @@ func (c *chat) send(ctx context.Context, msg string) error {
 	session, err := c.client.Send(ctx, &v1alpha1.SendRequest{
 		Agent:     &v1alpha1.AgentRef{Name: c.agent, Atespace: c.atespace},
 		SessionId: c.sessionID,
-		Input:     msg,
+		Input:     &v1alpha1.InputEvent{Text: msg},
 	})
 	if err != nil {
 		return err
@@ -141,8 +141,8 @@ func (c *chat) send(ctx context.Context, msg string) error {
 		}
 		c.seq = ev.GetSeq()
 		switch t := ev.GetType().(type) {
-		case *v1alpha1.Event_Text:
-			fmt.Print(t.Text.GetText())
+		case *v1alpha1.Event_Output:
+			fmt.Print(t.Output.GetText())
 		case *v1alpha1.Event_Status:
 			switch t.Status.GetStatus() {
 			case v1alpha1.Status_STATUS_FAILED, v1alpha1.Status_STATUS_CANCELED:

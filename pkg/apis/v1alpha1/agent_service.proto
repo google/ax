@@ -33,7 +33,7 @@ option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
 // keeps the conversation. The agent's activity is published as events, which
 // StreamEvents replays and follows. One input produces:
 //
-//	status RUNNING, agent events (thinking, text, ...), result,
+//	status RUNNING, input, agent events (thinking, output, ...),
 //	status COMPLETED, status IDLE
 service AgentService {
   // Sends an input to a session, creating the session if it does not exist.
@@ -180,16 +180,17 @@ message Event {
   oneof type {
     // The session's status changed.
     StatusEvent status = 100;
-    // Assistant text: a full block or a delta, depending on the agent.
-    TextEvent text = 101;
+    // The input the session accepted.
+    InputEvent input = 101;
+    // Assistant text: a full block or a delta, depending on the agent. An
+    // input may produce several; the final answer is in Result.output.
+    OutputEvent output = 102;
     // Reasoning content, when the agent exposes it.
-    ThinkingEvent thinking = 102;
+    ThinkingEvent thinking = 103;
     // The agent started a tool call.
-    ToolUseEvent tool_use = 103;
+    ToolUseEvent tool_use = 104;
     // A tool call finished.
-    ToolResultEvent tool_result = 104;
-    // The agent's final answer for the input.
-    ResultEvent result = 105;
+    ToolResultEvent tool_result = 105;
     // The agent reported an error.
     ErrorEvent error = 106;
     // The agent asks to use a tool.
@@ -204,20 +205,23 @@ message StatusEvent {
   // STATUS_FAILED or STATUS_CANCELED: the input ended. STATUS_IDLE: the
   // session accepts a new input. STATUS_CLOSED: the session was closed.
   Status status = 1;
-  // The input, when status is STATUS_RUNNING; the agent's output, when it is
-  // STATUS_COMPLETED, or STATUS_FAILED and the agent produced output.
-  string text = 2;
   // Agent handling the input, when status is STATUS_RUNNING.
-  AgentRef agent = 3;
-  // Set on the events that start and end a compaction, which have no text.
-  bool compaction = 4;
+  AgentRef agent = 2;
+  // Set on the events that start and end a compaction.
+  bool compaction = 3;
   // Why the input failed or was canceled.
-  string error = 5;
-  // Token usage, when status is STATUS_COMPLETED and the agent reports it.
-  Usage usage = 6;
+  string error = 4;
+  // Token usage, when the input ended and the agent reports it.
+  Usage usage = 5;
 }
 
-message TextEvent {
+// InputEvent is an input to a session: what the client sends in a
+// SendRequest, and the event published when the session accepts it.
+message InputEvent {
+  string text = 1;
+}
+
+message OutputEvent {
   string text = 1;
 }
 
@@ -235,11 +239,6 @@ message ToolUseEvent {
 message ToolResultEvent {
   // Name of the tool.
   string tool = 1;
-}
-
-message ResultEvent {
-  string text = 1;
-  Usage usage = 2;
 }
 
 message ErrorEvent {
@@ -271,9 +270,10 @@ message SendRequest {
   // 1 to 128 letters, digits, '.', '_' and '-', starting with a letter or a
   // digit. Empty creates a session with a generated ID.
   string session_id = 2;
-  // The prompt. Not blank, at most 1 MiB, no NUL bytes.
+  // The input. Its text is the prompt: not blank, at most 1 MiB, no NUL
+  // bytes.
   // +k8s:required
-  string input = 3;
+  InputEvent input = 3;
   // Permission mode of a new session. In later inputs it is unspecified or
   // the session's mode.
   PermissionMode permission_mode = 4;

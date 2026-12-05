@@ -28,7 +28,7 @@
 #
 #   grpcurl -plaintext -import-path . \
 #     -proto pkg/apis/v1alpha1/agent_service.proto \
-#     -d '{"agent":{"name":"test-agent"},"sessionId":"capitals","input":"What is the capital of France?"}' \
+#     -d '{"agent":{"name":"test-agent"},"sessionId":"capitals","input":{"text":"What is the capital of France?"}}' \
 #     localhost:<port> ax.v1alpha1.AgentService/Send
 #
 # Send creates the session and returns it at once, RUNNING. Follow the
@@ -45,7 +45,7 @@
 #
 #   grpcurl -plaintext -import-path . \
 #     -proto pkg/apis/v1alpha1/agent_service.proto \
-#     -d '{"sessionId":"capitals","input":"And of Italy?"}' \
+#     -d '{"sessionId":"capitals","input":{"text":"And of Italy?"}}' \
 #     localhost:<port> ax.v1alpha1.AgentService/Send
 #
 # examples/agent/main.go is a Go client that does this:

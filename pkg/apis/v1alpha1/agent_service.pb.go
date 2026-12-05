@@ -586,11 +586,11 @@ type Event struct {
 	// Types that are valid to be assigned to Type:
 	//
 	//	*Event_Status
-	//	*Event_Text
+	//	*Event_Input
+	//	*Event_Output
 	//	*Event_Thinking
 	//	*Event_ToolUse
 	//	*Event_ToolResult
-	//	*Event_Result
 	//	*Event_Error
 	//	*Event_PermissionRequest
 	//	*Event_PermissionResponse
@@ -659,10 +659,19 @@ func (x *Event) GetStatus() *StatusEvent {
 	return nil
 }
 
-func (x *Event) GetText() *TextEvent {
+func (x *Event) GetInput() *InputEvent {
 	if x != nil {
-		if x, ok := x.Type.(*Event_Text); ok {
-			return x.Text
+		if x, ok := x.Type.(*Event_Input); ok {
+			return x.Input
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetOutput() *OutputEvent {
+	if x != nil {
+		if x, ok := x.Type.(*Event_Output); ok {
+			return x.Output
 		}
 	}
 	return nil
@@ -690,15 +699,6 @@ func (x *Event) GetToolResult() *ToolResultEvent {
 	if x != nil {
 		if x, ok := x.Type.(*Event_ToolResult); ok {
 			return x.ToolResult
-		}
-	}
-	return nil
-}
-
-func (x *Event) GetResult() *ResultEvent {
-	if x != nil {
-		if x, ok := x.Type.(*Event_Result); ok {
-			return x.Result
 		}
 	}
 	return nil
@@ -740,29 +740,30 @@ type Event_Status struct {
 	Status *StatusEvent `protobuf:"bytes,100,opt,name=status,proto3,oneof"`
 }
 
-type Event_Text struct {
-	// Assistant text: a full block or a delta, depending on the agent.
-	Text *TextEvent `protobuf:"bytes,101,opt,name=text,proto3,oneof"`
+type Event_Input struct {
+	// The input the session accepted.
+	Input *InputEvent `protobuf:"bytes,101,opt,name=input,proto3,oneof"`
+}
+
+type Event_Output struct {
+	// Assistant text: a full block or a delta, depending on the agent. An
+	// input may produce several; the final answer is in Result.output.
+	Output *OutputEvent `protobuf:"bytes,102,opt,name=output,proto3,oneof"`
 }
 
 type Event_Thinking struct {
 	// Reasoning content, when the agent exposes it.
-	Thinking *ThinkingEvent `protobuf:"bytes,102,opt,name=thinking,proto3,oneof"`
+	Thinking *ThinkingEvent `protobuf:"bytes,103,opt,name=thinking,proto3,oneof"`
 }
 
 type Event_ToolUse struct {
 	// The agent started a tool call.
-	ToolUse *ToolUseEvent `protobuf:"bytes,103,opt,name=tool_use,json=toolUse,proto3,oneof"`
+	ToolUse *ToolUseEvent `protobuf:"bytes,104,opt,name=tool_use,json=toolUse,proto3,oneof"`
 }
 
 type Event_ToolResult struct {
 	// A tool call finished.
-	ToolResult *ToolResultEvent `protobuf:"bytes,104,opt,name=tool_result,json=toolResult,proto3,oneof"`
-}
-
-type Event_Result struct {
-	// The agent's final answer for the input.
-	Result *ResultEvent `protobuf:"bytes,105,opt,name=result,proto3,oneof"`
+	ToolResult *ToolResultEvent `protobuf:"bytes,105,opt,name=tool_result,json=toolResult,proto3,oneof"`
 }
 
 type Event_Error struct {
@@ -782,15 +783,15 @@ type Event_PermissionResponse struct {
 
 func (*Event_Status) isEvent_Type() {}
 
-func (*Event_Text) isEvent_Type() {}
+func (*Event_Input) isEvent_Type() {}
+
+func (*Event_Output) isEvent_Type() {}
 
 func (*Event_Thinking) isEvent_Type() {}
 
 func (*Event_ToolUse) isEvent_Type() {}
 
 func (*Event_ToolResult) isEvent_Type() {}
-
-func (*Event_Result) isEvent_Type() {}
 
 func (*Event_Error) isEvent_Type() {}
 
@@ -804,17 +805,14 @@ type StatusEvent struct {
 	// STATUS_FAILED or STATUS_CANCELED: the input ended. STATUS_IDLE: the
 	// session accepts a new input. STATUS_CLOSED: the session was closed.
 	Status Status `protobuf:"varint,1,opt,name=status,proto3,enum=ax.v1alpha1.Status" json:"status,omitempty"`
-	// The input, when status is STATUS_RUNNING; the agent's output, when it is
-	// STATUS_COMPLETED, or STATUS_FAILED and the agent produced output.
-	Text string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
 	// Agent handling the input, when status is STATUS_RUNNING.
-	Agent *AgentRef `protobuf:"bytes,3,opt,name=agent,proto3" json:"agent,omitempty"`
-	// Set on the events that start and end a compaction, which have no text.
-	Compaction bool `protobuf:"varint,4,opt,name=compaction,proto3" json:"compaction,omitempty"`
+	Agent *AgentRef `protobuf:"bytes,2,opt,name=agent,proto3" json:"agent,omitempty"`
+	// Set on the events that start and end a compaction.
+	Compaction bool `protobuf:"varint,3,opt,name=compaction,proto3" json:"compaction,omitempty"`
 	// Why the input failed or was canceled.
-	Error string `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`
-	// Token usage, when status is STATUS_COMPLETED and the agent reports it.
-	Usage         *Usage `protobuf:"bytes,6,opt,name=usage,proto3" json:"usage,omitempty"`
+	Error string `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
+	// Token usage, when the input ended and the agent reports it.
+	Usage         *Usage `protobuf:"bytes,5,opt,name=usage,proto3" json:"usage,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -856,13 +854,6 @@ func (x *StatusEvent) GetStatus() Status {
 	return Status_STATUS_UNSPECIFIED
 }
 
-func (x *StatusEvent) GetText() string {
-	if x != nil {
-		return x.Text
-	}
-	return ""
-}
-
 func (x *StatusEvent) GetAgent() *AgentRef {
 	if x != nil {
 		return x.Agent
@@ -891,27 +882,29 @@ func (x *StatusEvent) GetUsage() *Usage {
 	return nil
 }
 
-type TextEvent struct {
+// InputEvent is an input to a session: what the client sends in a
+// SendRequest, and the event published when the session accepts it.
+type InputEvent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *TextEvent) Reset() {
-	*x = TextEvent{}
+func (x *InputEvent) Reset() {
+	*x = InputEvent{}
 	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TextEvent) String() string {
+func (x *InputEvent) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TextEvent) ProtoMessage() {}
+func (*InputEvent) ProtoMessage() {}
 
-func (x *TextEvent) ProtoReflect() protoreflect.Message {
+func (x *InputEvent) ProtoReflect() protoreflect.Message {
 	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -923,12 +916,56 @@ func (x *TextEvent) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TextEvent.ProtoReflect.Descriptor instead.
-func (*TextEvent) Descriptor() ([]byte, []int) {
+// Deprecated: Use InputEvent.ProtoReflect.Descriptor instead.
+func (*InputEvent) Descriptor() ([]byte, []int) {
 	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{6}
 }
 
-func (x *TextEvent) GetText() string {
+func (x *InputEvent) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+type OutputEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OutputEvent) Reset() {
+	*x = OutputEvent{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OutputEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OutputEvent) ProtoMessage() {}
+
+func (x *OutputEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OutputEvent.ProtoReflect.Descriptor instead.
+func (*OutputEvent) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *OutputEvent) GetText() string {
 	if x != nil {
 		return x.Text
 	}
@@ -944,7 +981,7 @@ type ThinkingEvent struct {
 
 func (x *ThinkingEvent) Reset() {
 	*x = ThinkingEvent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[7]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -956,7 +993,7 @@ func (x *ThinkingEvent) String() string {
 func (*ThinkingEvent) ProtoMessage() {}
 
 func (x *ThinkingEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[7]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -969,7 +1006,7 @@ func (x *ThinkingEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ThinkingEvent.ProtoReflect.Descriptor instead.
 func (*ThinkingEvent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{7}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ThinkingEvent) GetText() string {
@@ -991,7 +1028,7 @@ type ToolUseEvent struct {
 
 func (x *ToolUseEvent) Reset() {
 	*x = ToolUseEvent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1003,7 +1040,7 @@ func (x *ToolUseEvent) String() string {
 func (*ToolUseEvent) ProtoMessage() {}
 
 func (x *ToolUseEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1016,7 +1053,7 @@ func (x *ToolUseEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolUseEvent.ProtoReflect.Descriptor instead.
 func (*ToolUseEvent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{8}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ToolUseEvent) GetTool() string {
@@ -1043,7 +1080,7 @@ type ToolResultEvent struct {
 
 func (x *ToolResultEvent) Reset() {
 	*x = ToolResultEvent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1055,7 +1092,7 @@ func (x *ToolResultEvent) String() string {
 func (*ToolResultEvent) ProtoMessage() {}
 
 func (x *ToolResultEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9]
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1068,7 +1105,7 @@ func (x *ToolResultEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolResultEvent.ProtoReflect.Descriptor instead.
 func (*ToolResultEvent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{9}
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ToolResultEvent) GetTool() string {
@@ -1076,58 +1113,6 @@ func (x *ToolResultEvent) GetTool() string {
 		return x.Tool
 	}
 	return ""
-}
-
-type ResultEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
-	Usage         *Usage                 `protobuf:"bytes,2,opt,name=usage,proto3" json:"usage,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ResultEvent) Reset() {
-	*x = ResultEvent{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ResultEvent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ResultEvent) ProtoMessage() {}
-
-func (x *ResultEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ResultEvent.ProtoReflect.Descriptor instead.
-func (*ResultEvent) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{10}
-}
-
-func (x *ResultEvent) GetText() string {
-	if x != nil {
-		return x.Text
-	}
-	return ""
-}
-
-func (x *ResultEvent) GetUsage() *Usage {
-	if x != nil {
-		return x.Usage
-	}
-	return nil
 }
 
 type ErrorEvent struct {
@@ -1299,9 +1284,10 @@ type SendRequest struct {
 	// 1 to 128 letters, digits, '.', '_' and '-', starting with a letter or a
 	// digit. Empty creates a session with a generated ID.
 	SessionId string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	// The prompt. Not blank, at most 1 MiB, no NUL bytes.
+	// The input. Its text is the prompt: not blank, at most 1 MiB, no NUL
+	// bytes.
 	// +k8s:required
-	Input string `protobuf:"bytes,3,opt,name=input,proto3" json:"input,omitempty"`
+	Input *InputEvent `protobuf:"bytes,3,opt,name=input,proto3" json:"input,omitempty"`
 	// Permission mode of a new session. In later inputs it is unspecified or
 	// the session's mode.
 	PermissionMode PermissionMode `protobuf:"varint,4,opt,name=permission_mode,json=permissionMode,proto3,enum=ax.v1alpha1.PermissionMode" json:"permission_mode,omitempty"`
@@ -1353,11 +1339,11 @@ func (x *SendRequest) GetSessionId() string {
 	return ""
 }
 
-func (x *SendRequest) GetInput() string {
+func (x *SendRequest) GetInput() *InputEvent {
 	if x != nil {
 		return x.Input
 	}
-	return ""
+	return nil
 }
 
 func (x *SendRequest) GetPermissionMode() PermissionMode {
@@ -1840,31 +1826,33 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x05title\x18\x03 \x01(\tR\x05title\x12-\n" +
 	"\x05input\x18\x04 \x01(\v2\x17.google.protobuf.StructR\x05input\x12;\n" +
 	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"createTime\"\x80\x05\n" +
+	"createTime\"\x83\x05\n" +
 	"\x05Event\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x03R\x03seq\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x122\n" +
-	"\x06status\x18d \x01(\v2\x18.ax.v1alpha1.StatusEventH\x00R\x06status\x12,\n" +
-	"\x04text\x18e \x01(\v2\x16.ax.v1alpha1.TextEventH\x00R\x04text\x128\n" +
-	"\bthinking\x18f \x01(\v2\x1a.ax.v1alpha1.ThinkingEventH\x00R\bthinking\x126\n" +
-	"\btool_use\x18g \x01(\v2\x19.ax.v1alpha1.ToolUseEventH\x00R\atoolUse\x12?\n" +
-	"\vtool_result\x18h \x01(\v2\x1c.ax.v1alpha1.ToolResultEventH\x00R\n" +
-	"toolResult\x122\n" +
-	"\x06result\x18i \x01(\v2\x18.ax.v1alpha1.ResultEventH\x00R\x06result\x12/\n" +
+	"\x06status\x18d \x01(\v2\x18.ax.v1alpha1.StatusEventH\x00R\x06status\x12/\n" +
+	"\x05input\x18e \x01(\v2\x17.ax.v1alpha1.InputEventH\x00R\x05input\x122\n" +
+	"\x06output\x18f \x01(\v2\x18.ax.v1alpha1.OutputEventH\x00R\x06output\x128\n" +
+	"\bthinking\x18g \x01(\v2\x1a.ax.v1alpha1.ThinkingEventH\x00R\bthinking\x126\n" +
+	"\btool_use\x18h \x01(\v2\x19.ax.v1alpha1.ToolUseEventH\x00R\atoolUse\x12?\n" +
+	"\vtool_result\x18i \x01(\v2\x1c.ax.v1alpha1.ToolResultEventH\x00R\n" +
+	"toolResult\x12/\n" +
 	"\x05error\x18j \x01(\v2\x17.ax.v1alpha1.ErrorEventH\x00R\x05error\x12T\n" +
 	"\x12permission_request\x18k \x01(\v2#.ax.v1alpha1.PermissionRequestEventH\x00R\x11permissionRequest\x12W\n" +
 	"\x13permission_response\x18l \x01(\v2$.ax.v1alpha1.PermissionResponseEventH\x00R\x12permissionResponseB\x06\n" +
-	"\x04typeJ\x04\b\x03\x10d\"\xdb\x01\n" +
+	"\x04typeJ\x04\b\x03\x10d\"\xc7\x01\n" +
 	"\vStatusEvent\x12+\n" +
-	"\x06status\x18\x01 \x01(\x0e2\x13.ax.v1alpha1.StatusR\x06status\x12\x12\n" +
-	"\x04text\x18\x02 \x01(\tR\x04text\x12+\n" +
-	"\x05agent\x18\x03 \x01(\v2\x15.ax.v1alpha1.AgentRefR\x05agent\x12\x1e\n" +
+	"\x06status\x18\x01 \x01(\x0e2\x13.ax.v1alpha1.StatusR\x06status\x12+\n" +
+	"\x05agent\x18\x02 \x01(\v2\x15.ax.v1alpha1.AgentRefR\x05agent\x12\x1e\n" +
 	"\n" +
-	"compaction\x18\x04 \x01(\bR\n" +
+	"compaction\x18\x03 \x01(\bR\n" +
 	"compaction\x12\x14\n" +
-	"\x05error\x18\x05 \x01(\tR\x05error\x12(\n" +
-	"\x05usage\x18\x06 \x01(\v2\x12.ax.v1alpha1.UsageR\x05usage\"\x1f\n" +
-	"\tTextEvent\x12\x12\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\x12(\n" +
+	"\x05usage\x18\x05 \x01(\v2\x12.ax.v1alpha1.UsageR\x05usage\" \n" +
+	"\n" +
+	"InputEvent\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"!\n" +
+	"\vOutputEvent\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"#\n" +
 	"\rThinkingEvent\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"6\n" +
@@ -1872,10 +1860,7 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x04tool\x18\x01 \x01(\tR\x04tool\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\"%\n" +
 	"\x0fToolResultEvent\x12\x12\n" +
-	"\x04tool\x18\x01 \x01(\tR\x04tool\"K\n" +
-	"\vResultEvent\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\x12(\n" +
-	"\x05usage\x18\x02 \x01(\v2\x12.ax.v1alpha1.UsageR\x05usage\" \n" +
+	"\x04tool\x18\x01 \x01(\tR\x04tool\" \n" +
 	"\n" +
 	"ErrorEvent\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"R\n" +
@@ -1885,12 +1870,12 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04tool\x18\x02 \x01(\tR\x04tool\x12;\n" +
 	"\bdecision\x18\x03 \x01(\x0e2\x1f.ax.v1alpha1.PermissionDecisionR\bdecision\x12\x18\n" +
-	"\amessage\x18\x04 \x01(\tR\amessage\"\xb5\x01\n" +
+	"\amessage\x18\x04 \x01(\tR\amessage\"\xce\x01\n" +
 	"\vSendRequest\x12+\n" +
 	"\x05agent\x18\x01 \x01(\v2\x15.ax.v1alpha1.AgentRefR\x05agent\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x14\n" +
-	"\x05input\x18\x03 \x01(\tR\x05input\x12D\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x12-\n" +
+	"\x05input\x18\x03 \x01(\v2\x17.ax.v1alpha1.InputEventR\x05input\x12D\n" +
 	"\x0fpermission_mode\x18\x04 \x01(\x0e2\x1b.ax.v1alpha1.PermissionModeR\x0epermissionMode\"N\n" +
 	"\x11GetSessionRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x1d\n" +
@@ -1979,11 +1964,11 @@ var file_pkg_apis_v1alpha1_agent_service_proto_goTypes = []any{
 	(*PermissionRequest)(nil),       // 6: ax.v1alpha1.PermissionRequest
 	(*Event)(nil),                   // 7: ax.v1alpha1.Event
 	(*StatusEvent)(nil),             // 8: ax.v1alpha1.StatusEvent
-	(*TextEvent)(nil),               // 9: ax.v1alpha1.TextEvent
-	(*ThinkingEvent)(nil),           // 10: ax.v1alpha1.ThinkingEvent
-	(*ToolUseEvent)(nil),            // 11: ax.v1alpha1.ToolUseEvent
-	(*ToolResultEvent)(nil),         // 12: ax.v1alpha1.ToolResultEvent
-	(*ResultEvent)(nil),             // 13: ax.v1alpha1.ResultEvent
+	(*InputEvent)(nil),              // 9: ax.v1alpha1.InputEvent
+	(*OutputEvent)(nil),             // 10: ax.v1alpha1.OutputEvent
+	(*ThinkingEvent)(nil),           // 11: ax.v1alpha1.ThinkingEvent
+	(*ToolUseEvent)(nil),            // 12: ax.v1alpha1.ToolUseEvent
+	(*ToolResultEvent)(nil),         // 13: ax.v1alpha1.ToolResultEvent
 	(*ErrorEvent)(nil),              // 14: ax.v1alpha1.ErrorEvent
 	(*PermissionRequestEvent)(nil),  // 15: ax.v1alpha1.PermissionRequestEvent
 	(*PermissionResponseEvent)(nil), // 16: ax.v1alpha1.PermissionResponseEvent
@@ -2016,21 +2001,21 @@ var file_pkg_apis_v1alpha1_agent_service_proto_depIdxs = []int32{
 	26, // 12: ax.v1alpha1.PermissionRequest.create_time:type_name -> google.protobuf.Timestamp
 	26, // 13: ax.v1alpha1.Event.time:type_name -> google.protobuf.Timestamp
 	8,  // 14: ax.v1alpha1.Event.status:type_name -> ax.v1alpha1.StatusEvent
-	9,  // 15: ax.v1alpha1.Event.text:type_name -> ax.v1alpha1.TextEvent
-	10, // 16: ax.v1alpha1.Event.thinking:type_name -> ax.v1alpha1.ThinkingEvent
-	11, // 17: ax.v1alpha1.Event.tool_use:type_name -> ax.v1alpha1.ToolUseEvent
-	12, // 18: ax.v1alpha1.Event.tool_result:type_name -> ax.v1alpha1.ToolResultEvent
-	13, // 19: ax.v1alpha1.Event.result:type_name -> ax.v1alpha1.ResultEvent
+	9,  // 15: ax.v1alpha1.Event.input:type_name -> ax.v1alpha1.InputEvent
+	10, // 16: ax.v1alpha1.Event.output:type_name -> ax.v1alpha1.OutputEvent
+	11, // 17: ax.v1alpha1.Event.thinking:type_name -> ax.v1alpha1.ThinkingEvent
+	12, // 18: ax.v1alpha1.Event.tool_use:type_name -> ax.v1alpha1.ToolUseEvent
+	13, // 19: ax.v1alpha1.Event.tool_result:type_name -> ax.v1alpha1.ToolResultEvent
 	14, // 20: ax.v1alpha1.Event.error:type_name -> ax.v1alpha1.ErrorEvent
 	15, // 21: ax.v1alpha1.Event.permission_request:type_name -> ax.v1alpha1.PermissionRequestEvent
 	16, // 22: ax.v1alpha1.Event.permission_response:type_name -> ax.v1alpha1.PermissionResponseEvent
 	0,  // 23: ax.v1alpha1.StatusEvent.status:type_name -> ax.v1alpha1.Status
 	25, // 24: ax.v1alpha1.StatusEvent.agent:type_name -> ax.v1alpha1.AgentRef
 	5,  // 25: ax.v1alpha1.StatusEvent.usage:type_name -> ax.v1alpha1.Usage
-	5,  // 26: ax.v1alpha1.ResultEvent.usage:type_name -> ax.v1alpha1.Usage
-	6,  // 27: ax.v1alpha1.PermissionRequestEvent.request:type_name -> ax.v1alpha1.PermissionRequest
-	2,  // 28: ax.v1alpha1.PermissionResponseEvent.decision:type_name -> ax.v1alpha1.PermissionDecision
-	25, // 29: ax.v1alpha1.SendRequest.agent:type_name -> ax.v1alpha1.AgentRef
+	6,  // 26: ax.v1alpha1.PermissionRequestEvent.request:type_name -> ax.v1alpha1.PermissionRequest
+	2,  // 27: ax.v1alpha1.PermissionResponseEvent.decision:type_name -> ax.v1alpha1.PermissionDecision
+	25, // 28: ax.v1alpha1.SendRequest.agent:type_name -> ax.v1alpha1.AgentRef
+	9,  // 29: ax.v1alpha1.SendRequest.input:type_name -> ax.v1alpha1.InputEvent
 	1,  // 30: ax.v1alpha1.SendRequest.permission_mode:type_name -> ax.v1alpha1.PermissionMode
 	2,  // 31: ax.v1alpha1.AnswerPermissionRequest.decision:type_name -> ax.v1alpha1.PermissionDecision
 	0,  // 32: ax.v1alpha1.CompactionResponse.status:type_name -> ax.v1alpha1.Status
@@ -2066,11 +2051,11 @@ func file_pkg_apis_v1alpha1_agent_service_proto_init() {
 	file_pkg_apis_v1alpha1_agent_proto_init()
 	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[4].OneofWrappers = []any{
 		(*Event_Status)(nil),
-		(*Event_Text)(nil),
+		(*Event_Input)(nil),
+		(*Event_Output)(nil),
 		(*Event_Thinking)(nil),
 		(*Event_ToolUse)(nil),
 		(*Event_ToolResult)(nil),
-		(*Event_Result)(nil),
 		(*Event_Error)(nil),
 		(*Event_PermissionRequest)(nil),
 		(*Event_PermissionResponse)(nil),
