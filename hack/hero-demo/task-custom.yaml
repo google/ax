@@ -46,7 +46,7 @@ spec:
         touch "$AX_WORKSPACE/first-run"
         sleep 300
       fi
-      python3 -m unittest discover -s "$AX_WORKSPACE/app" -p "test_*.py" > "$AX_OUTPUT_FILE" 2>&1
+      python3 -m unittest discover -v -s "$AX_WORKSPACE/app" -p "test_*.py" > "$AX_OUTPUT_FILE" 2>&1
       status=$?
       cat "$AX_OUTPUT_FILE"
       echo "$status" > "$AX_WORKSPACE/.ax/hero-demo-exit-code.tmp"

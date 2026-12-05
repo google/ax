@@ -18,9 +18,13 @@
 #               linux/amd64 and linux/arm64 and pushes them to
 #               ghcr.io/google/ax/<image>:<tag>.
 #   2. release: builds the ax CLI, renders deploy/ax-server.yaml with
-#               ax-server and the runner volume pinned by digest, and
-#               publishes the GitHub release with generated notes and those
-#               files attached.
+#               ax-server and the runner volume pinned by digest, verifies
+#               install.sh, and publishes the GitHub release with generated
+#               notes and those files attached.
+#   3. verify-release: installs the published release via install.sh, runs
+#                      zero-flag ax local start and ax install on Kind, applies
+#                      the release manifests, and runs tasks against the
+#                      published ghcr.io/google/ax images.
 #
 # The highest stable tag also moves :latest; a prerelease never does.
 #
@@ -39,7 +43,7 @@ on:
     # rejects anything but vMAJOR.MINOR.PATCH[-PRERELEASE] before publishing.
     tags: ['v[0-9]+.[0-9]+.[0-9]+*']
   pull_request:
-    branches: [ main ]
+    branches: [ main, 'release-[0-9]+.[0-9]+' ]
     paths:
     - '.github/workflows/release.yml'
     - 'hack/release/**'
@@ -109,7 +113,7 @@ jobs:
       runner_volume_image: ${{ steps.publish.outputs.AX_RUNNER_VOLUME_REF }}
     steps:
     - name: Checkout
-      uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ env.REF }}
         # publish-images.sh reads every tag to decide whether to move :latest.
@@ -117,7 +121,7 @@ jobs:
         persist-credentials: false
 
     - name: Set up Go
-      uses: actions/setup-go@f111f3307d8850f501ac008e886eec1fd1932a34 # v5.3.0
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version-file: go.mod
         # This job can write packages, so it restores no cache another
@@ -198,7 +202,7 @@ jobs:
       contents: write
     steps:
     - name: Checkout
-      uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ env.REF }}
         # create-release.sh reads every tag to pick the notes start and Latest.
@@ -206,7 +210,7 @@ jobs:
         persist-credentials: false
 
     - name: Set up Go
-      uses: actions/setup-go@f111f3307d8850f501ac008e886eec1fd1932a34 # v5.3.0
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version-file: go.mod
         cache: false
@@ -232,6 +236,23 @@ jobs:
           "${AX_SERVER_IMAGE}" "${AX_RUNNER_IMAGE}" "${AX_RUNNER_VOLUME_REF}" > bin/release/images.env
         hack/release/render-manifests.sh bin/release
 
+    - name: Verify install.sh
+      run: |
+        dir="$(mktemp -d)"
+        out="$(AX_RELEASE_BASE_URL="file://${PWD}/bin/release" AX_INSTALL_DIR="${dir}" sh bin/release/install.sh)"
+        printf '%s\n' "${out}"
+        [[ "$("${dir}/ax" version)" == "ax version ${TAG} "* ]]
+        source bin/release/images.env
+        for img in "${AX_SERVER_IMAGE}" "${AX_RUNNER_IMAGE}" "${AX_RUNNER_VOLUME_REF}"; do
+          grep -Fq "${img}" <<< "${out}"
+        done
+        for cmd in local install; do
+          help="$("${dir}/ax" "${cmd}" --help)"
+          [[ "${help}" != *"(required,"* ]]
+          grep -Fq "@${AX_SERVER_IMAGE##*@}" <<< "${help}"
+          grep -Fq "@${AX_RUNNER_VOLUME_REF##*@}" <<< "${help}"
+        done
+
     - name: Publish release
       if: env.DRY_RUN != 'true'
       env:
@@ -241,3 +262,21 @@ jobs:
     - name: List release assets (dry run)
       if: env.DRY_RUN == 'true'
       run: ls -l bin/release && cat bin/release/images.env
+
+  verify-release:
+    name: Verify published release
+    needs: release
+    if: github.repository == 'google/ax' && github.event_name != 'pull_request' && inputs.dry_run != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ env.REF }}
+        persist-credentials: false
+
+    - name: Verify published release on Kind
+      run: AX_VERSION="${TAG}" ./hack/test-local-install.sh

@@ -25,6 +25,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/ax/internal/install/executil"
 	"gopkg.in/yaml.v3"
@@ -116,6 +117,50 @@ func TestKindProviderUpCreatesCluster(t *testing.T) {
 	}
 	if !sawProxyARP || !sawSetContext {
 		t.Fatalf("missing expected calls (proxyARP=%v, setContext=%v)", sawProxyARP, sawSetContext)
+	}
+}
+
+// A node that was just started (`ax local start` after `ax local stop`)
+// refuses the first request: its API server has not loaded RBAC yet.
+func TestKindProviderWaitNodesReadyRetries(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		timeout   time.Duration
+		retry     time.Duration
+		wantErr   bool
+		wantCalls int
+		wantFirst string // --timeout of the first kubectl wait
+	}{
+		// The retry is long enough for the time left to drop by a second.
+		{name: "refused once", timeout: 2 * time.Minute, retry: 600 * time.Millisecond, wantCalls: 2, wantFirst: "--timeout=120s"},
+		// kubectl wait takes a negative --timeout to mean "wait for a week".
+		{name: "no time left", timeout: 0, wantErr: true, wantCalls: 1, wantFirst: "--timeout=1s"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rr := &recordedRunner{}
+			rr.runFn = func(executil.Spec) (executil.Result, error) {
+				if len(rr.calls) == 1 {
+					return executil.Result{}, errors.New(`nodes is forbidden: User "kubernetes-admin" cannot list resource "nodes"`)
+				}
+				return executil.Result{}, nil
+			}
+
+			p := NewKindProvider(rr, &bytes.Buffer{})
+			err := p.waitNodesReady(context.Background(), "kubectl", "ax-local", tc.timeout, tc.retry)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("waitNodesReady: %v, wantErr %v", err, tc.wantErr)
+			}
+			var got []string
+			for _, c := range rr.calls {
+				got = append(got, c.Args[len(c.Args)-1])
+			}
+			if len(got) != tc.wantCalls || got[0] != tc.wantFirst {
+				t.Fatalf("kubectl wait ran with %q, want %d runs, the first with %q", got, tc.wantCalls, tc.wantFirst)
+			}
+			if len(got) == 2 && got[1] == got[0] {
+				t.Fatalf("the second kubectl wait got %q again, want the time that is left", got[1])
+			}
+		})
 	}
 }
 

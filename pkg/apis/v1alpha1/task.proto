@@ -28,8 +28,11 @@ message Task {
   string kind = 2;
   // +k8s:required
   ObjectMeta metadata = 3;
+  // +k8s:optional
   TaskSpec spec = 4;
   // Set by the server; ignored on input.
+  //
+  // +k8s:optional
   TaskStatus status = 5;
 }
 
@@ -48,6 +51,8 @@ message TaskSpec {
   //     WorkspaceSpec.profile, the task cold-boots and runs workspace setup in
   //     its own compute profile instead of starting from the pre-warmed
   //     snapshot.
+  //
+  // +k8s:optional
   Profile profile = 1;
 
   // Command argv; if empty, runs the resolved image's ENTRYPOINT + CMD in its WORKDIR.
@@ -60,6 +65,8 @@ message TaskSpec {
   // /workspace unless the binding sets a path, and that path is the task
   // command's working directory. A task without a workspace gets an empty
   // working directory at /workspace.
+  //
+  // +k8s:optional
   WorkspaceRef workspace = 4;
 
   // debug enables the in-container guest services (process execution and file
@@ -72,6 +79,9 @@ message TaskSpec {
   // object within 16 KiB; it does not validate or interpret it.
   // It is stored in plain text and shown by `ax get task`, so it must not
   // hold secrets.
+  //
+  // +k8s:optional
+  // +k8s:customValidation # at most 16 KiB as JSON
   google.protobuf.Struct config = 6;
 
   // Optional natural-language task goal.
@@ -82,6 +92,8 @@ message TaskSpec {
   // edits or deletes of the gateway don't change existing tasks, and binding a
   // missing gateway fails). A task without a Gateway has no external network
   // access.
+  //
+  // +k8s:optional
   GatewayRef gateway = 8;
 
   // Logical multi-turn session / conversation thread ID. Defaults to
@@ -121,6 +133,7 @@ message TaskStatus {
   // actor_uid is the current actor's Substrate UID (ate.actor.uid in telemetry).
   // Read from Substrate, never stored; empty when the actor cannot be read.
   string actor_uid = 2;
+  // +k8s:optional
   ObjectRef ate_template = 3;
   repeated Condition conditions = 4;
   TaskState state = 5;
@@ -141,6 +154,9 @@ message ListTasksRequest {
   string atespace = 1;
   // Maximum number of tasks to return; the server may return fewer. If unset,
   // at most 50 are returned. Values above 1000 are coerced to 1000.
+  //
+  // +k8s:optional
+  // +k8s:minimum=1
   int32 page_size = 2;
   // Page token from a previous ListTasks response. Leave empty for the first
   // page.
@@ -155,6 +171,7 @@ message ListTasksResponse {
 
 message CreateTaskRequest {
   // +k8s:required
+  // +k8s:customValidation # name not reserved for setup actors; a profile, or a workspace to take it from; encoded size
   Task task = 1;
 }
 

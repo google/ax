@@ -25,28 +25,6 @@ metadata:
   name: ax-server
   namespace: ax-system
 ---
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: ax-server
-rules:
-  - apiGroups: [""]
-    resources: ["secrets"]
-    verbs: ["get", "list", "watch"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: ax-server
-subjects:
-  - kind: ServiceAccount
-    name: ax-server
-    namespace: ax-system
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: ax-server
----
 # OpenTelemetry settings for ax-server, read with envFrom. Point ax-server at a
 # collector here; see docs/observability.md. On a cluster that runs Agent
 # Substrate, the endpoint can be the one in ate-system's ate-otel-config.

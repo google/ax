@@ -263,7 +263,7 @@ func TestCreateWorkspace_SetupRequiresImage(t *testing.T) {
 			Spec:     &v1alpha1.WorkspaceSpec{Setup: &v1alpha1.WorkspaceSetup{Commands: []string{"true"}}},
 		},
 	})
-	if status.Code(err) != codes.InvalidArgument || !strings.Contains(err.Error(), "spec.profile: image or ateTemplate.name is required") {
+	if status.Code(err) != codes.InvalidArgument || !strings.Contains(err.Error(), "workspace.spec.profile: Required value") {
 		t.Fatalf("CreateWorkspace(setup without image) = %v, want InvalidArgument", err)
 	}
 	if coord.calls.Load() != 0 {

@@ -772,3 +772,135 @@ func TestE2E_GatewayEgress(t *testing.T) {
 	env.mustRunAX(t, ns, "resume", "task", bound)
 	assertContains(t, "request received after the gateway was edited", received(), "Bearer e2e-token")
 }
+
+const launcherDoneManifest = `apiVersion: ax.io/v1alpha1
+kind: Workspace
+metadata:
+  name: {{.Workspace}}
+  atespace: {{.Atespace}}
+spec:
+  profile:
+    image: {{taskImage}}
+  setup:
+    {{- if .Repo }}
+    git:
+    - name: sample
+      dir: "."
+      repo: {{.Repo}}
+      ref: v1.0.0
+    {{- else }}
+    files:
+    - path: seed.txt
+      content: "launcher-seed"
+    {{- end }}
+---
+apiVersion: ax.io/v1alpha1
+kind: Task
+metadata:
+  name: {{.Task}}
+  atespace: {{.Atespace}}
+spec:
+  profile:
+    image: {{taskImage}}
+  debug: true
+  workspace:
+    name: {{.Workspace}}
+    path: {{.WorkspacePath}}
+  sessionId: {{.Session}}
+  goal:
+    text: {{.Goal}}
+`
+
+// TestE2E_LauncherDoneAcrossSuspendResume verifies that an auto-launched task
+// (spec.goal with no spec.commands) runs /usr/local/bin/ax-launcher as UID
+// 1000, records <wsPath>/.ax/launcher-done after the launcher exits 0 even
+// though ax-runner runs without CAP_DAC_OVERRIDE, restores UID 1000 ownership
+// of .ax, and does not re-run the launcher when suspended and resumed.
+func TestE2E_LauncherDoneAcrossSuspendResume(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		wsPath string
+		repo   string
+	}{
+		{name: "DefaultWorkspace", wsPath: "/workspace"},
+		{name: "GitWorkspaceCustomPath", wsPath: "/workspace/primary", repo: sampleRepo},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ns := defaultAtespace
+			ws := uniqueName("ws-launcher")
+			task := uniqueName("task-launcher")
+			env.deleteOnCleanup(t, ns, "workspace", ws)
+			env.deleteOnCleanup(t, ns, "task", task)
+
+			const (
+				goal    = "summarize-the-repo"
+				session = "session-launcher-e2e"
+			)
+			env.apply(t, ns, renderYAML(t, launcherDoneManifest, map[string]string{
+				"Workspace":     ws,
+				"WorkspacePath": tc.wsPath,
+				"Repo":          tc.repo,
+				"Task":          task,
+				"Atespace":      ns,
+				"Goal":          goal,
+				"Session":       session,
+			}))
+			env.mustRunAX(t, ns, "resume", "task", task)
+
+			axDir := tc.wsPath + "/.ax"
+			outputFile := axDir + "/output"
+			doneFile := axDir + "/launcher-done"
+			runsFile := axDir + "/e2e-launcher-runs"
+
+			// 1. Wait for the launcher to run as UID 1000 and write $AX_OUTPUT_FILE.
+			var output string
+			if err := poll(30*time.Second, 250*time.Millisecond, func() error {
+				out, err := env.runAX(ns, "ssh", task, "--", "cat", outputFile)
+				if err != nil {
+					return fmt.Errorf("%w: %s", err, out)
+				}
+				if strings.TrimSpace(out) == "" {
+					return fmt.Errorf("output file is still empty")
+				}
+				output = out
+				return nil
+			}); err != nil {
+				t.Fatalf("launcher did not write %s: %v", outputFile, err)
+			}
+			assertContains(t, "launcher output", output, "uid=1000", "goal="+goal, "session="+session)
+
+			// 2. Wait for ax-runner to record <wsPath>/.ax/launcher-done after
+			// the launcher exits 0, and hand .ax back to UID 1000.
+			if err := poll(15*time.Second, 250*time.Millisecond, func() error {
+				out, err := env.runAX(ns, "ssh", task, "--", "test", "-s", doneFile)
+				if err != nil {
+					return fmt.Errorf("%w: %s", err, out)
+				}
+				return nil
+			}); err != nil {
+				diag, _ := env.runAX(ns, "ssh", task, "--", "ls", "-la", tc.wsPath, axDir)
+				t.Fatalf("ax-runner did not record %s: %v\n%s", doneFile, err, diag)
+			}
+			if owner := strings.TrimSpace(env.ssh(t, ns, task, "stat -c '%u:%g' "+axDir)); owner != "1000:1000" {
+				t.Fatalf("owner of %s = %q, want 1000:1000", axDir, owner)
+			}
+
+			runsBefore := strings.Count(env.ssh(t, ns, task, "cat "+runsFile), "run")
+			if runsBefore != 1 {
+				t.Fatalf("launcher runs before suspend = %d, want 1", runsBefore)
+			}
+
+			// 3. Suspend and resume the task; the finished launcher must not run again.
+			env.mustRunAX(t, ns, "suspend", "task", task)
+			env.mustRunAX(t, ns, "resume", "task", task)
+
+			// Give any erroneously restarted launcher time to execute before checking.
+			time.Sleep(2 * time.Second)
+			runsAfter := strings.Count(env.ssh(t, ns, task, "cat "+runsFile), "run")
+			if runsAfter != 1 {
+				t.Fatalf("launcher ran %d times across suspend/resume, want 1", runsAfter)
+			}
+			env.ssh(t, ns, task, "test -s "+doneFile)
+		})
+	}
+}

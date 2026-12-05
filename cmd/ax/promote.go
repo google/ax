@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/google/ax/internal/tunnel"
@@ -295,8 +296,13 @@ func runPromote(serverURL, atespace string, args []string) error {
 func credentialURIs(gw *v1alpha1.Gateway) []string {
 	var uris []string
 	for _, rule := range gw.GetSpec().GetEgress() {
-		for _, header := range rule.GetHttps().GetEffects().GetReplaceHeaders() {
-			uris = append(uris, header.GetCredentialUri())
+		// The headers that an http or an https rule replaces.
+		headers := slices.Concat(rule.GetHttp().GetEffects().GetReplaceHeaders(), rule.GetHttps().GetEffects().GetReplaceHeaders())
+		for _, header := range headers {
+			// A header has either a credential URI or an actor JWT.
+			if uri := header.GetCredentialUri(); uri != "" {
+				uris = append(uris, uri)
+			}
 		}
 	}
 	return uris

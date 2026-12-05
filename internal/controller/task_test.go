@@ -76,6 +76,7 @@ type mockControlServer struct {
 	resumeActorErr    error
 	crashedActor      string
 	revertedActors    []string
+	revertErr         error
 	// createTemplateErr, when set, is returned by CreateActorTemplate to stand in
 	// for Substrate rejecting a template (for example an invalid quantity).
 	createTemplateErr     error
@@ -195,6 +196,9 @@ func (m *mockControlServer) SuspendActor(ctx context.Context, req *ateapipb.Susp
 }
 
 func (m *mockControlServer) RevertActor(_ context.Context, req *ateapipb.RevertActorRequest) (*ateapipb.RevertActorResponse, error) {
+	if m.revertErr != nil {
+		return nil, m.revertErr
+	}
 	name := req.GetActor().GetName()
 	m.revertedActors = append(m.revertedActors, name)
 	return &ateapipb.RevertActorResponse{Actor: &ateapipb.Actor{
@@ -276,7 +280,7 @@ func TestTaskManager(t *testing.T) {
 	}
 	defer client.Close()
 
-	// 3. Resume the task
+	// 3. Create and resume the task
 	manager := controller.NewTaskManager(client)
 	manager.WorkspaceReadyTimeout = 200 * time.Millisecond
 	manager.RouterURL = readyRunnerURL()
@@ -297,7 +301,10 @@ func TestTaskManager(t *testing.T) {
 		Status: &v1alpha1.TaskStatus{Actor: "not-the-task"},
 	}
 
-	if err := manager.Resume(ctx, task, nil, nil); err != nil {
+	if err := manager.Create(ctx, task, nil, nil); err != nil {
+		t.Fatalf("Create failed: %v", err)
+	}
+	if err := manager.Resume(ctx, task, nil); err != nil {
 		t.Fatalf("Resume failed: %v", err)
 	}
 
@@ -324,6 +331,27 @@ func TestTaskManager(t *testing.T) {
 	}
 	if len(mockSrv.resumedActors) != 1 || mockSrv.resumedActors[0] != "test-task" {
 		t.Errorf("expected actor 'test-task' resumed, got %v", mockSrv.resumedActors)
+	}
+
+	// 5. A crashed actor is reverted to its last snapshot before it is resumed.
+	// One that cannot be reverted, or read, is an error.
+	mockSrv.crashedActor = "test-task"
+	if err := manager.Resume(ctx, task, nil); err != nil {
+		t.Fatalf("Resume of a crashed actor failed: %v", err)
+	}
+	if len(mockSrv.revertedActors) != 1 {
+		t.Errorf("reverted actors = %v, want the crashed one", mockSrv.revertedActors)
+	}
+	mockSrv.revertErr = status.Error(codes.Internal, "substrate failure")
+	if err := manager.Resume(ctx, task, nil); err == nil {
+		t.Error("Resume succeeded although the crashed actor could not be reverted")
+	}
+	mockSrv.crashedActor, mockSrv.revertErr = "", nil
+	mockSrv.getActorFunc = func(context.Context, *ateapipb.GetActorRequest) (*ateapipb.Actor, error) {
+		return nil, status.Error(codes.Internal, "substrate failure")
+	}
+	if err := manager.Resume(ctx, task, nil); err == nil {
+		t.Error("Resume succeeded although the actor could not be read")
 	}
 }
 
@@ -358,8 +386,8 @@ func TestTaskManager_MissingImage(t *testing.T) {
 		Metadata:   &v1alpha1.ObjectMeta{Name: "no-image", Atespace: "default"},
 		Spec:       &v1alpha1.TaskSpec{},
 	}
-	if err := manager.Resume(context.Background(), task, nil, nil); err == nil {
-		t.Fatal("Resume succeeded, want an error for a task without an image")
+	if err := manager.Create(context.Background(), task, nil, nil); err == nil {
+		t.Fatal("Create succeeded, want an error for a task without an image")
 	}
 	if len(mockSrv.createdTemplates) != 0 {
 		t.Errorf("created %d ActorTemplates, want 0", len(mockSrv.createdTemplates))
@@ -370,7 +398,7 @@ func TestTaskManager_MissingImage(t *testing.T) {
 // mounted into the task's template and run from there, and that the runner
 // digest is part of the template name.
 func TestTaskManager_RunnerVolumeImage(t *testing.T) {
-	resume := func(t *testing.T, runner string) *ateapipb.ActorTemplate {
+	create := func(t *testing.T, runner string) *ateapipb.ActorTemplate {
 		t.Helper()
 		lis, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
@@ -397,8 +425,8 @@ func TestTaskManager_RunnerVolumeImage(t *testing.T) {
 			Metadata:   &v1alpha1.ObjectMeta{Name: "pure", Atespace: "default"},
 			Spec:       &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "ghcr.io/agent@sha256:a"}},
 		}
-		if err := manager.Resume(context.Background(), task, nil, nil); err != nil {
-			t.Fatalf("Resume failed: %v", err)
+		if err := manager.Create(context.Background(), task, nil, nil); err != nil {
+			t.Fatalf("Create failed: %v", err)
 		}
 		if len(mockSrv.createdTemplates) != 1 {
 			t.Fatalf("created %d templates, want 1", len(mockSrv.createdTemplates))
@@ -407,7 +435,7 @@ func TestTaskManager_RunnerVolumeImage(t *testing.T) {
 	}
 
 	const runner1 = "ghcr.io/google/ax/ax-runner-volume@sha256:r1"
-	tmpl := resume(t, runner1)
+	tmpl := create(t, runner1)
 	c := tmpl.GetContainers()[0]
 	if got, want := c.GetCommand(), v1alpha1.RunnerMountPath+"/ax-runner"; len(got) != 1 || got[0] != want {
 		t.Errorf("command = %v, want [%s]", got, want)
@@ -420,7 +448,7 @@ func TestTaskManager_RunnerVolumeImage(t *testing.T) {
 		t.Errorf("volumes = %v, want an image volume of %q", tmpl.GetVolumes(), runner1)
 	}
 
-	if other := resume(t, "ghcr.io/google/ax/ax-runner-volume@sha256:r2"); other.GetMetadata().GetName() == tmpl.GetMetadata().GetName() {
+	if other := create(t, "ghcr.io/google/ax/ax-runner-volume@sha256:r2"); other.GetMetadata().GetName() == tmpl.GetMetadata().GetName() {
 		t.Errorf("a new runner digest kept template name %q", tmpl.GetMetadata().GetName())
 	}
 }
@@ -461,18 +489,43 @@ func TestTaskManager_Suspend(t *testing.T) {
 		},
 	}
 
-	if err := manager.Suspend(ctx, task, nil, nil); err != nil {
+	if err := manager.Create(ctx, task, nil, nil); err != nil {
+		t.Fatalf("Create failed: %v", err)
+	}
+	if err := manager.Suspend(ctx, task); err != nil {
 		t.Fatalf("Suspend failed: %v", err)
 	}
 
 	if st := task.GetStatus(); st.GetState() != v1alpha1.TaskState_TASK_STATE_UNSPECIFIED {
 		t.Errorf("Suspend set state %v, want UNSPECIFIED", st.GetState())
 	}
-	if len(mockSrv.suspendedActors) != 1 || mockSrv.suspendedActors[0] != "suspend-task" {
-		t.Errorf("expected actor 'suspend-task' suspended, got %v", mockSrv.suspendedActors)
+	if len(mockSrv.suspendedActors) != 2 || mockSrv.suspendedActors[1] != "suspend-task" {
+		t.Errorf("expected actor 'suspend-task' suspended by Create and by Suspend, got %v", mockSrv.suspendedActors)
 	}
 	if len(mockSrv.resumedActors) != 0 {
 		t.Errorf("expected no actor to be resumed, got %v", mockSrv.resumedActors)
+	}
+
+	// Substrate does not suspend a crashed actor. Suspend returns that error
+	// and does not revert the actor.
+	mockSrv.crashedActor, mockSrv.suspendErr = "suspend-task", status.Error(codes.FailedPrecondition, "actor is crashed")
+	if err := manager.Suspend(ctx, task); err == nil || len(mockSrv.revertedActors) != 0 {
+		t.Errorf("Suspend of a crashed actor = %v, reverted actors %v, want an error and no revert", err, mockSrv.revertedActors)
+	}
+	mockSrv.crashedActor = ""
+
+	// Suspend and Resume act on the actor Create made. When it is gone they
+	// fail and create nothing.
+	mockSrv.deletedActors = append(mockSrv.deletedActors, "suspend-task")
+	mockSrv.suspendErr = status.Error(codes.NotFound, "actor not found")
+	if err := manager.Suspend(ctx, task); !errors.Is(err, controller.ErrActorNotFound) {
+		t.Errorf("Suspend without the actor = %v, want ErrActorNotFound", err)
+	}
+	if err := manager.Resume(ctx, task, nil); !errors.Is(err, controller.ErrActorNotFound) {
+		t.Errorf("Resume without the actor = %v, want ErrActorNotFound", err)
+	}
+	if len(mockSrv.createdActors) != 1 {
+		t.Errorf("created actors = %v, want only the one Create made", mockSrv.createdActors)
 	}
 }
 
@@ -512,10 +565,10 @@ func TestTaskManager_GatewayRules(t *testing.T) {
 	}
 
 	unbound := newTask("unbound-task")
-	if err := manager.Suspend(ctx, unbound, nil, nil); err != nil {
-		t.Fatalf("Suspend failed: %v", err)
+	if err := manager.Create(ctx, unbound, nil, nil); err != nil {
+		t.Fatalf("Create failed: %v", err)
 	}
-	if err := manager.Resume(ctx, unbound, nil, nil); err != nil {
+	if err := manager.Resume(ctx, unbound, nil); err != nil {
 		t.Fatalf("Resume failed: %v", err)
 	}
 	if n := mockSrv.egressPolicyCalls; n != 0 {
@@ -530,11 +583,19 @@ func TestTaskManager_GatewayRules(t *testing.T) {
 	}
 	bound := newTask("bound-task")
 	bound.Spec.Gateway = &v1alpha1.GatewayRef{Name: "gw"}
-	if err := manager.Suspend(ctx, bound, nil, gw); err != nil {
-		t.Fatalf("Suspend failed: %v", err)
+	if err := manager.Create(ctx, bound, nil, gw); err != nil {
+		t.Fatalf("Create failed: %v", err)
 	}
 	if n := len(mockSrv.createdEgressPolicies); n != 1 {
 		t.Fatalf("created %d egress policies for a task that binds a gateway, want 1", n)
+	}
+	// The rules are bound when the task is created, not when it is resumed.
+	calls := mockSrv.egressPolicyCalls
+	if err := manager.Resume(ctx, bound, nil); err != nil {
+		t.Fatalf("Resume failed: %v", err)
+	}
+	if n := mockSrv.egressPolicyCalls - calls; n != 0 {
+		t.Fatalf("Resume made %d egress policy calls, want none", n)
 	}
 	req := mockSrv.createdEgressPolicies[0]
 	if actor, policy := req.GetActor(), req.GetEgressPolicy(); actor.GetAtespace() != "default" || actor.GetName() != "bound-task" ||
@@ -584,11 +645,11 @@ func TestTaskManager_SuspendError(t *testing.T) {
 	}
 	before := proto.Clone(task.Status).(*v1alpha1.TaskStatus)
 
-	if err := manager.Suspend(ctx, task, nil, nil); err == nil {
-		t.Fatal("expected Suspend to return an error when SuspendActor fails")
+	if err := manager.Create(ctx, task, nil, nil); err == nil {
+		t.Fatal("expected Create to return an error when SuspendActor fails")
 	}
 	if !proto.Equal(task.Status, before) {
-		t.Errorf("Suspend changed the status after SuspendActor failed:\n got: %v\nwant: %v", task.Status, before)
+		t.Errorf("Create changed the status after SuspendActor failed:\n got: %v\nwant: %v", task.Status, before)
 	}
 }
 
@@ -636,9 +697,9 @@ func TestTaskManager_TemplateCreationFailed(t *testing.T) {
 		},
 	}
 
-	err = manager.Resume(ctx, task, nil, nil)
+	err = manager.Create(ctx, task, nil, nil)
 	if err == nil {
-		t.Fatal("expected Resume to fail when the ActorTemplate cannot be created")
+		t.Fatal("expected Create to fail when the ActorTemplate cannot be created")
 	}
 	if !strings.Contains(err.Error(), "must be pinned by digest") {
 		t.Errorf("expected error to carry the Substrate message, got %v", err)
@@ -695,8 +756,8 @@ func TestTaskManager_TemplateCreationTransient(t *testing.T) {
 		Spec: &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "ghcr.io/my-org/my-agent@sha256:0000000000000000000000000000000000000000000000000000000000000000"}},
 	}
 
-	if err := manager.Resume(ctx, task, nil, nil); !substrate.IsTransientError(err) {
-		t.Fatalf("Resume on a transient template failure = %v, want a transient error", err)
+	if err := manager.Create(ctx, task, nil, nil); !substrate.IsTransientError(err) {
+		t.Fatalf("Create on a transient template failure = %v, want a transient error", err)
 	}
 	if len(mockSrv.createdActors) != 0 {
 		t.Errorf("expected no actor to be created, got %v", mockSrv.createdActors)
@@ -757,23 +818,27 @@ func TestTaskManager_WorkspaceReady(t *testing.T) {
 		Spec: &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "ghcr.io/agent@sha256:a"}},
 	}
 
+	if err := manager.Create(ctx, task, nil, nil); err != nil {
+		t.Fatalf("Create failed: %v", err)
+	}
+
 	// Case 1: The runner took the task but its workspace is not set up within
 	// the timeout -> the resume succeeds with WorkspaceReady=False.
-	if err := manager.Resume(ctx, task, nil, nil); err != nil {
+	if err := manager.Resume(ctx, task, nil); err != nil {
 		t.Fatalf("Resume failed: %v", err)
 	}
 	assertCondition(t, task, "WorkspaceReady", "False", v1alpha1.ReasonInitializing)
 
 	// Case 2: Worker readyz endpoint succeeds -> WorkspaceReady=True.
 	workspaceDone.Store(true)
-	if err := manager.Resume(ctx, task, nil, nil); err != nil {
+	if err := manager.Resume(ctx, task, nil); err != nil {
 		t.Fatalf("Resume with ready worker failed: %v", err)
 	}
 	assertCondition(t, task, "WorkspaceReady", "True", v1alpha1.ReasonSetupComplete)
 
 	// Case 3: Suspending the task -> the workspace was already initialized, so
 	// WorkspaceReady stays True.
-	if err := manager.Suspend(ctx, task, nil, nil); err != nil {
+	if err := manager.Suspend(ctx, task); err != nil {
 		t.Fatalf("Suspend failed: %v", err)
 	}
 	assertCondition(t, task, "WorkspaceReady", "True", v1alpha1.ReasonSetupComplete)
@@ -781,7 +846,7 @@ func TestTaskManager_WorkspaceReady(t *testing.T) {
 	// Case 4: The runner cannot be reached, so the task is never pushed -> the
 	// resume fails with a transient error and WorkspaceReady is left alone.
 	manager.RouterURL = "http://127.0.0.1:1"
-	err = manager.Resume(ctx, task, nil, nil)
+	err = manager.Resume(ctx, task, nil)
 	if err == nil || !substrate.IsTransientError(err) {
 		t.Fatalf("Resume with an unreachable runner = %v, want a transient error", err)
 	}
@@ -794,15 +859,15 @@ func TestTaskManager_WorkspaceReady(t *testing.T) {
 	// A command-only change reuses the same profile template (the task is
 	// pushed to the runner on resume), while an image change creates a new one.
 	task.Spec.Commands = []string{"python3", "agent.py"}
-	if err := manager.Resume(ctx, task, nil, nil); err != nil {
-		t.Fatalf("Resume with changed command failed: %v", err)
+	if err := manager.Create(ctx, task, nil, nil); err != nil {
+		t.Fatalf("Create with changed command failed: %v", err)
 	}
 	if got := len(mockSrv.actorTemplates); got != 1 {
 		t.Errorf("command change left %d templates, want 1", got)
 	}
 	task.Spec.Profile = &v1alpha1.Profile{Image: "example.com/other:v2"}
-	if err := manager.Resume(ctx, task, nil, nil); err != nil {
-		t.Fatalf("Resume with changed image failed: %v", err)
+	if err := manager.Create(ctx, task, nil, nil); err != nil {
+		t.Fatalf("Create with changed image failed: %v", err)
 	}
 	if got := len(mockSrv.actorTemplates); got != 2 {
 		t.Errorf("image change left %d templates, want 2", got)
@@ -865,7 +930,10 @@ func TestTaskManager_ResumeTaskPush(t *testing.T) {
 	// The runner holds another task: Resume fails.
 	pushCode.Store(http.StatusConflict)
 	task := newTask("rejected")
-	if err := manager.Resume(ctx, task, ws, nil); err == nil {
+	if err := manager.Create(ctx, task, ws, nil); err != nil {
+		t.Fatalf("Create failed: %v", err)
+	}
+	if err := manager.Resume(ctx, task, ws); err == nil {
 		t.Fatal("Resume succeeded although the runner rejected the task")
 	}
 	body, _ := pushed.Load().(string)
@@ -877,7 +945,10 @@ func TestTaskManager_ResumeTaskPush(t *testing.T) {
 	pushCode.Store(http.StatusAccepted)
 	checkCode.Store(http.StatusInternalServerError)
 	task = newTask("setup-fails")
-	if err := manager.Resume(ctx, task, ws, nil); err != nil {
+	if err := manager.Create(ctx, task, ws, nil); err != nil {
+		t.Fatalf("Create failed: %v", err)
+	}
+	if err := manager.Resume(ctx, task, ws); err != nil {
 		t.Fatalf("Resume failed: %v", err)
 	}
 	assertCondition(t, task, "WorkspaceReady", "False", v1alpha1.WorkspaceReasonSetupFailed)
@@ -889,12 +960,15 @@ func TestTaskManager_ResumeTaskPush(t *testing.T) {
 	// resume: the workspace is ready, so the resume fails.
 	checkCode.Store(http.StatusOK)
 	task = newTask("restart-fails")
-	if err := manager.Resume(ctx, task, ws, nil); err != nil {
+	if err := manager.Create(ctx, task, ws, nil); err != nil {
+		t.Fatalf("Create failed: %v", err)
+	}
+	if err := manager.Resume(ctx, task, ws); err != nil {
 		t.Fatalf("Resume failed: %v", err)
 	}
 	assertCondition(t, task, "WorkspaceReady", "True", v1alpha1.ReasonSetupComplete)
 	checkCode.Store(http.StatusInternalServerError)
-	err = manager.Resume(ctx, task, ws, nil)
+	err = manager.Resume(ctx, task, ws)
 	if err == nil || !strings.Contains(err.Error(), "git clone failed") {
 		t.Fatalf("Resume = %v, want the runner's reason for not starting the task", err)
 	}
@@ -987,7 +1061,10 @@ func TestTaskManager_ResumeCommandCannotStart(t *testing.T) {
 				{Type: v1alpha1.ConditionWorkspaceReady, Status: "True", Reason: v1alpha1.ReasonSetupComplete},
 			}}
 		}
-		return task, manager.Resume(context.Background(), task, nil, nil)
+		if err := manager.Create(context.Background(), task, nil, nil); err != nil {
+			t.Fatalf("Create failed: %v", err)
+		}
+		return task, manager.Resume(context.Background(), task, nil)
 	}
 	typo := []string{"ax-no-such-command", "agent.py"}
 
@@ -1073,8 +1150,8 @@ func TestTaskManager_ResourceLimits(t *testing.T) {
 		},
 	}
 
-	if err := manager.Suspend(ctx, task, nil, nil); err != nil {
-		t.Fatalf("Suspend failed: %v", err)
+	if err := manager.Create(ctx, task, nil, nil); err != nil {
+		t.Fatalf("Create failed: %v", err)
 	}
 	if len(mockSrv.createdTemplates) != 1 {
 		t.Fatalf("created %d templates, want 1", len(mockSrv.createdTemplates))
@@ -1090,8 +1167,8 @@ func TestTaskManager_ResourceLimits(t *testing.T) {
 	// Raising a limit is a launch configuration change and must provision a new
 	// template, under a new name, carrying the new value.
 	task.Spec.Profile.Resources.Limits.Memory = "8Gi"
-	if err := manager.Suspend(ctx, task, nil, nil); err != nil {
-		t.Fatalf("Suspend with changed limits failed: %v", err)
+	if err := manager.Create(ctx, task, nil, nil); err != nil {
+		t.Fatalf("Create with changed limits failed: %v", err)
 	}
 	if len(mockSrv.createdTemplates) != 2 {
 		t.Fatalf("limits change left %d templates, want 2", len(mockSrv.createdTemplates))
@@ -1112,8 +1189,8 @@ func TestTaskManager_ResourceLimits(t *testing.T) {
 		Metadata:   &v1alpha1.ObjectMeta{Name: "plain-task", Atespace: "default"},
 		Spec:       &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "ghrc.io/my-org/my-image"}},
 	}
-	if err := manager.Suspend(ctx, plain, nil, nil); err != nil {
-		t.Fatalf("Suspend of task without limits failed: %v", err)
+	if err := manager.Create(ctx, plain, nil, nil); err != nil {
+		t.Fatalf("Create of task without limits failed: %v", err)
 	}
 	wantDefault := &ateapipb.ResourceRequirements{Limits: &ateapipb.Resources{
 		CpuMillicores: substrate.DefaultCPUMillicores,
@@ -1173,13 +1250,13 @@ func TestTaskManager_ResourceLimitsFailurePaths(t *testing.T) {
 			{Limits: &v1alpha1.ResourceList{Memory: "-4Gi"}},
 		} {
 			task := newTask("bad-limits", reqs)
-			if err := manager.Suspend(ctx, task, nil, nil); err == nil {
-				t.Errorf("Suspend(%v) succeeded, want error", reqs)
+			if err := manager.Create(ctx, task, nil, nil); err == nil {
+				t.Errorf("Create(%v) succeeded, want error", reqs)
 			}
 		}
-		if len(mockSrv.createdTemplates) != 0 || len(mockSrv.createdActors) != 0 || len(mockSrv.resumedActors) != 0 {
-			t.Errorf("invalid limits reached Substrate: templates=%d actors=%v resumed=%v",
-				len(mockSrv.createdTemplates), mockSrv.createdActors, mockSrv.resumedActors)
+		if len(mockSrv.createdAtespaces) != 0 || len(mockSrv.createdTemplates) != 0 || len(mockSrv.createdActors) != 0 || len(mockSrv.resumedActors) != 0 {
+			t.Errorf("invalid limits reached Substrate: atespaces=%v templates=%d actors=%v resumed=%v",
+				mockSrv.createdAtespaces, len(mockSrv.createdTemplates), mockSrv.createdActors, mockSrv.resumedActors)
 		}
 	})
 
@@ -1192,8 +1269,8 @@ func TestTaskManager_ResourceLimitsFailurePaths(t *testing.T) {
 		task := newTask("rejected-limits", &v1alpha1.ResourcesSpec{
 			Limits: &v1alpha1.ResourceList{Cpu: "2", Memory: "4Gi"},
 		})
-		if err := manager.Suspend(ctx, task, nil, nil); err == nil {
-			t.Fatal("Suspend succeeded although the template with limits was rejected")
+		if err := manager.Create(ctx, task, nil, nil); err == nil {
+			t.Fatal("Create succeeded although the template with limits was rejected")
 		}
 		if len(mockSrv.createdActors) != 0 || len(mockSrv.resumedActors) != 0 {
 			t.Errorf("task ran on a fallback template without its limits: actors=%v resumed=%v", mockSrv.createdActors, mockSrv.resumedActors)
@@ -1207,8 +1284,8 @@ func TestTaskManager_ResourceLimitsFailurePaths(t *testing.T) {
 		manager := setup(t, mockSrv)
 
 		task := newTask("no-limits", nil)
-		if err := manager.Suspend(ctx, task, nil, nil); err == nil {
-			t.Fatal("Suspend succeeded although the template was rejected")
+		if err := manager.Create(ctx, task, nil, nil); err == nil {
+			t.Fatal("Create succeeded although the template was rejected")
 		}
 		// Falling back would run a different image than the task asked for, so the
 		// template error is terminal regardless of whether limits are set (#366).
@@ -1436,8 +1513,8 @@ func TestTaskManager_TransientSubstrateUnavailable(t *testing.T) {
 		Metadata: &v1alpha1.ObjectMeta{Name: "transient-atespace"},
 		Spec:     &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "ghrc.io/my-org/my-image"}},
 	}
-	if err := manager.Suspend(ctx, task, nil, nil); !substrate.IsTransientError(err) {
-		t.Fatalf("Suspend when EnsureAtespace fails = %v, want a transient error", err)
+	if err := manager.Create(ctx, task, nil, nil); !substrate.IsTransientError(err) {
+		t.Fatalf("Create when EnsureAtespace fails = %v, want a transient error", err)
 	}
 	mockSrv.createAtespaceErr = nil
 
@@ -1447,8 +1524,8 @@ func TestTaskManager_TransientSubstrateUnavailable(t *testing.T) {
 		Metadata: &v1alpha1.ObjectMeta{Name: "transient-actor"},
 		Spec:     &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "ghrc.io/my-org/my-image"}},
 	}
-	if err := manager.Suspend(ctx, task2, nil, nil); !substrate.IsTransientError(err) {
-		t.Fatalf("Suspend when EnsureActor fails = %v, want a transient error", err)
+	if err := manager.Create(ctx, task2, nil, nil); !substrate.IsTransientError(err) {
+		t.Fatalf("Create when EnsureActor fails = %v, want a transient error", err)
 	}
 	mockSrv.createActorErr = nil
 
@@ -1459,13 +1536,16 @@ func TestTaskManager_TransientSubstrateUnavailable(t *testing.T) {
 		Metadata: &v1alpha1.ObjectMeta{Name: "transient-resume"},
 		Spec:     &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "ghrc.io/my-org/my-image"}},
 	}
-	if err := manager.Resume(ctx, task3, nil, nil); !substrate.IsTransientError(err) {
+	if err := manager.Create(ctx, task3, nil, nil); err != nil {
+		t.Fatalf("Create failed: %v", err)
+	}
+	if err := manager.Resume(ctx, task3, nil); !substrate.IsTransientError(err) {
 		t.Fatalf("Resume when ResumeActor fails = %v, want a transient error", err)
 	}
 
 	// Recovery on retry:
 	mockSrv.resumeActorErr = nil
-	if err := manager.Resume(ctx, task3, nil, nil); err != nil {
+	if err := manager.Resume(ctx, task3, nil); err != nil {
 		t.Fatalf("expected Resume to succeed after Substrate recovers, got %v", err)
 	}
 	if len(mockSrv.resumedActors) != 1 || mockSrv.resumedActors[0] != "transient-resume" {
@@ -1478,8 +1558,8 @@ func TestTaskManager_TransientSubstrateUnavailable(t *testing.T) {
 		Metadata: &v1alpha1.ObjectMeta{Name: "permanent-actor-err"},
 		Spec:     &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "ghrc.io/my-org/my-image"}},
 	}
-	if err := manager.Suspend(ctx, task4, nil, nil); err == nil || substrate.IsTransientError(err) {
-		t.Fatalf("Suspend on InvalidArgument = %v, want an error that is not transient", err)
+	if err := manager.Create(ctx, task4, nil, nil); err == nil || substrate.IsTransientError(err) {
+		t.Fatalf("Create on InvalidArgument = %v, want an error that is not transient", err)
 	}
 	mockSrv.createActorErr = nil
 }
@@ -1512,8 +1592,8 @@ func TestTaskManager_ATETemplate(t *testing.T) {
 		Metadata: &v1alpha1.ObjectMeta{Name: "tpl-task", Atespace: "default"},
 		Spec:     &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{AteTemplate: &v1alpha1.ObjectRef{Name: "custom-base"}}},
 	}
-	if err := manager.Suspend(ctx, task, nil, nil); err != nil {
-		t.Fatalf("Suspend failed: %v", err)
+	if err := manager.Create(ctx, task, nil, nil); err != nil {
+		t.Fatalf("Create failed: %v", err)
 	}
 	if got := task.GetStatus().GetAteTemplate(); got.GetName() != "custom-base" || got.GetAtespace() != "default" {
 		t.Errorf("AteTemplate = %v, want {Name: custom-base, Atespace: default}", got)
@@ -1535,8 +1615,8 @@ func TestTaskManager_ATETemplate(t *testing.T) {
 		Metadata: &v1alpha1.ObjectMeta{Name: "cross-tpl-task", Atespace: "default"},
 		Spec:     &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{AteTemplate: &v1alpha1.ObjectRef{Name: "custom-base", Atespace: "shared"}}},
 	}
-	if err := manager.Suspend(ctx, crossTask, nil, nil); err != nil {
-		t.Fatalf("Suspend with ateTemplate.atespace failed: %v", err)
+	if err := manager.Create(ctx, crossTask, nil, nil); err != nil {
+		t.Fatalf("Create with ateTemplate.atespace failed: %v", err)
 	}
 	wantRef := &ateapipb.ObjectRef{Atespace: "shared", Name: "custom-base"}
 	if len(mockSrv.templateRefs) != 1 || !proto.Equal(mockSrv.templateRefs[0], wantRef) {
@@ -1592,8 +1672,8 @@ func TestTaskManager_WorkspaceProfilePrecedence(t *testing.T) {
 		Metadata: &v1alpha1.ObjectMeta{Name: "inherited-task", Atespace: "default"},
 		Spec:     &v1alpha1.TaskSpec{Workspace: &v1alpha1.WorkspaceRef{Name: "warm-ws"}},
 	}
-	if err := manager.Suspend(ctx, inheritedTask, ws, nil); err != nil {
-		t.Fatalf("Suspend(inheritedTask) failed: %v", err)
+	if err := manager.Create(ctx, inheritedTask, ws, nil); err != nil {
+		t.Fatalf("Create(inheritedTask) failed: %v", err)
 	}
 	if len(mockSrv.createdTemplates) != 1 {
 		t.Fatalf("createdTemplates = %d, want 1", len(mockSrv.createdTemplates))
@@ -1624,8 +1704,8 @@ func TestTaskManager_WorkspaceProfilePrecedence(t *testing.T) {
 			},
 		},
 	}
-	if err := manager.Suspend(ctx, resourcesOnlyTask, ws, nil); err != nil {
-		t.Fatalf("Suspend(resourcesOnlyTask) failed: %v", err)
+	if err := manager.Create(ctx, resourcesOnlyTask, ws, nil); err != nil {
+		t.Fatalf("Create(resourcesOnlyTask) failed: %v", err)
 	}
 	if len(mockSrv.createdTemplates) != 2 {
 		t.Fatalf("createdTemplates = %d, want 2", len(mockSrv.createdTemplates))
@@ -1660,8 +1740,8 @@ func TestTaskManager_WorkspaceProfilePrecedence(t *testing.T) {
 			},
 		},
 	}
-	if err := manager.Suspend(ctx, taskOverTplWs, wsWithTpl, nil); err != nil {
-		t.Fatalf("Suspend(taskOverTplWs) failed: %v", err)
+	if err := manager.Create(ctx, taskOverTplWs, wsWithTpl, nil); err != nil {
+		t.Fatalf("Create(taskOverTplWs) failed: %v", err)
 	}
 	if len(mockSrv.createdTemplates) != 3 {
 		t.Fatalf("createdTemplates = %d, want 3", len(mockSrv.createdTemplates))

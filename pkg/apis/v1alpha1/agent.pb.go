@@ -121,14 +121,20 @@ type AgentSpec struct {
 	Description string `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
 	// Workspace the agent works in, in the agent's atespace. An agent without
 	// a workspace works without files.
+	//
+	// +k8s:optional
 	Workspace *WorkspaceRef `protobuf:"bytes,3,opt,name=workspace,proto3" json:"workspace,omitempty"`
 	// Model the agent uses, configured inline with the same fields as a Model's
 	// spec.
+	//
 	// +k8s:required
+	// +k8s:customValidation # provider and model are set
 	Model *ModelSpec `protobuf:"bytes,5,opt,name=model,proto3" json:"model,omitempty"`
 	// Gateway whose rules allow the agent's external network traffic, in the
 	// agent's atespace. An agent without a gateway has no external network
 	// access.
+	//
+	// +k8s:optional
 	Gateway       *GatewayRef `protobuf:"bytes,6,opt,name=gateway,proto3" json:"gateway,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

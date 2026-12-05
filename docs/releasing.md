@@ -1,16 +1,20 @@
 # Releasing AX
 
 Pushing a `vX.Y.Z` or `vX.Y.Z-PRERELEASE` tag publishes a release.
-[`.github/workflows/release.yml`](../.github/workflows/release.yml) runs two
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) runs three
 jobs:
 
 1. **images** builds `ax-server`, `ax-runner`, and `ax-runner-volume` for
    `linux/amd64` and `linux/arm64` and pushes them as
    `ghcr.io/google/ax/<image>:<tag>`.
 2. **release** builds the `ax` CLI, renders the install manifests with
-   `ax-server` and the runner volume pinned by digest, and publishes the
-   GitHub release with them attached. The release notes list the digest-pinned
-   `ax-runner` image for `spec.profile.image`.
+   `ax-server` and the runner volume pinned by digest, verifies `install.sh`,
+   and publishes the GitHub release with them attached. The release notes list
+   the digest-pinned `ax-runner` image for `spec.profile.image`.
+3. **verify-release** installs the published release via `install.sh`, runs
+   `ax local start` and `ax install` on Kind with no image flags, applies the
+   release's `postgres.yaml` and `ax-server.yaml` manifests, and runs
+   `examples/simple.yaml` and a task against the published images.
 
 If the images job fails, no release is created. Every run's image digests are
 in its job summary.

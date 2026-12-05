@@ -42,6 +42,9 @@ func (s *Server) GetGateway(ctx context.Context, req *v1alpha1.GetGatewayRequest
 }
 
 func (s *Server) ListGateways(ctx context.Context, req *v1alpha1.ListGatewaysRequest) (*v1alpha1.ListGatewaysResponse, error) {
+	if errs := apivalidation.ValidateListGatewaysRequest(ctx, req); len(errs) > 0 {
+		return nil, status.Error(codes.InvalidArgument, errs.ToAggregate().Error())
+	}
 	atespace := req.GetAtespace()
 	offset, size, err := pageStart(atespace, req.GetPageSize(), req.GetPageToken())
 	if err != nil {
@@ -130,7 +133,7 @@ func (s *Server) DeleteGateway(ctx context.Context, req *v1alpha1.DeleteGatewayR
 		}
 		return nil, status.Errorf(codes.Internal, "getting gateway: %v", err)
 	}
-	task, err := s.findTask(ctx, atespace, func(spec *v1alpha1.TaskSpec) bool { return spec.GetGateway().GetName() == gwName })
+	task, err := s.findTaskByGateway(ctx, atespace, gwName)
 	if err != nil {
 		return nil, err
 	}

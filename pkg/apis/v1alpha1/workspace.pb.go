@@ -38,9 +38,13 @@ const (
 // WorkspaceRef binds a Task to a Workspace in the same atespace.
 type WorkspaceRef struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// +k8s:required
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// Optional mount / working directory path inside the sandbox.
 	// Defaults to "/workspace" when omitted.
+	//
+	// +k8s:optional
+	// +k8s:format=ax-absolute-path
 	Path          string `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -97,8 +101,9 @@ type Workspace struct {
 	ApiVersion string                 `protobuf:"bytes,1,opt,name=api_version,json=apiVersion,proto3" json:"api_version,omitempty"`
 	Kind       string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
 	// +k8s:required
-	Metadata *ObjectMeta    `protobuf:"bytes,3,opt,name=metadata,proto3" json:"metadata,omitempty"`
-	Spec     *WorkspaceSpec `protobuf:"bytes,4,opt,name=spec,proto3" json:"spec,omitempty"`
+	Metadata *ObjectMeta `protobuf:"bytes,3,opt,name=metadata,proto3" json:"metadata,omitempty"`
+	// +k8s:optional
+	Spec *WorkspaceSpec `protobuf:"bytes,4,opt,name=spec,proto3" json:"spec,omitempty"`
 	// Set by the server; ignored on input.
 	Status        *WorkspaceStatus `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -186,9 +191,13 @@ type WorkspaceSpec struct {
 	// TaskSpec.profile: if a Task sets its own profile and it differs from
 	// WorkspaceSpec.profile, the Task uses its own profile as-is and cold-boots
 	// workspace setup rather than starting from the pre-warmed snapshot.
+	//
+	// +k8s:optional
 	Profile *Profile `protobuf:"bytes,2,opt,name=profile,proto3" json:"profile,omitempty"`
 	// Setup steps executed once in a setup actor and captured into the workspace
 	// snapshot.
+	//
+	// +k8s:optional
 	Setup         *WorkspaceSetup `protobuf:"bytes,3,opt,name=setup,proto3" json:"setup,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -251,10 +260,16 @@ type WorkspaceSetup struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Git repositories cloned during setup. On task wakeup from a snapshot, the
 	// runner fetches remote refs to keep HEAD fresh.
+	//
+	// +k8s:optional
 	Git []*GitRepo `protobuf:"bytes,1,rep,name=git,proto3" json:"git,omitempty"`
 	// Small inline files written relative to the workspace root (e.g. AGENTS.md).
+	//
+	// +k8s:optional
 	Files []*File `protobuf:"bytes,2,rep,name=files,proto3" json:"files,omitempty"`
 	// Skills fetched from registries into /workspace/.ax/skills/.
+	//
+	// +k8s:optional
 	Skills *SkillsConfig `protobuf:"bytes,3,opt,name=skills,proto3" json:"skills,omitempty"`
 	// Deterministic dependency installation commands executed in order
 	// (e.g. "npm ci", "pip install -r requirements.txt", "go mod download").
@@ -262,6 +277,8 @@ type WorkspaceSetup struct {
 	// Optional Gateway granted ONLY to the temporary setup actor during pre-warm
 	// (e.g. private git repo credentials, package registries). Task actors never
 	// inherit setup.gateway and must explicitly bind their own gateway.
+	//
+	// +k8s:optional
 	Gateway       *GatewayRef `protobuf:"bytes,5,opt,name=gateway,proto3" json:"gateway,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -334,14 +351,28 @@ func (x *WorkspaceSetup) GetGateway() *GatewayRef {
 
 type GitRepo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// +k8s:optional
+	// +k8s:customValidation # a relative path below the workspace root
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// HTTPS repository URL (SSH is unsupported through the egress gateway).
+	//
+	// +k8s:required
+	// +k8s:format=ax-git-argument
+	// +k8s:customValidation # not blank, not an SSH URL
 	Repo string `protobuf:"bytes,2,opt,name=repo,proto3" json:"repo,omitempty"`
 	// Checkout directory relative to the workspace root (defaults to "." when set
 	// explicitly, or derived from name / repo URL when omitted).
-	Dir   string `protobuf:"bytes,3,opt,name=dir,proto3" json:"dir,omitempty"`
-	Depth int32  `protobuf:"varint,4,opt,name=depth,proto3" json:"depth,omitempty"`
+	//
+	// +k8s:optional
+	// +k8s:customValidation # a relative path within the workspace root
+	Dir string `protobuf:"bytes,3,opt,name=dir,proto3" json:"dir,omitempty"`
+	// +k8s:optional
+	// +k8s:minimum=0
+	Depth int32 `protobuf:"varint,4,opt,name=depth,proto3" json:"depth,omitempty"`
 	// Target branch, tag, or commit SHA to check out (defaults to "main").
+	//
+	// +k8s:optional
+	// +k8s:format=ax-git-argument
 	Ref           string `protobuf:"bytes,5,opt,name=ref,proto3" json:"ref,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -413,9 +444,11 @@ func (x *GitRepo) GetRef() string {
 }
 
 type File struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
-	Content       string                 `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// +k8s:required
+	// +k8s:customValidation # a relative path of a file within the workspace root
+	Path          string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Content       string `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -658,6 +691,9 @@ type SkillsConfig struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Registries []*SkillRegistry       `protobuf:"bytes,1,rep,name=registries,proto3" json:"registries,omitempty"`
 	// Optional destination path; defaults to <workspace>/.ax/skills when omitted.
+	//
+	// +k8s:optional
+	// +k8s:customValidation # absolute, or a relative path within the workspace root
 	Path          string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -888,6 +924,9 @@ type ListWorkspacesRequest struct {
 	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
 	// Maximum number of workspaces to return; the server may return fewer. If unset,
 	// at most 50 are returned. Values above 1000 are coerced to 1000.
+	//
+	// +k8s:optional
+	// +k8s:minimum=1
 	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// Page token from a previous ListWorkspaces response. Leave empty for the first
 	// page.
@@ -1004,6 +1043,7 @@ func (x *ListWorkspacesResponse) GetNextPageToken() string {
 type CreateWorkspaceRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// +k8s:required
+	// +k8s:customValidation # setup steps need a profile
 	Workspace     *Workspace `protobuf:"bytes,1,opt,name=workspace,proto3" json:"workspace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

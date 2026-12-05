@@ -31,6 +31,9 @@ RUN mkdir -p /workspace /tmp/sample-src && \
     git clone --bare /tmp/sample-src /opt/ax-e2e-sample-repo.git && \
     rm -rf /tmp/sample-src
 
+COPY test/e2e/ax-launcher /usr/local/bin/ax-launcher
+RUN chmod 0755 /usr/local/bin/ax-launcher
+
 WORKDIR /workspace
 EXPOSE 80
 ENTRYPOINT ["/usr/local/bin/ax-runner"]

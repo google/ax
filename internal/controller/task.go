@@ -31,6 +31,7 @@ import (
 	"github.com/google/ax/internal/apivalidation"
 	"github.com/google/ax/internal/substrate"
 	"github.com/google/ax/pkg/apis/v1alpha1"
+	ateapipb "go.ate.dev/substrate/api/ateapi/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -160,8 +161,8 @@ func (m *TaskManager) ensureSubstrateResources(ctx context.Context, task *v1alph
 	// Resource limits are enforced by the template, so they are checked here as
 	// well as at apply time: a task must never run without limits it asked for.
 	if effective.GetAteTemplate().GetName() == "" {
-		if err := apivalidation.ValidateResources(effective.GetResources()); err != nil {
-			return fmt.Errorf("validating resources: %w", err)
+		if errs := apivalidation.ValidateResources(ctx, effective.GetResources()); len(errs) > 0 {
+			return fmt.Errorf("validating resources: %w", errs.ToAggregate())
 		}
 	}
 
@@ -210,7 +211,7 @@ func (m *TaskManager) ensureSubstrateResources(ctx context.Context, task *v1alph
 	if len(task.Spec.Commands) > 0 && len(task.Status.ResolvedArgv) == 0 {
 		task.Status.ResolvedArgv = slices.Clone(task.Spec.Commands)
 	}
-	if usesDefaultWorkspacePath && m.WorkspaceManager != nil && m.WorkspaceManager.PrewarmEnabled() && !conditionTrue(task, v1alpha1.ConditionWorkspaceReady) {
+	if usesDefaultWorkspacePath && m.WorkspaceManager != nil && m.WorkspaceManager.PrewarmEnabled() {
 		msg := "Workspace requires no setup"
 		if sourceTag != "" {
 			msg = fmt.Sprintf("Workspace seeded from snapshot tag %s", sourceTag)
@@ -231,11 +232,7 @@ func (m *TaskManager) bindGateway(ctx context.Context, task *v1alpha1.Task, gw *
 	atespace, actorName := task.Metadata.Atespace, task.Metadata.Name
 	_, err := m.client.GetActorEgressPolicy(ctx, atespace, actorName)
 	if status.Code(err) == codes.NotFound {
-		if gw == nil {
-			err = fmt.Errorf("not available in atespace %q", atespace)
-		} else {
-			err = m.client.EnsureActorEgressPolicy(ctx, atespace, actorName, gw.GetSpec().GetEgress())
-		}
+		err = m.client.EnsureActorEgressPolicy(ctx, atespace, actorName, gw.GetSpec().GetEgress())
 	}
 	if err != nil {
 		return fmt.Errorf("binding gateway %q: %w", gwName, err)
@@ -243,10 +240,11 @@ func (m *TaskManager) bindGateway(ctx context.Context, task *v1alpha1.Task, gw *
 	return nil
 }
 
-// Suspend runs ensureSubstrateResources, suspends the task's actor, and then
-// runs bindGateway, so the actor is suspended even when bindGateway fails. A
-// failure to suspend the actor is returned without changing the task's status.
-func (m *TaskManager) Suspend(ctx context.Context, task *v1alpha1.Task, ws *v1alpha1.Workspace, gw *v1alpha1.Gateway) error {
+// Create provisions a new task: it runs ensureSubstrateResources, suspends the
+// task's actor, and then runs bindGateway, so the actor is suspended even when
+// bindGateway fails. A failure to suspend the actor is returned without
+// changing the task's status. Suspend and Resume act on the actor it creates.
+func (m *TaskManager) Create(ctx context.Context, task *v1alpha1.Task, ws *v1alpha1.Workspace, gw *v1alpha1.Gateway) error {
 	var prevStatus *v1alpha1.TaskStatus
 	if task.GetStatus() != nil {
 		prevStatus = proto.Clone(task.Status).(*v1alpha1.TaskStatus)
@@ -264,11 +262,50 @@ func (m *TaskManager) Suspend(ctx context.Context, task *v1alpha1.Task, ws *v1al
 		task.Status.AteTemplate = prevStatus.GetAteTemplate()
 		return err
 	}
+	slog.Info("task successfully created", "name", task.Metadata.Name, "actor", actorName)
+	return nil
+}
+
+// ErrActorNotFound reports that a task's actor no longer exists on Substrate.
+var ErrActorNotFound = errors.New("the task's actor no longer exists on Substrate; delete the task and create it again")
+
+// Suspend suspends the task's actor. It fails with ErrActorNotFound when the
+// actor no longer exists. Unlike Resume, it does not revert a crashed actor.
+func (m *TaskManager) Suspend(ctx context.Context, task *v1alpha1.Task) error {
+	atespace, actorName := task.Metadata.Atespace, task.Metadata.Name
+	slog.Info("suspending actor on Substrate", "actor", actorName)
+	err := m.client.SuspendActor(ctx, atespace, actorName)
+	if status.Code(err) == codes.NotFound {
+		return ErrActorNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("suspending actor: %w", err)
+	}
 	slog.Info("task successfully suspended", "name", task.Metadata.Name, "actor", actorName)
 	return nil
 }
 
-// Resume runs ensureSubstrateResources and bindGateway, resumes the task's
+// recoverActor reverts the task's actor to its last snapshot when it has
+// crashed. It fails with ErrActorNotFound when the actor no longer exists.
+func (m *TaskManager) recoverActor(ctx context.Context, atespace, actorName string) error {
+	actor, err := m.client.GetActor(ctx, atespace, actorName)
+	if status.Code(err) == codes.NotFound {
+		return ErrActorNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("reading actor: %w", err)
+	}
+	if actor.GetStatus().GetState() != ateapipb.ActorState_ACTOR_STATE_CRASHED {
+		return nil
+	}
+	slog.Warn("actor is crashed, reverting it to its last snapshot", "actor", actorName)
+	if _, err := m.client.RevertActor(ctx, atespace, actorName); err != nil {
+		return fmt.Errorf("reverting crashed actor: %w", err)
+	}
+	return nil
+}
+
+// Resume reverts a crashed actor to its last snapshot, resumes the task's
 // actor, pushes the task to its runner (v1alpha1.RunnerTaskPath), and waits up
 // to WorkspaceReadyTimeout for the runner to set up the task's workspace and
 // start the task, recording the result in the WorkspaceReady condition. A
@@ -276,14 +313,11 @@ func (m *TaskManager) Suspend(ctx context.Context, task *v1alpha1.Task, ws *v1al
 // (substrate.IsTransientError): the task is not running, and resuming again
 // repeats the push. A runner that accepted the task and is still working when
 // the wait ends is not an error.
-func (m *TaskManager) Resume(ctx context.Context, task *v1alpha1.Task, ws *v1alpha1.Workspace, gw *v1alpha1.Gateway) error {
-	if err := m.ensureSubstrateResources(ctx, task, ws); err != nil {
-		return err
-	}
-	if err := m.bindGateway(ctx, task, gw); err != nil {
-		return err
-	}
+func (m *TaskManager) Resume(ctx context.Context, task *v1alpha1.Task, ws *v1alpha1.Workspace) error {
 	atespace, actorName := task.Metadata.Atespace, task.Metadata.Name
+	if err := m.recoverActor(ctx, atespace, actorName); err != nil {
+		return err
+	}
 
 	// Resume the Actor to activate container execution.
 	slog.Info("resuming actor on Substrate worker", "actor", actorName)

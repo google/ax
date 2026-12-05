@@ -142,6 +142,9 @@ func (s *Server) GetTask(ctx context.Context, req *v1alpha1.GetTaskRequest) (*v1
 }
 
 func (s *Server) ListTasks(ctx context.Context, req *v1alpha1.ListTasksRequest) (*v1alpha1.ListTasksResponse, error) {
+	if errs := apivalidation.ValidateListTasksRequest(ctx, req); len(errs) > 0 {
+		return nil, status.Error(codes.InvalidArgument, errs.ToAggregate().Error())
+	}
 	atespace := req.GetAtespace()
 	offset, size, err := pageStart(atespace, req.GetPageSize(), req.GetPageToken())
 	if err != nil {
@@ -160,6 +163,11 @@ func (s *Server) CreateTask(ctx context.Context, req *v1alpha1.CreateTaskRequest
 	if req == nil {
 		return nil, status.Error(codes.InvalidArgument, "task required")
 	}
+	// status is server-assigned; always ignore any client-supplied value. It
+	// is cleared first, so validation does not check it.
+	if req.Task != nil { // otherwise validation will flag it
+		req.Task.Status = nil
+	}
 	// Validate the request, including the object within it.
 	if errs := apivalidation.ValidateCreateTaskRequest(ctx, req); len(errs) > 0 {
 		return nil, status.Error(codes.InvalidArgument, errs.ToAggregate().Error())
@@ -168,10 +176,9 @@ func (s *Server) CreateTask(ctx context.Context, req *v1alpha1.CreateTaskRequest
 	if task.Metadata == nil {
 		task.Metadata = &v1alpha1.ObjectMeta{}
 	}
-	// metadata.uid, the timestamps, and status are server-assigned; always
-	// ignore any client-supplied value.
+	// metadata.uid and the timestamps are server-assigned; always ignore any
+	// client-supplied value.
 	task.Metadata.Uid, task.Metadata.CreateTime, task.Metadata.DeleteTime = "", nil, nil
-	task.Status = nil
 	atespace := atespaceOrDefault(task.Metadata.Atespace)
 	task.Metadata.Atespace = atespace
 	taskName := task.Metadata.GetName()
@@ -238,7 +245,7 @@ func (s *Server) CreateTask(ctx context.Context, req *v1alpha1.CreateTaskRequest
 	}
 
 	// New tasks start suspended.
-	if err := s.taskManager.Suspend(ctx, task, workspace, gateway); err != nil {
+	if err := s.taskManager.Create(ctx, task, workspace, gateway); err != nil {
 		slog.Error("provisioning task on substrate failed", "atespace", atespace, "task", taskName, "error", err)
 		s.deleteFailedCreate(ctx, task)
 		return nil, substrateError(err, "provisioning task on substrate")
@@ -358,15 +365,7 @@ func (s *Server) SuspendTask(ctx context.Context, req *v1alpha1.SuspendTaskReque
 	if task.Status == nil {
 		task.Status = &v1alpha1.TaskStatus{}
 	}
-	ws, err := s.fetchWorkspace(ctx, atespace, task)
-	if err != nil {
-		return nil, err
-	}
-	gw, err := s.fetchGateway(ctx, atespace, task)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.taskManager.Suspend(ctx, task, ws, gw); err != nil {
+	if err := s.taskManager.Suspend(ctx, task); err != nil {
 		return nil, substrateError(err, "suspending task on substrate")
 	}
 	if err := s.clearStoredTaskState(ctx, task); err != nil {
@@ -398,11 +397,7 @@ func (s *Server) ResumeTask(ctx context.Context, req *v1alpha1.ResumeTaskRequest
 	if err != nil {
 		return nil, err
 	}
-	gw, err := s.fetchGateway(ctx, atespace, task)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.taskManager.Resume(ctx, task, ws, gw); err != nil {
+	if err := s.taskManager.Resume(ctx, task, ws); err != nil {
 		slog.Error("resuming task on substrate failed", "atespace", atespace, "task", req.Name, "error", err)
 		return nil, substrateError(err, "resuming task on substrate")
 	}
@@ -438,11 +433,15 @@ func (s *Server) clearStoredTaskState(ctx context.Context, task *v1alpha1.Task) 
 }
 
 // substrateError returns err from Substrate as a gRPC status error prefixed
-// with msg: Unavailable if a retry may fix it (substrate.IsTransientError), and
-// Internal otherwise.
+// with msg: FailedPrecondition if the task's actor no longer exists,
+// Unavailable if a retry may fix it (substrate.IsTransientError), and Internal
+// otherwise.
 func substrateError(err error, msg string) error {
 	code := codes.Internal
-	if substrate.IsTransientError(err) {
+	switch {
+	case errors.Is(err, controller.ErrActorNotFound):
+		code = codes.FailedPrecondition
+	case substrate.IsTransientError(err):
 		code = codes.Unavailable
 	}
 	return status.Errorf(code, "%s: %v", msg, err)
@@ -516,23 +515,30 @@ func (s *Server) listTasks(ctx context.Context, atespace string, limit, offset i
 	return tasks, nil
 }
 
-// findTask returns the name of a task in atespace whose spec match accepts, or
-// "" when there is none.
-func (s *Server) findTask(ctx context.Context, atespace string, match func(*v1alpha1.TaskSpec) bool) (string, error) {
-	for offset := int64(0); ; offset += maxPageSize {
-		tasks, err := s.store.ListTasks(ctx, atespace, maxPageSize, offset)
-		if err != nil {
-			return "", status.Errorf(codes.Internal, "listing tasks: %v", err)
-		}
-		for _, t := range tasks {
-			if match(t.GetSpec()) {
-				return t.GetMetadata().GetName(), nil
-			}
-		}
-		if len(tasks) < maxPageSize {
-			return "", nil
-		}
+// findTaskByWorkspace returns the name of a task in atespace binding workspace,
+// or "" when there is none.
+func (s *Server) findTaskByWorkspace(ctx context.Context, atespace, workspace string) (string, error) {
+	names, err := s.store.ListTaskNamesByWorkspace(ctx, atespace, workspace, 1)
+	if err != nil {
+		return "", status.Errorf(codes.Internal, "listing tasks: %v", err)
 	}
+	if len(names) == 0 {
+		return "", nil
+	}
+	return names[0], nil
+}
+
+// findTaskByGateway returns the name of a task in atespace binding gateway,
+// or "" when there is none.
+func (s *Server) findTaskByGateway(ctx context.Context, atespace, gateway string) (string, error) {
+	names, err := s.store.ListTaskNamesByGateway(ctx, atespace, gateway, 1)
+	if err != nil {
+		return "", status.Errorf(codes.Internal, "listing tasks: %v", err)
+	}
+	if len(names) == 0 {
+		return "", nil
+	}
+	return names[0], nil
 }
 
 // saveTask stores task without its Substrate-owned status. task is not modified.
@@ -735,23 +741,6 @@ func (s *Server) fetchWorkspace(ctx context.Context, atespace string, task *v1al
 	return ws, nil
 }
 
-// fetchGateway loads the Gateway the task binds, or nil when the task binds
-// none or the Gateway does not exist.
-func (s *Server) fetchGateway(ctx context.Context, atespace string, task *v1alpha1.Task) (*v1alpha1.Gateway, error) {
-	name := task.GetSpec().GetGateway().GetName()
-	if name == "" {
-		return nil, nil
-	}
-	gw, err := s.store.GetGateway(ctx, atespace, name)
-	if errors.Is(err, store.ErrNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, status.Errorf(codes.Internal, "getting gateway %q: %v", name, err)
-	}
-	return gw, nil
-}
-
 // --- Models ---
 
 func (s *Server) GetModel(ctx context.Context, req *v1alpha1.GetModelRequest) (*v1alpha1.Model, error) {
@@ -770,6 +759,9 @@ func (s *Server) GetModel(ctx context.Context, req *v1alpha1.GetModelRequest) (*
 }
 
 func (s *Server) ListModels(ctx context.Context, req *v1alpha1.ListModelsRequest) (*v1alpha1.ListModelsResponse, error) {
+	if errs := apivalidation.ValidateListModelsRequest(ctx, req); len(errs) > 0 {
+		return nil, status.Error(codes.InvalidArgument, errs.ToAggregate().Error())
+	}
 	atespace := req.GetAtespace()
 	offset, size, err := pageStart(atespace, req.GetPageSize(), req.GetPageToken())
 	if err != nil {
@@ -875,9 +867,6 @@ type pageToken struct {
 // An unset page size is defaultPageSize, and one above maxPageSize is coerced
 // down to it.
 func pageStart(atespace string, pageSize int32, token string) (offset, size int64, err error) {
-	if pageSize < 0 {
-		return 0, 0, status.Error(codes.InvalidArgument, "page_size must not be negative")
-	}
 	size = min(int64(pageSize), maxPageSize)
 	if size == 0 {
 		size = defaultPageSize

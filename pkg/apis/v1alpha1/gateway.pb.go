@@ -38,8 +38,10 @@ const (
 
 // GatewayRef binds a Task to at most one Gateway in the same atespace.
 type GatewayRef struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// +k8s:required
+	// +k8s:format=k8s-short-name
+	Name          string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -90,7 +92,8 @@ type Gateway struct {
 	ApiVersion string                 `protobuf:"bytes,1,opt,name=api_version,json=apiVersion,proto3" json:"api_version,omitempty"`
 	Kind       string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
 	// +k8s:required
-	Metadata      *ObjectMeta  `protobuf:"bytes,3,opt,name=metadata,proto3" json:"metadata,omitempty"`
+	Metadata *ObjectMeta `protobuf:"bytes,3,opt,name=metadata,proto3" json:"metadata,omitempty"`
+	// +k8s:optional
 	Spec          *GatewaySpec `protobuf:"bytes,4,opt,name=spec,proto3" json:"spec,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -157,7 +160,7 @@ func (x *Gateway) GetSpec() *GatewaySpec {
 type GatewaySpec struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Outbound allowlist rules imported directly from Agent Substrate's
-	// ateapi.v1 (http, https with effects.replace_headers, tls_passthrough).
+	// ateapi.v1 (http and https with effects.replace_headers, tls_passthrough).
 	// Copied into the bound task actor's EgressPolicy at task creation; later
 	// edits or deletes of the Gateway do not change existing tasks.
 	//
@@ -167,7 +170,9 @@ type GatewaySpec struct {
 	// ingress model. Once settled, GatewaySpec will import Substrate's ingress
 	// proto directly.
 	//
-	// +k8s:eachVal=+k8s:opaqueType # a Substrate type, validated by hand
+	// +k8s:optional
+	// +k8s:eachVal=+k8s:opaqueType # a Substrate type
+	// +k8s:customValidation # one kind per rule, no hostname or credential that AX denies, ports on passthrough
 	Egress        []*v1.EgressRule `protobuf:"bytes,1,rep,name=egress,proto3" json:"egress,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -267,6 +272,9 @@ type ListGatewaysRequest struct {
 	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
 	// Maximum number of gateways to return; the server may return fewer. If unset,
 	// at most 50 are returned. Values above 1000 are coerced to 1000.
+	//
+	// +k8s:optional
+	// +k8s:minimum=1
 	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// Page token from a previous ListGateways response. Leave empty for the first
 	// page.

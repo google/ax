@@ -202,3 +202,93 @@ func TestAgentCRUD(t *testing.T) {
 func TestExecutions(t *testing.T) {
 	storetest.TestExecutions(t, memory.NewStore())
 }
+
+func TestListTaskNamesByWorkspaceAndGateway(t *testing.T) {
+	ctx := t.Context()
+	s := memory.NewStore()
+
+	tasks := []*v1alpha1.Task{
+		{
+			Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "t-b"},
+			Spec: &v1alpha1.TaskSpec{
+				Workspace: &v1alpha1.WorkspaceRef{Name: "ws-1"},
+				Gateway:   &v1alpha1.GatewayRef{Name: "gw-1"},
+			},
+		},
+		{
+			Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "t-a"},
+			Spec: &v1alpha1.TaskSpec{
+				Workspace: &v1alpha1.WorkspaceRef{Name: "ws-1"},
+			},
+		},
+		{
+			Metadata: &v1alpha1.ObjectMeta{Atespace: "ns2", Name: "t-other"},
+			Spec: &v1alpha1.TaskSpec{
+				Workspace: &v1alpha1.WorkspaceRef{Name: "ws-1"},
+				Gateway:   &v1alpha1.GatewayRef{Name: "gw-1"},
+			},
+		},
+		{
+			Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "t-unbound"},
+			Spec:     &v1alpha1.TaskSpec{},
+		},
+	}
+	for _, task := range tasks {
+		if err := s.SaveTask(ctx, task); err != nil {
+			t.Fatalf("SaveTask(%s): %v", task.Metadata.Name, err)
+		}
+	}
+
+	// All matching tasks in ns1, no limit.
+	got, err := s.ListTaskNamesByWorkspace(ctx, "ns1", "ws-1", 0)
+	if err != nil || !slices.Equal(got, []string{"t-a", "t-b"}) {
+		t.Fatalf("ListTaskNamesByWorkspace(ns1, ws-1, 0) = %v, %v; want [t-a t-b]", got, err)
+	}
+
+	// limit=1 caps results.
+	got, err = s.ListTaskNamesByWorkspace(ctx, "ns1", "ws-1", 1)
+	if err != nil || !slices.Equal(got, []string{"t-a"}) {
+		t.Fatalf("ListTaskNamesByWorkspace(ns1, ws-1, 1) = %v, %v; want [t-a]", got, err)
+	}
+
+	// Gateway index isolates by atespace.
+	got, err = s.ListTaskNamesByGateway(ctx, "ns1", "gw-1", 0)
+	if err != nil || !slices.Equal(got, []string{"t-b"}) {
+		t.Fatalf("ListTaskNamesByGateway(ns1, gw-1, 0) = %v, %v; want [t-b]", got, err)
+	}
+
+	// Empty target returns no results.
+	got, err = s.ListTaskNamesByWorkspace(ctx, "ns1", "", 0)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("ListTaskNamesByWorkspace(empty) = %v, %v; want empty", got, err)
+	}
+
+	// Re-saving a task updates the index.
+	if err := s.SaveTask(ctx, &v1alpha1.Task{
+		Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "t-a"},
+		Spec:     &v1alpha1.TaskSpec{Workspace: &v1alpha1.WorkspaceRef{Name: "ws-2"}},
+	}); err != nil {
+		t.Fatalf("SaveTask(rebind): %v", err)
+	}
+	got, err = s.ListTaskNamesByWorkspace(ctx, "ns1", "ws-1", 0)
+	if err != nil || !slices.Equal(got, []string{"t-b"}) {
+		t.Fatalf("after rebind, ws-1 = %v, %v; want [t-b]", got, err)
+	}
+	got, err = s.ListTaskNamesByWorkspace(ctx, "ns1", "ws-2", 0)
+	if err != nil || !slices.Equal(got, []string{"t-a"}) {
+		t.Fatalf("after rebind, ws-2 = %v, %v; want [t-a]", got, err)
+	}
+
+	// Deleting a task removes it from both indexes.
+	if err := s.DeleteTask(ctx, "ns1", "t-b"); err != nil {
+		t.Fatalf("DeleteTask: %v", err)
+	}
+	got, err = s.ListTaskNamesByWorkspace(ctx, "ns1", "ws-1", 0)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("after delete, ws-1 = %v, %v; want empty", got, err)
+	}
+	got, err = s.ListTaskNamesByGateway(ctx, "ns1", "gw-1", 0)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("after delete, gw-1 = %v, %v; want empty", got, err)
+	}
+}

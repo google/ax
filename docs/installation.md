@@ -42,10 +42,15 @@ changing the documented baseline or publishing an AX release.
   Control API, atenet router, a `gvisor-default` SandboxConfig, ready gVisor
   WorkerPool capacity, and writable snapshot storage; see
   [Substrate setup](#substrate-setup) for Kubernetes and worker requirements.
-- Kubernetes permissions to deploy AX, inspect services/pods and logs, and
-  create `pods/portforward` connections in both `ax-system` and `ate-system`.
-  For router mTLS, the CLI also needs to list ClusterTrustBundles and create,
-  get, and delete PodCertificateRequests in `ax-system`.
+- Kubernetes permissions to install AX: create and label the AX namespace
+  (`ax-system` by default), deploy AX workloads in it, and read and patch
+  `ate-system` resources (`ate-api-server`, `atenet-router`, and, if present,
+  `k8s-credential-provider` Deployments and the
+  `k8s-credential-provider-namespace-policy` ConfigMap). For runtime CLI use,
+  the caller also needs to inspect services/pods and logs, create
+  `pods/portforward` connections in `ax-system` and `ate-system`, list
+  ClusterTrustBundles, and create, get, and delete PodCertificateRequests in
+  `ax-system`.
 - A default StorageClass that can provision the PostgreSQL **10 GiB ReadWriteOnce**
   volume, or an equivalent pre-provisioned volume.
 - A container registry you can push to and the cluster can pull from. Configure

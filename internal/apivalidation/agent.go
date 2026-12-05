@@ -16,9 +16,6 @@ package apivalidation
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"strings"
 
 	"github.com/google/ax/pkg/apis/v1alpha1"
 	"k8s.io/apimachinery/pkg/api/operation"
@@ -28,11 +25,7 @@ import (
 func ValidateCreateAgentRequest(ctx context.Context, req *v1alpha1.CreateAgentRequest) field.ErrorList {
 	// Call the generated validation.
 	op := operation.Operation{Type: operation.Create}
-	errs := Validate_CreateAgentRequest(ctx, op, nil, req, nil)
-	if len(errs) > 0 {
-		return errs
-	}
-	return toErrorList(field.NewPath("agent"), validateAgent(req.Agent))
+	return Validate_CreateAgentRequest(ctx, op, nil, req, nil)
 }
 
 func ValidateUpdateAgentRequest(ctx context.Context, req *v1alpha1.UpdateAgentRequest) field.ErrorList {
@@ -41,30 +34,19 @@ func ValidateUpdateAgentRequest(ctx context.Context, req *v1alpha1.UpdateAgentRe
 	// the existence of a "current" value, which we do not have. This is
 	// validating the request itself.
 	op := operation.Operation{Type: operation.Create}
-	errs := Validate_UpdateAgentRequest(ctx, op, nil, req, nil)
-	if len(errs) > 0 {
-		return errs
-	}
-	return toErrorList(field.NewPath("agent"), validateAgent(req.Agent))
+	return Validate_UpdateAgentRequest(ctx, op, nil, req, nil)
 }
 
-// validateAgent checks the fields that the generated validation only requires
-// to be present. The referenced Workspace and Gateway need not exist yet.
-func validateAgent(a *v1alpha1.Agent) error {
-	spec := a.GetSpec()
-	if ws := spec.GetWorkspace(); ws != nil {
-		if err := ValidateName(ws.GetName()); err != nil {
-			return fmt.Errorf("spec.workspace.name: invalid value %q: %w", ws.GetName(), err)
-		}
-		if p := ws.GetPath(); p != "" && !strings.HasPrefix(p, "/") {
-			return fmt.Errorf("spec.workspace: path %q must be absolute", p)
-		}
+// ValidateCustom_AgentSpec_Model requires the provider and model of an
+// agent's inline model. ModelSpec leaves them untagged because a Model
+// resource does not require them.
+func ValidateCustom_AgentSpec_Model(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ *v1alpha1.ModelSpec) field.ErrorList {
+	var errs field.ErrorList
+	if value.GetProvider() == "" {
+		errs = append(errs, field.Required(fldPath.Child("provider"), ""))
 	}
-	if spec.GetModel().GetProvider() == "" {
-		return errors.New("spec.model.provider: must not be empty")
+	if value.GetModel() == "" {
+		errs = append(errs, field.Required(fldPath.Child("model"), ""))
 	}
-	if spec.GetModel().GetModel() == "" {
-		return errors.New("spec.model.model: must not be empty")
-	}
-	return validateGatewayRef("spec.gateway", spec.GetGateway())
+	return errs
 }

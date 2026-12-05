@@ -138,6 +138,12 @@ func TestRunPromote(t *testing.T) {
 				Header:        "Authorization",
 				CredentialUri: "ate-secret://k8s.io/default/ax-system/demo-token/token",
 			}}},
+		}}, {Http: &ateapipb.HttpRule{
+			Hostnames: []string{"llm.example.com"},
+			Effects: &ateapipb.HttpRuleEffects{ReplaceHeaders: []*ateapipb.CredentialHeader{
+				{Header: "X-Api-Key", CredentialUri: "ate-secret://k8s.io/default/ax-system/demo-token/key"},
+				{Header: "Authorization", ActorJwt: &ateapipb.ActorJwtSource{Audiences: []string{"llm"}, ExpirationSeconds: 300}},
+			}},
 		}}}},
 	}
 	ws := &v1alpha1.Workspace{
@@ -163,14 +169,19 @@ func TestRunPromote(t *testing.T) {
 	if err := source.store.SaveTask(t.Context(), task); err != nil {
 		t.Fatal(err)
 	}
+	// The task is saved without CreateTask, which would have made its actor.
+	source.sub.SetActor(&ateapipb.Actor{
+		Metadata: &ateapipb.ResourceMetadata{Atespace: "dev", Name: "demo"},
+		Status:   &ateapipb.ActorStatus{State: ateapipb.ActorState_ACTOR_STATE_SUSPENDED},
+	})
 	if _, err := source.srv.ResumeTask(t.Context(), &v1alpha1.ResumeTaskRequest{Atespace: "dev", Name: "demo"}); err != nil {
 		t.Fatal(err)
 	}
 
 	// 1. A target that has none of the three gets them, in the task's atespace,
-	// and runs the task. The source is only read. A note names the credential
-	// the new gateway injects, which is not copied.
-	const note = "Note: the target must provide the credentials that gateway demo-gw injects: ate-secret://k8s.io/default/ax-system/demo-token/token\n"
+	// and runs the task. The source is only read. A note names the credentials
+	// the new gateway injects, which are not copied; its actor JWT is not one.
+	const note = "Note: the target must provide the credentials that gateway demo-gw injects: ate-secret://k8s.io/default/ax-system/demo-token/token, ate-secret://k8s.io/default/ax-system/demo-token/key\n"
 	out, err := promote("--to", "remote")
 	if err != nil {
 		t.Fatalf("runPromote failed: %v", err)

@@ -1,0 +1,30 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Custom validation rules for AX.  Each new format needs an exhaustive test in
+# internal/apivalidationtest/doc.go
+formats:
+  # Absolute paths
+  - name: ax-absolute-path
+    docs: This field must be an absolute path
+    # allow optional/required to cover "" for subfields
+    pattern: (^$|^/)
+    message: must be an absolute path
+
+  # Arguments of a git command
+  - name: ax-git-argument
+    docs: This field must not start with "-" or contain a space, tab, newline or NUL character
+    # allow optional/required to cover "" for subfields
+    pattern: '(^$|^[^- \t\r\n\x00][^ \t\r\n\x00]*$)'
+    message: must not start with "-" or contain whitespace

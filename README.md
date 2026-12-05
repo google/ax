@@ -15,6 +15,15 @@ AX is a highly efficient, declarative orchestrator to run millions of autonomous
 ```yaml
 # task.yaml
 apiVersion: ax.io/v1alpha1
+kind: Gateway
+metadata:
+  name: github
+spec:
+  egress:
+    - https:
+        hostnames: ["github.com"]
+---
+apiVersion: ax.io/v1alpha1
 kind: Workspace
 metadata:
   name: golang
@@ -22,6 +31,8 @@ spec:
   profile:          # tasks that bind this workspace and omit spec.profile use it
     image: "ghcr.io/my-org/my-coding-agent@sha256:..."
   setup:
+    gateway:        # setup can reach only the hosts this Gateway allows
+      name: github
     git:
       - repo: https://github.com/golang/go.git
         ref: "my-fix"
@@ -62,7 +73,7 @@ Agents are a new kind of workload. They are neither stateless microservices nor 
 | Pre-wire Git repos, MCP servers, and skill packages so every agent starts warm | **`Workspace`** |
 | Configure which LLM the platform itself uses, with credentials from a Kubernetes secret | **`Model`** |
 | Decide which hosts an agent can reach, and inject credentials without the agent ever seeing them | **`Gateway`** |
-| Pause an idle agent and pick up exactly where it left off | `ax suspend` / `ax resume` |
+| Pause an idle agent and resume it later with its `/workspace` intact | `ax suspend` / `ax resume` |
 | Shell into a running agent to see what it is doing | `ax ssh` |
 
 Everything is expressed as `ax.io/v1alpha1` manifests and applied with a single command.
@@ -91,15 +102,13 @@ Or on an existing cluster with [Agent Substrate](https://github.com/agent-substr
 
 ```bash
 ax install
-kubectl apply -f examples/workerpool.yaml
+kubectl apply -f https://raw.githubusercontent.com/google/ax/main/examples/workerpool.yaml
 ```
 
 ### Run your first task
 
-From your ax checkout:
-
 ```bash
-ax apply -f examples/simple.yaml         # the smallest useful Task
+curl -fsSL https://raw.githubusercontent.com/google/ax/main/examples/simple.yaml | ax apply -f -
 ax resume task simple-task               # new tasks start Suspended; resume schedules the actor and starts it
 ax get tasks
 # NAME          ATESPACE   STATE     ACTOR         AGE
@@ -107,20 +116,16 @@ ax get tasks
 
 ax ssh simple-task -- ls -la /workspace  # poke around inside the sandbox
 ax suspend task simple-task              # checkpoint and pause
-ax resume task simple-task               # pick up where it left off
+ax resume task simple-task               # restart the command on the saved /workspace
 ```
 
 The first resume also waits for the workspace to initialize (cloning its git repos), so it can take a while; if the CLI gives up first, the task keeps coming up in the background — `ax get tasks` tells you where it is.
 
-Every Task runs an image pinned by digest, named by `spec.profile.image` or `spec.profile.ateTemplate.name` or inherited from its Workspace's `spec.profile`; replace the image in `examples/simple.yaml` with `$AX_TASK_IMAGE` if you built your own.
+Every Task runs an image pinned by digest, named by `spec.profile.image` or `spec.profile.ateTemplate.name` or inherited from its Workspace's `spec.profile`.
 
 ### Prebuilt agent images
 
 Ready-to-run agent images, such as Antigravity, are published from [agentexecutor/images](https://github.com/agentexecutor/images). Each image's README has a complete Gateway and Task manifest.
-
-### Tour
-
-Want a tour of AX end to end? Run [`./hack/tour.sh`](hack/tour.sh) against the current context. It walks through Tasks, Gateways, Workspaces with setup, suspend and resume, fan-out from a workspace snapshot, atespaces, and Models, and deletes everything it creates when it exits.
 
 ## Documentation
 
@@ -136,7 +141,7 @@ Want a tour of AX end to end? Run [`./hack/tour.sh`](hack/tour.sh) against the c
 | [Networking](docs/networking.md) | Reach a running task through the atenet router from the cluster, your laptop, or a gRPC client. |
 | [Observability](docs/observability.md) | Collect ax-server's logs, metrics, traces, and events, and configure where they go. |
 | [Architecture](DESIGN.md) | Understand how the control plane fits together, plus the [API reference](DESIGN.md#api-reference). |
-| [Development](docs/development.md) | Build, test, and ship changes to AX itself. |
+| [Development](docs/development.md) | Build and run AX from source, run the end-to-end tour, and test changes. |
 | [Roadmap](docs/roadmap.md) | See planned milestones across core specs, actor architecture, agentic environments, and governance. |
 
 ## CLI usage
@@ -146,7 +151,7 @@ Want a tour of AX end to end? Run [`./hack/tour.sh`](hack/tour.sh) against the c
 ### Everyday commands
 
 ```bash
-# Apply anything (multi-document YAML, file or stdin)
+# Apply anything (multi-document YAML, file, URL, or stdin)
 ax apply -f examples/simple.yaml
 
 # Tasks

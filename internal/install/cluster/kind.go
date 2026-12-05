@@ -22,6 +22,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/ax/internal/install/executil"
 	"github.com/google/ax/internal/tunnel"
@@ -147,10 +148,7 @@ func (p *KindProvider) Up(ctx context.Context, opts UpOptions) (Info, error) {
 	}
 
 	// Wait for node readiness before running node-level sysctl / registry setup.
-	if _, err := p.Runner.Run(ctx, executil.Spec{
-		Name: kubectlBin,
-		Args: []string{"--context", kubeCtx, "wait", "--for=condition=Ready", "node", "--all", "--timeout=120s"},
-	}); err != nil {
+	if err := p.waitNodesReady(ctx, kubectlBin, kubeCtx, 2*time.Minute, time.Second); err != nil {
 		return Info{}, fmt.Errorf("waiting for Kind node readiness: %w", err)
 	}
 
@@ -170,6 +168,33 @@ func (p *KindProvider) Up(ctx context.Context, opts UpOptions) (Info, error) {
 		Name:        name,
 		KubeContext: kubeCtx,
 	}, nil
+}
+
+// waitNodesReady waits up to timeout for every node to be Ready. The API server
+// of a node that was just started answers before it has loaded RBAC, and kubectl
+// wait gives up on that Forbidden, so the wait is repeated every retry.
+func (p *KindProvider) waitNodesReady(ctx context.Context, kubectlBin, kubeCtx string, timeout, retry time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		// Each attempt gets the time that is left, and at least one second:
+		// kubectl wait takes a negative --timeout to mean "wait for a week".
+		seconds := max(1, int(time.Until(deadline).Round(time.Second).Seconds()))
+		_, err := p.Runner.Run(ctx, executil.Spec{
+			Name: kubectlBin,
+			Args: []string{"--context", kubeCtx, "wait", "--for=condition=Ready", "node", "--all", fmt.Sprintf("--timeout=%ds", seconds)},
+		})
+		if err == nil {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(retry):
+		}
+	}
 }
 
 // egressProbeURL is the registry that serves Agent Substrate's images, the

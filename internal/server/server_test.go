@@ -313,37 +313,40 @@ func TestServer_ListPagination(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Each list returns the names on one page of two, and the next page token.
+	// Each list returns the names on one page, and the next page token.
 	lists := []struct {
 		kind string
-		list func(pageToken string) ([]string, string, error)
+		list func(pageSize int32, pageToken string) ([]string, string, error)
 	}{
-		{kind: "tasks", list: func(pageToken string) ([]string, string, error) {
-			resp, err := srv.ListTasks(ctx, &v1alpha1.ListTasksRequest{Atespace: "default", PageSize: 2, PageToken: pageToken})
+		{kind: "tasks", list: func(pageSize int32, pageToken string) ([]string, string, error) {
+			resp, err := srv.ListTasks(ctx, &v1alpha1.ListTasksRequest{Atespace: "default", PageSize: pageSize, PageToken: pageToken})
 			return resourceNames(resp.GetTasks()), resp.GetNextPageToken(), err
 		}},
-		{kind: "workspaces", list: func(pageToken string) ([]string, string, error) {
-			resp, err := srv.ListWorkspaces(ctx, &v1alpha1.ListWorkspacesRequest{Atespace: "default", PageSize: 2, PageToken: pageToken})
+		{kind: "workspaces", list: func(pageSize int32, pageToken string) ([]string, string, error) {
+			resp, err := srv.ListWorkspaces(ctx, &v1alpha1.ListWorkspacesRequest{Atespace: "default", PageSize: pageSize, PageToken: pageToken})
 			return resourceNames(resp.GetWorkspaces()), resp.GetNextPageToken(), err
 		}},
-		{kind: "gateways", list: func(pageToken string) ([]string, string, error) {
-			resp, err := srv.ListGateways(ctx, &v1alpha1.ListGatewaysRequest{Atespace: "default", PageSize: 2, PageToken: pageToken})
+		{kind: "gateways", list: func(pageSize int32, pageToken string) ([]string, string, error) {
+			resp, err := srv.ListGateways(ctx, &v1alpha1.ListGatewaysRequest{Atespace: "default", PageSize: pageSize, PageToken: pageToken})
 			return resourceNames(resp.GetGateways()), resp.GetNextPageToken(), err
 		}},
-		{kind: "models", list: func(pageToken string) ([]string, string, error) {
-			resp, err := srv.ListModels(ctx, &v1alpha1.ListModelsRequest{Atespace: "default", PageSize: 2, PageToken: pageToken})
+		{kind: "models", list: func(pageSize int32, pageToken string) ([]string, string, error) {
+			resp, err := srv.ListModels(ctx, &v1alpha1.ListModelsRequest{Atespace: "default", PageSize: pageSize, PageToken: pageToken})
 			return resourceNames(resp.GetModels()), resp.GetNextPageToken(), err
 		}},
 	}
 	for _, tc := range lists {
 		t.Run(tc.kind, func(t *testing.T) {
-			first, pageToken, err := tc.list("")
+			first, pageToken, err := tc.list(2, "")
 			if err != nil || !slices.Equal(first, []string{"a", "b"}) || pageToken == "" {
 				t.Fatalf("first page = (%v, %q, %v), want [a b] and a next page token", first, pageToken, err)
 			}
-			last, pageToken, err := tc.list(pageToken)
+			last, pageToken, err := tc.list(2, pageToken)
 			if err != nil || !slices.Equal(last, []string{"c", "d"}) || pageToken != "" {
 				t.Fatalf("last page = (%v, %q, %v), want [c d] and no next page token", last, pageToken, err)
+			}
+			if _, _, err := tc.list(-1, ""); status.Code(err) != codes.InvalidArgument {
+				t.Fatalf("negative page size: err = %v, want InvalidArgument", err)
 			}
 		})
 	}
@@ -368,7 +371,6 @@ func TestServer_ListPagination(t *testing.T) {
 	}{
 		{name: "default page size", atespace: "big", want: 50},
 		{name: "page size above the maximum", atespace: "big", pageSize: 5000, want: 1000},
-		{name: "negative page size", atespace: "big", pageSize: -1, wantCode: codes.InvalidArgument},
 		{name: "malformed page token", pageToken: "not a token", wantCode: codes.InvalidArgument},
 		{name: "page token of another atespace", atespace: "default", pageToken: first.GetNextPageToken(), wantCode: codes.InvalidArgument},
 		{name: "page token with a negative offset", atespace: "big", pageToken: base64.RawURLEncoding.EncodeToString([]byte(`{"atespace":"big","offset":-1}`)), wantCode: codes.InvalidArgument},
@@ -582,6 +584,14 @@ func (f *failListTasksStore) ListTasks(context.Context, string, int64, int64) ([
 	return nil, f.err
 }
 
+func (f *failListTasksStore) ListTaskNamesByWorkspace(context.Context, string, string, int64) ([]string, error) {
+	return nil, f.err
+}
+
+func (f *failListTasksStore) ListTaskNamesByGateway(context.Context, string, string, int64) ([]string, error) {
+	return nil, f.err
+}
+
 type failGetModelStore struct {
 	store.Store
 	err error
@@ -749,49 +759,16 @@ func TestServer_GatewayRulesAreCopiedOnce(t *testing.T) {
 		t.Fatalf("CreateTask error = %v, want it to name the gateway and carry Substrate's message", err)
 	}
 
-	// The actor is replaced outside AX by one that has no rules. It does not
-	// run without them.
+	// Once Substrate accepts the rules, the task is created with them.
 	sub.SetErrors(substratetest.Errors{})
 	if _, err := srv.CreateTask(ctx, create); err != nil {
 		t.Fatalf("CreateTask: %v", err)
-	}
-	actor, _ := sub.Actor("default", "task")
-	if err := sub.Client().DeleteActor(ctx, "default", "task"); err != nil {
-		t.Fatalf("DeleteActor: %v", err)
-	}
-	sub.SetActor(actor)
-	sub.SetErrors(refused)
-	if _, err := srv.ResumeTask(ctx, resume); err == nil {
-		t.Fatal("ResumeTask succeeded although the gateway's rules were refused")
-	}
-	// Resuming the task also fails while the gateway is deleted, because
-	// there are no rules to copy.
-	sub.SetErrors(substratetest.Errors{})
-	if err := mem.DeleteGateway(ctx, "default", "gw"); err != nil {
-		t.Fatalf("DeleteGateway: %v", err)
-	}
-	_, err = srv.ResumeTask(ctx, resume)
-	if msg := status.Convert(err).Message(); !strings.Contains(msg, `binding gateway "gw": not available in atespace "default"`) {
-		t.Fatalf("ResumeTask error = %v, want it to say that the gateway is not available", err)
-	}
-	if actor, _ := sub.Actor("default", "task"); actor.GetStatus().GetState() == ateapipb.ActorState_ACTOR_STATE_RUNNING {
-		t.Fatal("task is running without its gateway's rules")
-	}
-
-	// Once the gateway exists and Substrate accepts its rules, resuming copies
-	// them and starts the task.
-	saveGateway("a.example.com")
-	if _, err := srv.ResumeTask(ctx, resume); err != nil {
-		t.Fatalf("ResumeTask: %v", err)
-	}
-	if got := hostname(); got != "a.example.com" {
-		t.Fatalf("actor's rule after resume = %q, want a.example.com", got)
 	}
 
 	// From then on the task keeps these rules. Editing or deleting the gateway
 	// does not change them or stop a suspend or resume, even when Substrate
 	// would refuse the new rules.
-	sub.SetErrors(substratetest.Errors{CreateEgressPolicy: status.Error(codes.InvalidArgument, substrateMsg)})
+	sub.SetErrors(refused)
 	saveGateway("b.example.com")
 	if _, err := srv.SuspendTask(ctx, suspend); err != nil {
 		t.Fatalf("SuspendTask after the gateway changed: %v", err)
@@ -813,50 +790,41 @@ func TestServer_GatewayRulesAreCopiedOnce(t *testing.T) {
 	}
 }
 
-// Suspending a running task that lacks its gateway's rules stops its actor.
-// The suspend still fails when the rules cannot be copied.
-func TestServer_SuspendTask_RunningTaskWithoutGatewayRules(t *testing.T) {
+// A suspend or resume fails when the task's actor no longer exists on
+// Substrate, and does not create another one.
+func TestServer_SuspendAndResumeTask_ActorGone(t *testing.T) {
 	ctx := context.Background()
-	mem := memory.NewStore()
 	sub := substratetest.NewServer(t)
-	srv := server.NewServer(mem, newTestTaskManager(sub))
-	if err := mem.SaveGateway(ctx, &v1alpha1.Gateway{
-		Metadata: &v1alpha1.ObjectMeta{Name: "gw"},
-		Spec: &v1alpha1.GatewaySpec{Egress: []*ateapipb.EgressRule{{
-			Https: &ateapipb.HttpsRule{Hostnames: []string{"a.example.com"}},
-		}}},
-	}); err != nil {
-		t.Fatalf("SaveGateway: %v", err)
-	}
-
+	srv := server.NewServer(memory.NewStore(), newTestTaskManager(sub))
 	if _, err := srv.CreateTask(ctx, &v1alpha1.CreateTaskRequest{Task: &v1alpha1.Task{
 		Metadata: &v1alpha1.ObjectMeta{Name: "task"},
-		Spec:     &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "alpine"}, Gateway: &v1alpha1.GatewayRef{Name: "gw"}},
+		Spec:     &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "alpine"}},
 	}}); err != nil {
 		t.Fatalf("CreateTask: %v", err)
 	}
 
-	// The actor is replaced outside AX by a running one, which has no rules.
-	actor, _ := sub.Actor("default", "task")
+	// The actor is removed outside AX.
 	if err := sub.Client().DeleteActor(ctx, "default", "task"); err != nil {
 		t.Fatalf("DeleteActor: %v", err)
 	}
-	actor.Status.State = ateapipb.ActorState_ACTOR_STATE_RUNNING
-	sub.SetActor(actor)
-	sub.SetErrors(substratetest.Errors{CreateEgressPolicy: status.Error(codes.InvalidArgument, "refused")})
+	const wantMsg = "the task's actor no longer exists on Substrate; delete the task and create it again"
 	_, err := srv.SuspendTask(ctx, &v1alpha1.SuspendTaskRequest{Name: "task"})
-	if msg := status.Convert(err).Message(); !strings.Contains(msg, `binding gateway "gw"`) {
-		t.Errorf("SuspendTask error = %v, want it to report that the gateway was not bound", err)
+	if msg := status.Convert(err).Message(); status.Code(err) != codes.FailedPrecondition || !strings.Contains(msg, wantMsg) {
+		t.Errorf("SuspendTask: got %v, want FailedPrecondition %q", err, wantMsg)
 	}
-	if actor, _ := sub.Actor("default", "task"); actor.GetStatus().GetState() != ateapipb.ActorState_ACTOR_STATE_SUSPENDED {
-		t.Errorf("actor state after SuspendTask = %v, want suspended", actor.GetStatus().GetState())
+	_, err = srv.ResumeTask(ctx, &v1alpha1.ResumeTaskRequest{Name: "task"})
+	if msg := status.Convert(err).Message(); status.Code(err) != codes.FailedPrecondition || !strings.Contains(msg, wantMsg) {
+		t.Errorf("ResumeTask: got %v, want FailedPrecondition %q", err, wantMsg)
+	}
+	if actor, ok := sub.Actor("default", "task"); ok {
+		t.Errorf("the task has a new actor %v, want none", actor)
 	}
 }
 
-// A resume or suspend fails while the store cannot read the task's Workspace
-// or Gateway, and does not start the task's actor. Neither is deleted while
-// the store cannot list the tasks that may bind it. A Workspace that no longer
-// exists is not an error.
+// A resume fails while the store cannot read the task's Workspace, and does
+// not start the task's actor. Neither the Workspace nor the Gateway is deleted
+// while the store cannot list the tasks that may bind it. A Workspace that no
+// longer exists is not an error.
 func TestServer_ResumeAndSuspendWithStoreError(t *testing.T) {
 	ctx := context.Background()
 	mem := memory.NewStore()
@@ -887,23 +855,13 @@ func TestServer_ResumeAndSuspendWithStoreError(t *testing.T) {
 	}
 
 	storeErr := errors.New("store unavailable")
-	for _, tc := range []struct {
-		st      store.Store
-		wantMsg string
-	}{
-		{&failGetWorkspaceStore{Store: mem, err: storeErr}, `getting workspace "ws": store unavailable`},
-		{&failGetGatewayStore{Store: mem, err: storeErr}, `getting gateway "gw": store unavailable`},
-	} {
-		srv := server.NewServer(tc.st, newTestTaskManager(sub))
-		if _, err := srv.ResumeTask(ctx, &v1alpha1.ResumeTaskRequest{Name: "task"}); status.Code(err) != codes.Internal || status.Convert(err).Message() != tc.wantMsg {
-			t.Errorf("ResumeTask: got %v, want Internal %q", err, tc.wantMsg)
-		}
-		if _, err := srv.SuspendTask(ctx, &v1alpha1.SuspendTaskRequest{Name: "task"}); status.Code(err) != codes.Internal || status.Convert(err).Message() != tc.wantMsg {
-			t.Errorf("SuspendTask: got %v, want Internal %q", err, tc.wantMsg)
-		}
+	noWorkspace := server.NewServer(&failGetWorkspaceStore{Store: mem, err: storeErr}, newTestTaskManager(sub))
+	const wsMsg = `getting workspace "ws": store unavailable`
+	if _, err := noWorkspace.ResumeTask(ctx, &v1alpha1.ResumeTaskRequest{Name: "task"}); status.Code(err) != codes.Internal || status.Convert(err).Message() != wsMsg {
+		t.Errorf("ResumeTask: got %v, want Internal %q", err, wsMsg)
 	}
 	if actor, _ := sub.Actor("default", "task"); actor.GetStatus().GetState() != ateapipb.ActorState_ACTOR_STATE_SUSPENDED {
-		t.Errorf("actor state after the failed requests = %v, want suspended", actor.GetStatus().GetState())
+		t.Errorf("actor state after the failed request = %v, want suspended", actor.GetStatus().GetState())
 	}
 
 	noList := server.NewServer(&failListTasksStore{Store: mem, err: storeErr}, newTestTaskManager(sub))
@@ -1575,7 +1533,7 @@ func TestCreateTask_IgnoresServerAssignedFields(t *testing.T) {
 		Task: &v1alpha1.Task{
 			Metadata: &v1alpha1.ObjectMeta{Name: "task-copy", Uid: "copied-uid", CreateTime: copied, DeleteTime: copied},
 			Spec:     &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "alpine"}},
-			Status:   &v1alpha1.TaskStatus{ResolvedArgv: []string{"copied"}},
+			Status:   &v1alpha1.TaskStatus{ResolvedArgv: []string{"copied"}, AteTemplate: &v1alpha1.ObjectRef{}},
 		},
 	})
 	if err != nil {
@@ -1884,5 +1842,75 @@ func TestServer_AgentCRUD(t *testing.T) {
 	}
 	if _, err := srv.DeleteAgent(ctx, &v1alpha1.DeleteAgentRequest{Name: "review-bot"}); status.Code(err) != codes.NotFound {
 		t.Fatalf("DeleteAgent again: got %v, want NotFound", err)
+	}
+}
+
+// spyIndexStore wraps a Store to verify that delete handlers look up bound
+// tasks through secondary indexes (with limit=1) instead of scanning all tasks
+// via ListTasks.
+type spyIndexStore struct {
+	store.Store
+	listTasksCalls int
+	indexLimits    []int64
+}
+
+func (s *spyIndexStore) ListTasks(ctx context.Context, atespace string, limit, offset int64) ([]*v1alpha1.Task, error) {
+	s.listTasksCalls++
+	return s.Store.ListTasks(ctx, atespace, limit, offset)
+}
+
+func (s *spyIndexStore) ListTaskNamesByWorkspace(ctx context.Context, atespace, workspace string, limit int64) ([]string, error) {
+	s.indexLimits = append(s.indexLimits, limit)
+	return s.Store.ListTaskNamesByWorkspace(ctx, atespace, workspace, limit)
+}
+
+func (s *spyIndexStore) ListTaskNamesByGateway(ctx context.Context, atespace, gateway string, limit int64) ([]string, error) {
+	s.indexLimits = append(s.indexLimits, limit)
+	return s.Store.ListTaskNamesByGateway(ctx, atespace, gateway, limit)
+}
+
+// TestDeleteWorkspaceAndGateway_UseIndexWithoutFullScan verifies that
+// DeleteWorkspace and DeleteGateway check for bound tasks via indexed task-name
+// queries with limit=1 and never fall back to a paginated ListTasks scan.
+func TestDeleteWorkspaceAndGateway_UseIndexWithoutFullScan(t *testing.T) {
+	ctx := t.Context()
+	mem := memory.NewStore()
+	spy := &spyIndexStore{Store: mem}
+	sub := substratetest.NewServer(t)
+	srv := server.NewServer(spy, newTestTaskManager(sub))
+
+	if err := mem.SaveWorkspace(ctx, &v1alpha1.Workspace{
+		Metadata: &v1alpha1.ObjectMeta{Atespace: "default", Name: "ws"},
+		Spec:     &v1alpha1.WorkspaceSpec{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.SaveGateway(ctx, &v1alpha1.Gateway{
+		Metadata: &v1alpha1.ObjectMeta{Atespace: "default", Name: "gw"},
+		Spec:     &v1alpha1.GatewaySpec{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.SaveTask(ctx, &v1alpha1.Task{
+		Metadata: &v1alpha1.ObjectMeta{Atespace: "default", Name: "t-bound"},
+		Spec: &v1alpha1.TaskSpec{
+			Workspace: &v1alpha1.WorkspaceRef{Name: "ws"},
+			Gateway:   &v1alpha1.GatewayRef{Name: "gw"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := srv.DeleteWorkspace(ctx, &v1alpha1.DeleteWorkspaceRequest{Name: "ws"}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("DeleteWorkspace with bound task = %v, want FailedPrecondition", err)
+	}
+	if _, err := srv.DeleteGateway(ctx, &v1alpha1.DeleteGatewayRequest{Name: "gw"}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("DeleteGateway with bound task = %v, want FailedPrecondition", err)
+	}
+	if spy.listTasksCalls != 0 {
+		t.Fatalf("ListTasks called %d times, want 0", spy.listTasksCalls)
+	}
+	if !slices.Equal(spy.indexLimits, []int64{1, 1}) {
+		t.Fatalf("indexed lookup limits = %v, want [1 1]", spy.indexLimits)
 	}
 }

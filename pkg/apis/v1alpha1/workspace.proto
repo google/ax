@@ -23,11 +23,15 @@ option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
 
 // WorkspaceRef binds a Task to a Workspace in the same atespace.
 message WorkspaceRef {
+  // +k8s:required
   string name = 1;
   // Held for atespace. https://github.com/google/ax/issues/598
   reserved 2;
   // Optional mount / working directory path inside the sandbox.
   // Defaults to "/workspace" when omitted.
+  //
+  // +k8s:optional
+  // +k8s:format=ax-absolute-path
   string path = 3;
 }
 
@@ -38,6 +42,7 @@ message Workspace {
   string kind = 2;
   // +k8s:required
   ObjectMeta metadata = 3;
+  // +k8s:optional
   WorkspaceSpec spec = 4;
   // Set by the server; ignored on input.
   WorkspaceStatus status = 5;
@@ -59,10 +64,14 @@ message WorkspaceSpec {
   // TaskSpec.profile: if a Task sets its own profile and it differs from
   // WorkspaceSpec.profile, the Task uses its own profile as-is and cold-boots
   // workspace setup rather than starting from the pre-warmed snapshot.
+  //
+  // +k8s:optional
   Profile profile = 2;
 
   // Setup steps executed once in a setup actor and captured into the workspace
   // snapshot.
+  //
+  // +k8s:optional
   WorkspaceSetup setup = 3;
 }
 
@@ -71,12 +80,18 @@ message WorkspaceSpec {
 message WorkspaceSetup {
   // Git repositories cloned during setup. On task wakeup from a snapshot, the
   // runner fetches remote refs to keep HEAD fresh.
+  //
+  // +k8s:optional
   repeated GitRepo git = 1;
 
   // Small inline files written relative to the workspace root (e.g. AGENTS.md).
+  //
+  // +k8s:optional
   repeated File files = 2;
 
   // Skills fetched from registries into /workspace/.ax/skills/.
+  //
+  // +k8s:optional
   SkillsConfig skills = 3;
 
   // Deterministic dependency installation commands executed in order
@@ -86,22 +101,40 @@ message WorkspaceSetup {
   // Optional Gateway granted ONLY to the temporary setup actor during pre-warm
   // (e.g. private git repo credentials, package registries). Task actors never
   // inherit setup.gateway and must explicitly bind their own gateway.
+  //
+  // +k8s:optional
   GatewayRef gateway = 5;
 }
 
 message GitRepo {
+  // +k8s:optional
+  // +k8s:customValidation # a relative path below the workspace root
   string name = 1;
   // HTTPS repository URL (SSH is unsupported through the egress gateway).
+  //
+  // +k8s:required
+  // +k8s:format=ax-git-argument
+  // +k8s:customValidation # not blank, not an SSH URL
   string repo = 2;
   // Checkout directory relative to the workspace root (defaults to "." when set
   // explicitly, or derived from name / repo URL when omitted).
+  //
+  // +k8s:optional
+  // +k8s:customValidation # a relative path within the workspace root
   string dir = 3;
+  // +k8s:optional
+  // +k8s:minimum=0
   int32 depth = 4;
   // Target branch, tag, or commit SHA to check out (defaults to "main").
+  //
+  // +k8s:optional
+  // +k8s:format=ax-git-argument
   string ref = 5;
 }
 
 message File {
+  // +k8s:required
+  // +k8s:customValidation # a relative path of a file within the workspace root
   string path = 1;
   string content = 2;
 }
@@ -130,6 +163,9 @@ message MCPServer {
 message SkillsConfig {
   repeated SkillRegistry registries = 1;
   // Optional destination path; defaults to <workspace>/.ax/skills when omitted.
+  //
+  // +k8s:optional
+  // +k8s:customValidation # absolute, or a relative path within the workspace root
   string path = 2;
 }
 
@@ -162,6 +198,9 @@ message ListWorkspacesRequest {
   string atespace = 1;
   // Maximum number of workspaces to return; the server may return fewer. If unset,
   // at most 50 are returned. Values above 1000 are coerced to 1000.
+  //
+  // +k8s:optional
+  // +k8s:minimum=1
   int32 page_size = 2;
   // Page token from a previous ListWorkspaces response. Leave empty for the first
   // page.
@@ -177,6 +216,7 @@ message ListWorkspacesResponse {
 // CreateWorkspaceRequest creates an immutable Workspace resource.
 message CreateWorkspaceRequest {
   // +k8s:required
+  // +k8s:customValidation # setup steps need a profile
   Workspace workspace = 1;
 }
 

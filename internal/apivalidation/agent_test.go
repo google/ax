@@ -72,7 +72,7 @@ func TestValidateAgent(t *testing.T) {
 		{name: "no gateway", mutate: func(s *v1alpha1.AgentSpec) { s.Gateway = nil }},
 		{name: "no workspace", mutate: func(s *v1alpha1.AgentSpec) { s.Workspace = nil }},
 		{name: "empty workspace name", mutate: func(s *v1alpha1.AgentSpec) { s.Workspace.Name = "" }, wantErr: "spec.workspace.name"},
-		{name: "relative workspace path", mutate: func(s *v1alpha1.AgentSpec) { s.Workspace.Path = "src" }, wantErr: "must be absolute"},
+		{name: "relative workspace path", mutate: func(s *v1alpha1.AgentSpec) { s.Workspace.Path = "src" }, wantErr: "spec.workspace.path"},
 		{name: "missing model provider", mutate: func(s *v1alpha1.AgentSpec) { s.Model.Provider = "" }, wantErr: "spec.model.provider"},
 		{name: "missing model name", mutate: func(s *v1alpha1.AgentSpec) { s.Model.Model = "" }, wantErr: "spec.model.model"},
 		{name: "invalid gateway name", mutate: func(s *v1alpha1.AgentSpec) { s.Gateway.Name = "" }, wantErr: "spec.gateway.name"},
