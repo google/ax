@@ -135,7 +135,11 @@ type AgentSpec struct {
 	// access.
 	//
 	// +k8s:optional
-	Gateway       *GatewayRef `protobuf:"bytes,5,opt,name=gateway,proto3" json:"gateway,omitempty"`
+	Gateway *GatewayRef `protobuf:"bytes,5,opt,name=gateway,proto3" json:"gateway,omitempty"`
+	// Protocol the agent speaks. Defaults to "axp".
+	//
+	// +k8s:optional
+	Protocol      string `protobuf:"bytes,6,opt,name=protocol,proto3" json:"protocol,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -203,6 +207,13 @@ func (x *AgentSpec) GetGateway() *GatewayRef {
 		return x.Gateway
 	}
 	return nil
+}
+
+func (x *AgentSpec) GetProtocol() string {
+	if x != nil {
+		return x.Protocol
+	}
+	return ""
 }
 
 // AgentRef refers to an Agent.
@@ -582,13 +593,14 @@ const file_pkg_apis_v1alpha1_agent_proto_rawDesc = "" +
 	"apiVersion\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x123\n" +
 	"\bmetadata\x18\x03 \x01(\v2\x17.ax.v1alpha1.ObjectMetaR\bmetadata\x12*\n" +
-	"\x04spec\x18\x04 \x01(\v2\x16.ax.v1alpha1.AgentSpecR\x04spec\"\xea\x01\n" +
+	"\x04spec\x18\x04 \x01(\v2\x16.ax.v1alpha1.AgentSpecR\x04spec\"\x86\x02\n" +
 	"\tAgentSpec\x12!\n" +
 	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x127\n" +
 	"\tworkspace\x18\x03 \x01(\v2\x19.ax.v1alpha1.WorkspaceRefR\tworkspace\x12,\n" +
 	"\x05model\x18\x04 \x01(\v2\x16.ax.v1alpha1.ModelSpecR\x05model\x121\n" +
-	"\agateway\x18\x05 \x01(\v2\x17.ax.v1alpha1.GatewayRefR\agateway\":\n" +
+	"\agateway\x18\x05 \x01(\v2\x17.ax.v1alpha1.GatewayRefR\agateway\x12\x1a\n" +
+	"\bprotocol\x18\x06 \x01(\tR\bprotocol\":\n" +
 	"\bAgentRef\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\batespace\x18\x02 \x01(\tR\batespace\"A\n" +

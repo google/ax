@@ -208,6 +208,34 @@ func Validate_AgentSpec(
 		errs = append(errs, fn(fldPath.Child("gateway"), obj.Gateway, oldVal, oldObj != nil)...)
 	}
 
+	{ // field v1alpha1.AgentSpec.Protocol
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.AgentSpec) *string {
+				return &oldObj.Protocol
+			})
+		errs = append(errs, fn(fldPath.Child("protocol"), &obj.Protocol, oldVal, oldObj != nil)...)
+	}
+
 	return errs
 }
 

@@ -1820,18 +1820,23 @@ func TestServer_AgentCRUD(t *testing.T) {
 	if created.GetMetadata().GetUid() == "" || created.GetMetadata().GetCreateTime() == nil {
 		t.Errorf("CreateAgent did not assign uid and createTime: %v", created.GetMetadata())
 	}
+	if created.GetSpec().GetProtocol() != v1alpha1.DefaultAgentProtocol {
+		t.Errorf("CreateAgent protocol = %q, want %q", created.GetSpec().GetProtocol(), v1alpha1.DefaultAgentProtocol)
+	}
 	if _, err := srv.CreateAgent(ctx, &v1alpha1.CreateAgentRequest{Agent: agent("b")}); status.Code(err) != codes.AlreadyExists {
 		t.Fatalf("CreateAgent again: got %v, want AlreadyExists", err)
 	}
-	if _, err := srv.UpdateAgent(ctx, &v1alpha1.UpdateAgentRequest{Agent: agent("b")}); err != nil {
+	updated := agent("b")
+	updated.Spec.Protocol = "custom"
+	if _, err := srv.UpdateAgent(ctx, &v1alpha1.UpdateAgentRequest{Agent: updated}); err != nil {
 		t.Fatalf("UpdateAgent: %v", err)
 	}
 	got, err := srv.GetAgent(ctx, &v1alpha1.GetAgentRequest{Name: "review-bot"})
 	if err != nil {
 		t.Fatalf("GetAgent: %v", err)
 	}
-	if got.GetSpec().GetDescription() != "b" || got.GetMetadata().GetUid() != created.GetMetadata().GetUid() {
-		t.Errorf("after update got description %q uid %q, want description b and uid %q", got.GetSpec().GetDescription(), got.GetMetadata().GetUid(), created.GetMetadata().GetUid())
+	if got.GetSpec().GetDescription() != "b" || got.GetSpec().GetProtocol() != "custom" || got.GetMetadata().GetUid() != created.GetMetadata().GetUid() {
+		t.Errorf("after update got description %q protocol %q uid %q, want description b, protocol custom, uid %q", got.GetSpec().GetDescription(), got.GetSpec().GetProtocol(), got.GetMetadata().GetUid(), created.GetMetadata().GetUid())
 	}
 	list, err := srv.ListAgents(ctx, &v1alpha1.ListAgentsRequest{Atespace: "default"})
 	if err != nil || len(list.GetAgents()) != 1 {

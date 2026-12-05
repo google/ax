@@ -37,6 +37,7 @@ const (
 
 	DefaultAtespace        = "default"
 	DefaultSystemNamespace = "ax-system"
+	DefaultAgentProtocol   = "axp"
 )
 
 // Condition types reported on Task status.

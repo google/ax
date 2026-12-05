@@ -62,6 +62,10 @@ message AgentSpec {
   //
   // +k8s:optional
   GatewayRef gateway = 5;
+  // Protocol the agent speaks. Defaults to "axp".
+  //
+  // +k8s:optional
+  string protocol = 6;
 }
 
 // AgentRef refers to an Agent.

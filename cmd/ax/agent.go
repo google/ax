@@ -56,6 +56,9 @@ func describeAgent(out io.Writer, a *v1alpha1.Agent) {
 	if desc := spec.GetDescription(); desc != "" {
 		fmt.Fprintf(out, "Description:  %s\n", desc)
 	}
+	if proto := spec.GetProtocol(); proto != "" {
+		fmt.Fprintf(out, "Protocol:     %s\n", proto)
+	}
 	if ref := spec.GetWorkspace(); ref != nil {
 		path := ref.GetPath()
 		if path == "" {

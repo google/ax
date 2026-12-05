@@ -302,6 +302,7 @@ metadata:
 spec:
   displayName: Review Bot
   description: Reviews open pull requests on the repo.
+  protocol: axp
   workspace:
     name: repo
   model:
@@ -314,6 +315,7 @@ spec:
     name: review-bot-gw
 ```
 
+- `protocol` is optional and defaults to `axp`.
 - `model` is required. `workspace` and `gateway` are optional and name a Workspace and a Gateway in the agent's atespace; they need not exist when the Agent is applied. `workspace.path` works as it does on a Task.
 - `model` is configured inline with the same fields as a [Model](#model)'s `spec`; `provider` and `model` are required.
 - `gateway` is optional. An agent without one has no external network access.

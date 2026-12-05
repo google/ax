@@ -103,6 +103,9 @@ func (s *Server) saveAgent(ctx context.Context, agent *v1alpha1.Agent, create bo
 		return nil, status.Errorf(codes.NotFound, "agent %q not found in atespace %q", agentName, atespace)
 	}
 	agent.Metadata = defaultMetadata(agent.Metadata, existing.GetMetadata())
+	if agent.Spec.Protocol == "" {
+		agent.Spec.Protocol = v1alpha1.DefaultAgentProtocol
+	}
 
 	if err := s.store.SaveAgent(ctx, agent); err != nil {
 		return nil, status.Errorf(codes.Internal, "saving agent: %v", err)
