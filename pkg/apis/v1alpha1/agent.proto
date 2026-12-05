@@ -41,9 +41,6 @@ message Agent {
 }
 
 message AgentSpec {
-  reserved 4;
-  reserved "goal";
-
   // Human-readable name, for example "Review Bot". metadata.name is the slug.
   string display_name = 1;
   // What the agent is for.
@@ -58,13 +55,13 @@ message AgentSpec {
   //
   // +k8s:required
   // +k8s:customValidation # provider and model are set
-  ModelSpec model = 5;
+  ModelSpec model = 4;
   // Gateway whose rules allow the agent's external network traffic, in the
   // agent's atespace. An agent without a gateway has no external network
   // access.
   //
   // +k8s:optional
-  GatewayRef gateway = 6;
+  GatewayRef gateway = 5;
 }
 
 // AgentRef refers to an Agent.
