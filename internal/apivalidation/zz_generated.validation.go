@@ -32,6 +32,404 @@ import (
 	field "k8s.io/apimachinery/pkg/util/validation/field"
 )
 
+// Validate_Agent validates an instance of Agent according
+// to declarative validation rules in the API schema.
+func Validate_Agent(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.Agent) (errs field.ErrorList) {
+
+	// field v1alpha1.Agent.ApiVersion has no validation
+	// field v1alpha1.Agent.Kind has no validation
+
+	{ // field v1alpha1.Agent.Metadata
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.ObjectMeta,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_ObjectMeta(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.Agent) *v1alpha1.ObjectMeta {
+				return oldObj.Metadata
+			})
+		errs = append(errs, fn(fldPath.Child("metadata"), obj.Metadata, oldVal, oldObj != nil)...)
+	}
+
+	{ // field v1alpha1.Agent.Spec
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.AgentSpec,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_AgentSpec(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.Agent) *v1alpha1.AgentSpec {
+				return oldObj.Spec
+			})
+		errs = append(errs, fn(fldPath.Child("spec"), obj.Spec, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
+// Validate_AgentSpec validates an instance of AgentSpec according
+// to declarative validation rules in the API schema.
+func Validate_AgentSpec(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.AgentSpec) (errs field.ErrorList) {
+
+	// field v1alpha1.AgentSpec.DisplayName has no validation
+	// field v1alpha1.AgentSpec.Description has no validation
+
+	{ // field v1alpha1.AgentSpec.Workspace
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.WorkspaceRef,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_WorkspaceRef(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.AgentSpec) *v1alpha1.WorkspaceRef {
+				return oldObj.Workspace
+			})
+		errs = append(errs, fn(fldPath.Child("workspace"), obj.Workspace, oldVal, oldObj != nil)...)
+	}
+
+	{ // field v1alpha1.AgentSpec.Model
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.ModelSpec,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// custom validation
+			if e := ValidateCustom_AgentSpec_Model(ctx, op, fldPath, obj, oldObj); len(e) != 0 {
+				errs = append(errs, e...)
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.AgentSpec) *v1alpha1.ModelSpec {
+				return oldObj.Model
+			})
+		errs = append(errs, fn(fldPath.Child("model"), obj.Model, oldVal, oldObj != nil)...)
+	}
+
+	{ // field v1alpha1.AgentSpec.Gateway
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.GatewayRef,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_GatewayRef(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.AgentSpec) *v1alpha1.GatewayRef {
+				return oldObj.Gateway
+			})
+		errs = append(errs, fn(fldPath.Child("gateway"), obj.Gateway, oldVal, oldObj != nil)...)
+	}
+
+	{ // field v1alpha1.AgentSpec.Protocol
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.AgentSpec) *string {
+				return &oldObj.Protocol
+			})
+		errs = append(errs, fn(fldPath.Child("protocol"), &obj.Protocol, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
+// Validate_AnswerPermissionRequest validates an instance of AnswerPermissionRequest according
+// to declarative validation rules in the API schema.
+func Validate_AnswerPermissionRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.AnswerPermissionRequest) (errs field.ErrorList) {
+
+	// field v1alpha1.AnswerPermissionRequest.Atespace has no validation
+
+	{ // field v1alpha1.AnswerPermissionRequest.SessionId
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.AnswerPermissionRequest) *string {
+				return &oldObj.SessionId
+			})
+		errs = append(errs, fn(fldPath.Child("session_id"), &obj.SessionId, oldVal, oldObj != nil)...)
+	}
+
+	{ // field v1alpha1.AnswerPermissionRequest.Id
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.AnswerPermissionRequest) *string {
+				return &oldObj.Id
+			})
+		errs = append(errs, fn(fldPath.Child("id"), &obj.Id, oldVal, oldObj != nil)...)
+	}
+
+	// field v1alpha1.AnswerPermissionRequest.Decision has no validation
+	// field v1alpha1.AnswerPermissionRequest.Message has no validation
+	return errs
+}
+
+// Validate_CancelRequest validates an instance of CancelRequest according
+// to declarative validation rules in the API schema.
+func Validate_CancelRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.CancelRequest) (errs field.ErrorList) {
+
+	// field v1alpha1.CancelRequest.Atespace has no validation
+
+	{ // field v1alpha1.CancelRequest.SessionId
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.CancelRequest) *string {
+				return &oldObj.SessionId
+			})
+		errs = append(errs, fn(fldPath.Child("session_id"), &obj.SessionId, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
+// Validate_CompactSessionRequest validates an instance of CompactSessionRequest according
+// to declarative validation rules in the API schema.
+func Validate_CompactSessionRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.CompactSessionRequest) (errs field.ErrorList) {
+
+	// field v1alpha1.CompactSessionRequest.Atespace has no validation
+
+	{ // field v1alpha1.CompactSessionRequest.SessionId
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.CompactSessionRequest) *string {
+				return &oldObj.SessionId
+			})
+		errs = append(errs, fn(fldPath.Child("session_id"), &obj.SessionId, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
+// Validate_CreateAgentRequest validates an instance of CreateAgentRequest according
+// to declarative validation rules in the API schema.
+func Validate_CreateAgentRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.CreateAgentRequest) (errs field.ErrorList) {
+
+	{ // field v1alpha1.CreateAgentRequest.Agent
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.Agent,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_Agent(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.CreateAgentRequest) *v1alpha1.Agent {
+				return oldObj.Agent
+			})
+		errs = append(errs, fn(fldPath.Child("agent"), obj.Agent, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
 // Validate_CreateGatewayRequest validates an instance of CreateGatewayRequest according
 // to declarative validation rules in the API schema.
 func Validate_CreateGatewayRequest(
@@ -155,6 +553,46 @@ func Validate_CreateWorkspaceRequest(
 				return oldObj.Workspace
 			})
 		errs = append(errs, fn(fldPath.Child("workspace"), obj.Workspace, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
+// Validate_DeleteSessionRequest validates an instance of DeleteSessionRequest according
+// to declarative validation rules in the API schema.
+func Validate_DeleteSessionRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.DeleteSessionRequest) (errs field.ErrorList) {
+
+	// field v1alpha1.DeleteSessionRequest.Atespace has no validation
+
+	{ // field v1alpha1.DeleteSessionRequest.SessionId
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.DeleteSessionRequest) *string {
+				return &oldObj.SessionId
+			})
+		errs = append(errs, fn(fldPath.Child("session_id"), &obj.SessionId, oldVal, oldObj != nil)...)
 	}
 
 	return errs
@@ -357,6 +795,46 @@ func Validate_GatewaySpec(
 				return oldObj.Egress
 			})
 		errs = append(errs, fn(fldPath.Child("egress"), obj.Egress, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
+// Validate_GetSessionRequest validates an instance of GetSessionRequest according
+// to declarative validation rules in the API schema.
+func Validate_GetSessionRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.GetSessionRequest) (errs field.ErrorList) {
+
+	// field v1alpha1.GetSessionRequest.Atespace has no validation
+
+	{ // field v1alpha1.GetSessionRequest.SessionId
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.GetSessionRequest) *string {
+				return &oldObj.SessionId
+			})
+		errs = append(errs, fn(fldPath.Child("session_id"), &obj.SessionId, oldVal, oldObj != nil)...)
 	}
 
 	return errs
@@ -1148,6 +1626,48 @@ func Validate_ResourcesSpec(
 	return errs
 }
 
+// Validate_SendRequest validates an instance of SendRequest according
+// to declarative validation rules in the API schema.
+func Validate_SendRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.SendRequest) (errs field.ErrorList) {
+
+	// field v1alpha1.SendRequest.Agent has no validation
+	// field v1alpha1.SendRequest.SessionId has no validation
+
+	{ // field v1alpha1.SendRequest.Input
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.InputEvent,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.SendRequest) *v1alpha1.InputEvent {
+				return oldObj.Input
+			})
+		errs = append(errs, fn(fldPath.Child("input"), obj.Input, oldVal, oldObj != nil)...)
+	}
+
+	// field v1alpha1.SendRequest.PermissionMode has no validation
+	return errs
+}
+
 // Validate_SkillsConfig validates an instance of SkillsConfig according
 // to declarative validation rules in the API schema.
 func Validate_SkillsConfig(
@@ -1188,6 +1708,47 @@ func Validate_SkillsConfig(
 		errs = append(errs, fn(fldPath.Child("path"), &obj.Path, oldVal, oldObj != nil)...)
 	}
 
+	return errs
+}
+
+// Validate_StreamEventsRequest validates an instance of StreamEventsRequest according
+// to declarative validation rules in the API schema.
+func Validate_StreamEventsRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.StreamEventsRequest) (errs field.ErrorList) {
+
+	// field v1alpha1.StreamEventsRequest.Atespace has no validation
+
+	{ // field v1alpha1.StreamEventsRequest.SessionId
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.StreamEventsRequest) *string {
+				return &oldObj.SessionId
+			})
+		errs = append(errs, fn(fldPath.Child("session_id"), &obj.SessionId, oldVal, oldObj != nil)...)
+	}
+
+	// field v1alpha1.StreamEventsRequest.SinceSeq has no validation
 	return errs
 }
 
@@ -1475,6 +2036,46 @@ func Validate_TaskStatus(
 	// field v1alpha1.TaskStatus.Conditions has no validation
 	// field v1alpha1.TaskStatus.State has no validation
 	// field v1alpha1.TaskStatus.ResolvedArgv has no validation
+	return errs
+}
+
+// Validate_UpdateAgentRequest validates an instance of UpdateAgentRequest according
+// to declarative validation rules in the API schema.
+func Validate_UpdateAgentRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.UpdateAgentRequest) (errs field.ErrorList) {
+
+	{ // field v1alpha1.UpdateAgentRequest.Agent
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.Agent,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_Agent(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.UpdateAgentRequest) *v1alpha1.Agent {
+				return oldObj.Agent
+			})
+		errs = append(errs, fn(fldPath.Child("agent"), obj.Agent, oldVal, oldObj != nil)...)
+	}
+
 	return errs
 }
 

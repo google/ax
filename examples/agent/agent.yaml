@@ -1,0 +1,90 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# An Agent served by ax-server's built-in default agent over AgentService,
+# with the Gateway its traffic goes through.
+#
+# Create the Secret with the Gemini API key first; the Agent and the Gateway
+# read it:
+#
+#   kubectl create secret generic gemini-api-secret \
+#     --from-literal=GEMINI_API_KEY="$GEMINI_API_KEY"
+#   ax apply -f examples/agent/agent.yaml
+#   ax describe agent test-agent
+#
+# Talk to it with grpcurl through the tunnel ax opened (`ax tunnel list`
+# shows its local port):
+#
+#   grpcurl -plaintext -import-path . \
+#     -proto pkg/apis/v1alpha1/agent_service.proto \
+#     -d '{"agent":{"name":"test-agent"},"sessionId":"550e8400-e29b-41d4-a716-446655440000","input":{"text":"What is the capital of France?"}}' \
+#     localhost:<port> ax.v1alpha1.AgentService/Send
+#
+# Send creates the session and returns it at once, RUNNING. Follow the
+# session's events as the agent works; the stream goes on until the session
+# is deleted:
+#
+#   grpcurl -plaintext -import-path . \
+#     -proto pkg/apis/v1alpha1/agent_service.proto \
+#     -d '{"sessionId":"550e8400-e29b-41d4-a716-446655440000"}' \
+#     localhost:<port> ax.v1alpha1.AgentService/StreamEvents
+#
+# To continue the conversation once the session is idle, send another input
+# to the same session:
+#
+#   grpcurl -plaintext -import-path . \
+#     -proto pkg/apis/v1alpha1/agent_service.proto \
+#     -d '{"sessionId":"550e8400-e29b-41d4-a716-446655440000","input":{"text":"And of Italy?"}}' \
+#     localhost:<port> ax.v1alpha1.AgentService/Send
+#
+# examples/agent/main.go is a Go client that does this:
+#
+#   go run ./examples/agent -agent test-agent
+#
+# Only Gemini is reachable. The egress gateway injects the API key from the
+# Secret, so the sandbox never holds it.
+apiVersion: ax.io/v1alpha1
+kind: Gateway
+metadata:
+  name: test-agent-gw
+  atespace: default
+spec:
+  egress:
+    - https:
+        hostnames: ["generativelanguage.googleapis.com"]
+        effects:
+          replaceHeaders:
+            - header: x-goog-api-key
+              credentialUri: "ate-secret://k8s.io/default/default/gemini-api-secret/GEMINI_API_KEY"
+---
+apiVersion: ax.io/v1alpha1
+kind: Agent
+metadata:
+  name: test-agent
+  atespace: default
+spec:
+  displayName: Test Agent
+  description: Answers questions in one sentence.
+  model:
+    provider: google
+    model: gemini-4-hydrogen
+    secretKey:
+      name: gemini-api-secret
+      key: GEMINI_API_KEY
+    parameters:
+      systemInstruction: You are a terse assistant. Answer in one sentence.
+      # Return readable summaries of the model's thoughts as thinking events.
+      thinkingSummaries: auto
+  gateway:
+    name: test-agent-gw

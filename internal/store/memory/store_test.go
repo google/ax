@@ -22,6 +22,7 @@ import (
 
 	"github.com/google/ax/internal/store"
 	"github.com/google/ax/internal/store/memory"
+	"github.com/google/ax/internal/store/storetest"
 	"github.com/google/ax/pkg/apis/v1alpha1"
 )
 
@@ -171,6 +172,35 @@ func TestSaveAndUpdateTask(t *testing.T) {
 	if got.GetStatus().GetState() != v1alpha1.TaskState_TASK_STATE_SUSPENDED {
 		t.Fatalf("stored state after update = %v, want SUSPENDED", got.GetStatus().GetState())
 	}
+}
+
+func TestAgentCRUD(t *testing.T) {
+	ctx := t.Context()
+	s := memory.NewStore()
+
+	if err := s.SaveAgent(ctx, &v1alpha1.Agent{Metadata: &v1alpha1.ObjectMeta{Name: "a"}}); err != nil {
+		t.Fatalf("SaveAgent: %v", err)
+	}
+	got, err := s.GetAgent(ctx, "default", "a")
+	if err != nil {
+		t.Fatalf("GetAgent: %v", err)
+	}
+	if got.GetKind() != v1alpha1.KindAgent || got.GetApiVersion() != v1alpha1.APIVersion || got.GetMetadata().GetAtespace() != "default" {
+		t.Errorf("SaveAgent did not default kind, apiVersion, and atespace: %v", got)
+	}
+	if list, err := s.ListAgents(ctx, "default"); err != nil || len(list) != 1 {
+		t.Fatalf("ListAgents = %v, %v; want 1 agent", list, err)
+	}
+	if err := s.DeleteAgent(ctx, "default", "a"); err != nil {
+		t.Fatalf("DeleteAgent: %v", err)
+	}
+	if _, err := s.GetAgent(ctx, "default", "a"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("GetAgent after delete = %v, want ErrNotFound", err)
+	}
+}
+
+func TestSessions(t *testing.T) {
+	storetest.TestSessions(t, memory.NewStore())
 }
 
 func TestListTaskNamesByWorkspaceAndGateway(t *testing.T) {

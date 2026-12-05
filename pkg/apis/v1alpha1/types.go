@@ -33,9 +33,11 @@ const (
 	KindWorkspace = "Workspace"
 	KindModel     = "Model"
 	KindGateway   = "Gateway"
+	KindAgent     = "Agent"
 
 	DefaultAtespace        = "default"
 	DefaultSystemNamespace = "ax-system"
+	DefaultAgentProtocol   = "axp"
 )
 
 // Condition types reported on Task status.
@@ -324,6 +326,9 @@ func (m *Model) UnmarshalYAML(n *yaml.Node) error { return unmarshalYAML(n, m, n
 
 func (g *Gateway) MarshalYAML() (any, error)        { return marshalYAML(g) }
 func (g *Gateway) UnmarshalYAML(n *yaml.Node) error { return unmarshalYAML(n, g, nil) }
+
+func (a *Agent) MarshalYAML() (any, error)        { return marshalYAML(a) }
+func (a *Agent) UnmarshalYAML(n *yaml.Node) error { return unmarshalYAML(n, a, nil) }
 
 // Workspace binding.
 //

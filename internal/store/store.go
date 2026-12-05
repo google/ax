@@ -19,11 +19,27 @@ import (
 	"errors"
 
 	"github.com/google/ax/pkg/apis/v1alpha1"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 var (
 	ErrNotFound = errors.New("resource not found")
+	// ErrConflict reports that a resource changed since it was read.
+	ErrConflict = errors.New("resource changed since it was read")
 )
+
+// SessionRecord is an AgentService session as the store keeps it.
+type SessionRecord struct {
+	// Session is the session.
+	Session *v1alpha1.Session
+	// History is the agent's conversation so far, in the agent's own format.
+	History *structpb.ListValue
+	// Events are the session's retained events, oldest first.
+	Events []*v1alpha1.Event
+	// Version is 1 when the session is created and increments on every
+	// SaveSession.
+	Version int64
+}
 
 // TODO(jbd): Better pagination.
 
@@ -57,6 +73,27 @@ type Store interface {
 	ListModels(ctx context.Context, atespace string) ([]*v1alpha1.Model, error)
 	// DeleteModel returns ErrNotFound if the model does not exist.
 	DeleteModel(ctx context.Context, atespace, name string) error
+
+	SaveAgent(ctx context.Context, agent *v1alpha1.Agent) error
+	GetAgent(ctx context.Context, atespace, name string) (*v1alpha1.Agent, error)
+	ListAgents(ctx context.Context, atespace string) ([]*v1alpha1.Agent, error)
+	DeleteAgent(ctx context.Context, atespace, name string) error
+
+	// CreateSession stores a new session, keyed by rec.Session's atespace and
+	// id, and sets rec.Version to 1. It returns ErrConflict if the session
+	// exists.
+	CreateSession(ctx context.Context, rec *SessionRecord) error
+	// GetSession returns ErrNotFound if the session does not exist.
+	GetSession(ctx context.Context, atespace, id string) (*SessionRecord, error)
+	// SaveSession saves rec over the stored session. Unlike the other Save
+	// methods, it is conditional: it saves only if the stored version is still
+	// rec.Version, then increments rec.Version, and returns ErrConflict if the
+	// session was saved since rec was read.
+	SaveSession(ctx context.Context, rec *SessionRecord) error
+	// DeleteSession returns ErrNotFound if the session does not exist.
+	DeleteSession(ctx context.Context, atespace, id string) error
+	// ListSessions returns the sessions in status, across all atespaces.
+	ListSessions(ctx context.Context, status v1alpha1.Status) ([]*SessionRecord, error)
 
 	Close() error
 }

@@ -1,20 +1,21 @@
 # Working on AX
 
 AX is a declarative, Kubernetes-shaped orchestrator for sandboxed agent tasks
-on [Agent Substrate](https://github.com/agent-substrate/substrate): four kinds
-(`Task`, `Workspace`, `Model`, `Gateway`; `ax.io/v1alpha1`) and a `kubectl`-like
-CLI. Read `DESIGN.md` before touching the task manager or server.
+on [Agent Substrate](https://github.com/agent-substrate/substrate): five kinds
+(`Task`, `Workspace`, `Model`, `Gateway`, `Agent`; `ax.io/v1alpha1`) and a
+`kubectl`-like CLI. Read `DESIGN.md` before touching the task manager or server.
 
 ## Layout
 
 ```
 cmd/ax                  CLI
-cmd/ax-server           Control plane (gRPC API, task actor lifecycle)
+cmd/ax-server           Control plane (gRPC API: AX, and AgentService from internal/defaultagent; task actor lifecycle)
 cmd/ax-runner, runner/  PID 1 in the sandbox: sets up the Workspace, supervises the agent
 client/                 Public Go client (alpha)
 pkg/apis/v1alpha1       API: *.proto (source) -> *.pb.go (generated), types.go (YAML codec)
 internal/apivalidation  Server-side manifest admission
 internal/controller     Task and workspace lifecycle on Substrate
+internal/defaultagent   Built-in agent: serves AgentService on the Gemini Interactions API
 internal/server         gRPC handlers
 internal/store          memory + postgres backends
 internal/substrate      The only client of the Substrate Control API
@@ -68,6 +69,7 @@ Load the matching skill before editing:
 | Skill | Load when |
 |---|---|
 | `/substrate` | Touching `internal/substrate`, `internal/install`, `internal/guest`, `internal/metadata`, or any `ate-system` address; bumping Substrate; triaging E2E |
+| `/agent-service` | Changing `agent_service.proto` or `internal/defaultagent`, or implementing or calling `AgentService` |
 
 Skills live in `skills/<name>/SKILL.md`. Add a row here when you add one.
 

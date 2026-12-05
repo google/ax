@@ -54,6 +54,8 @@ type MemoryStore struct {
 	models           map[string]*v1alpha1.Model
 	workspaces       map[string]*v1alpha1.Workspace
 	gateways         map[string]*v1alpha1.Gateway
+	agents           map[string]*v1alpha1.Agent
+	sessions         map[string]*store.SessionRecord
 }
 
 var _ store.Store = (*MemoryStore)(nil)
@@ -67,6 +69,8 @@ func NewStore() *MemoryStore {
 		models:           make(map[string]*v1alpha1.Model),
 		workspaces:       make(map[string]*v1alpha1.Workspace),
 		gateways:         make(map[string]*v1alpha1.Gateway),
+		agents:           make(map[string]*v1alpha1.Agent),
+		sessions:         make(map[string]*store.SessionRecord),
 	}
 }
 
@@ -462,6 +466,147 @@ func (s *MemoryStore) DeleteGateway(ctx context.Context, atespace, name string) 
 	return nil
 }
 
+func (s *MemoryStore) SaveAgent(ctx context.Context, agent *v1alpha1.Agent) error {
+	if agent.Metadata == nil {
+		agent.Metadata = &v1alpha1.ObjectMeta{}
+	}
+	if agent.Metadata.Name == "" {
+		return errors.New("agent name is required")
+	}
+	if agent.Metadata.Atespace == "" {
+		agent.Metadata.Atespace = "default"
+	}
+	if agent.ApiVersion == "" {
+		agent.ApiVersion = v1alpha1.APIVersion
+	}
+	if agent.Kind == "" {
+		agent.Kind = v1alpha1.KindAgent
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.agents[metaKey(agent.Metadata)] = clone(agent)
+	return nil
+}
+
+func (s *MemoryStore) GetAgent(ctx context.Context, atespace, name string) (*v1alpha1.Agent, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	agent, ok := s.agents[taskKey(atespace, name)]
+	if !ok {
+		return nil, store.ErrNotFound
+	}
+	return clone(agent), nil
+}
+
+func (s *MemoryStore) ListAgents(ctx context.Context, atespace string) ([]*v1alpha1.Agent, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var result []*v1alpha1.Agent
+	for _, agent := range s.agents {
+		if atespace == "" || atespace == "*" || agent.Metadata.Atespace == atespace {
+			result = append(result, clone(agent))
+		}
+	}
+	sortByKey(result)
+	return result, nil
+}
+
+func (s *MemoryStore) DeleteAgent(ctx context.Context, atespace, name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	delete(s.agents, taskKey(atespace, name))
+	return nil
+}
+
 func (s *MemoryStore) Close() error {
+	return nil
+}
+
+func sessionKey(atespace, id string) string {
+	if atespace == "" {
+		atespace = v1alpha1.DefaultAtespace
+	}
+	return atespace + "/" + id
+}
+
+func recordKey(rec *store.SessionRecord) string {
+	return sessionKey(rec.Session.GetAgent().GetAtespace(), rec.Session.GetId())
+}
+
+func cloneSession(rec *store.SessionRecord) *store.SessionRecord {
+	out := &store.SessionRecord{Session: clone(rec.Session), History: clone(rec.History), Version: rec.Version}
+	for _, e := range rec.Events {
+		out.Events = append(out.Events, clone(e))
+	}
+	return out
+}
+
+// CreateSession implements store.Store.
+func (s *MemoryStore) CreateSession(ctx context.Context, rec *store.SessionRecord) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := recordKey(rec)
+	if _, ok := s.sessions[key]; ok {
+		return store.ErrConflict
+	}
+	rec.Version = 1
+	s.sessions[key] = cloneSession(rec)
+	return nil
+}
+
+// GetSession implements store.Store.
+func (s *MemoryStore) GetSession(ctx context.Context, atespace, id string) (*store.SessionRecord, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rec, ok := s.sessions[sessionKey(atespace, id)]
+	if !ok {
+		return nil, store.ErrNotFound
+	}
+	return cloneSession(rec), nil
+}
+
+// SaveSession implements store.Store.
+func (s *MemoryStore) SaveSession(ctx context.Context, rec *store.SessionRecord) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := recordKey(rec)
+	cur, ok := s.sessions[key]
+	if !ok {
+		return store.ErrNotFound
+	}
+	if cur.Version != rec.Version {
+		return store.ErrConflict
+	}
+	rec.Version++
+	s.sessions[key] = cloneSession(rec)
+	return nil
+}
+
+// ListSessions implements store.Store.
+func (s *MemoryStore) ListSessions(ctx context.Context, status v1alpha1.Status) ([]*store.SessionRecord, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var out []*store.SessionRecord
+	for _, rec := range s.sessions {
+		if rec.Session.GetStatus() == status {
+			out = append(out, cloneSession(rec))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return recordKey(out[i]) < recordKey(out[j]) })
+	return out, nil
+}
+
+// DeleteSession implements store.Store.
+func (s *MemoryStore) DeleteSession(ctx context.Context, atespace, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := sessionKey(atespace, id)
+	if _, ok := s.sessions[key]; !ok {
+		return store.ErrNotFound
+	}
+	delete(s.sessions, key)
 	return nil
 }

@@ -1,6 +1,6 @@
 # Writing manifests
 
-All four kinds can live in one multi-document YAML file. The examples below show every kind; [`examples/simple.yaml`](../examples/simple.yaml) is the smallest working Task.
+All kinds can live in one multi-document YAML file. The examples below show every kind; [`examples/simple.yaml`](../examples/simple.yaml) is the smallest working Task.
 
 `metadata.name` and `metadata.atespace` become Substrate resource names, so they must be lowercase RFC 1123 labels: at most 63 lowercase alphanumeric characters or `-`, starting and ending with an alphanumeric character. `ax apply` rejects anything else up front rather than letting Agent Substrate refuse it.
 
@@ -288,3 +288,38 @@ spec:
     name: gemini-api-secret
     key: GEMINI_API_KEY
 ```
+
+## Agent
+
+An `Agent` is a named, reusable definition of an agent: the Workspace it works in, the model it uses, and the Gateway its traffic goes through. `metadata.name` is the agent's slug, unique within its atespace; `spec.displayName` is the name people read.
+
+```yaml
+apiVersion: ax.io/v1alpha1
+kind: Agent
+metadata:
+  name: review-bot
+  atespace: default
+spec:
+  displayName: Review Bot
+  description: Reviews open pull requests on the repo.
+  protocol: axp
+  workspace:
+    name: repo
+  model:
+    provider: google
+    model: gemini-3.8-flash
+    secretKey:
+      name: gemini-api-secret
+      key: GEMINI_API_KEY
+  gateway:
+    name: review-bot-gw
+```
+
+- `protocol` is optional and defaults to `axp`.
+- `model` is required. `workspace` and `gateway` are optional and name a Workspace and a Gateway in the agent's atespace; they need not exist when the Agent is applied. `workspace.path` works as it does on a Task.
+- `model` is configured inline with the same fields as a [Model](#model)'s `spec`; `provider` and `model` are required.
+- `gateway` is optional. An agent without one has no external network access.
+
+Agents are served by ax-server and kept in its store, like the other kinds; AX does not create any Kubernetes object for them. An Agent is only stored for now: applying one does not start Tasks.
+
+[`examples/agent`](../examples/agent) has an Agent you can talk to through `AgentService` (`pkg/apis/v1alpha1/agent_service.proto`) and a Go client that chats with it.

@@ -17,6 +17,7 @@ syntax = "proto3";
 package ax.v1alpha1;
 
 import "google/protobuf/empty.proto";
+import "pkg/apis/v1alpha1/agent.proto";
 import "pkg/apis/v1alpha1/gateway.proto";
 import "pkg/apis/v1alpha1/model.proto";
 import "pkg/apis/v1alpha1/task.proto";
@@ -55,4 +56,11 @@ service AX {
   rpc ListModels(ListModelsRequest) returns (ListModelsResponse);
   rpc UpdateModel(UpdateModelRequest) returns (Model);
   rpc DeleteModel(DeleteModelRequest) returns (google.protobuf.Empty);
+
+  // Agents
+  rpc GetAgent(GetAgentRequest) returns (Agent);
+  rpc ListAgents(ListAgentsRequest) returns (ListAgentsResponse);
+  rpc CreateAgent(CreateAgentRequest) returns (Agent);
+  rpc UpdateAgent(UpdateAgentRequest) returns (Agent);
+  rpc DeleteAgent(DeleteAgentRequest) returns (google.protobuf.Empty);
 }

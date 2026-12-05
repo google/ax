@@ -738,3 +738,49 @@ spec:
 		t.Errorf("gateway round trip changed:\n%s", out)
 	}
 }
+
+func TestAgent_RoundTrip(t *testing.T) {
+	agentYAML := `
+apiVersion: ax.io/v1alpha1
+kind: Agent
+metadata:
+  name: review-bot
+  atespace: default
+spec:
+  displayName: Review Bot
+  description: Reviews pull requests.
+  protocol: axp
+  workspace:
+    name: repo
+  model:
+    provider: google
+    model: gemini-3.8-flash
+    secretKey:
+      name: gemini-api-secret
+      key: GEMINI_API_KEY
+    parameters:
+      temperature: 0.2
+  gateway:
+    name: review-bot-gw
+`
+	var a v1alpha1.Agent
+	if err := yaml.Unmarshal([]byte(agentYAML), &a); err != nil {
+		t.Fatalf("unmarshaling agent: %v", err)
+	}
+	spec := a.GetSpec()
+	if spec.GetDisplayName() != "Review Bot" || spec.GetProtocol() != "axp" || spec.GetWorkspace().GetName() != "repo" || spec.GetModel().GetModel() != "gemini-3.8-flash" || spec.GetModel().GetSecretKey().GetKey() != "GEMINI_API_KEY" || spec.GetModel().GetParameters().AsMap()["temperature"] != 0.2 || spec.GetGateway().GetName() != "review-bot-gw" {
+		t.Errorf("unexpected spec: %v", spec)
+	}
+
+	out, err := yaml.Marshal(&a)
+	if err != nil {
+		t.Fatalf("marshaling agent: %v", err)
+	}
+	var back v1alpha1.Agent
+	if err := yaml.Unmarshal(out, &back); err != nil {
+		t.Fatalf("unmarshaling marshaled agent: %v", err)
+	}
+	if !proto.Equal(&a, &back) {
+		t.Errorf("round trip changed the agent:\n got %v\nwant %v", &back, &a)
+	}
+}

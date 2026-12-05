@@ -21,6 +21,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -33,6 +34,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 const defaultPageLimit = 50
@@ -113,6 +115,7 @@ const (
 	workspacesTable table = "workspaces"
 	gatewaysTable   table = "gateways"
 	modelsTable     table = "models"
+	agentsTable     table = "agents"
 )
 
 // save upserts a resource. Replacing a resource moves it to the front of lists
@@ -430,6 +433,46 @@ func (s *Store) DeleteGateway(ctx context.Context, atespace, name string) error 
 	return s.delete(ctx, gatewaysTable, atespace, name)
 }
 
+// --- Agents ---
+
+// SaveAgent stores or replaces an agent.
+func (s *Store) SaveAgent(ctx context.Context, agent *v1alpha1.Agent) error {
+	if agent.Metadata == nil {
+		agent.Metadata = &v1alpha1.ObjectMeta{}
+	}
+	if agent.Metadata.Name == "" {
+		return errors.New("agent name is required")
+	}
+	agent.Metadata.Atespace = defaultAtespace(agent.Metadata.Atespace)
+	if agent.ApiVersion == "" {
+		agent.ApiVersion = v1alpha1.APIVersion
+	}
+	if agent.Kind == "" {
+		agent.Kind = v1alpha1.KindAgent
+	}
+	return s.save(ctx, agentsTable, agent.Metadata, agent, false)
+}
+
+// GetAgent retrieves an agent by atespace and name.
+func (s *Store) GetAgent(ctx context.Context, atespace, name string) (*v1alpha1.Agent, error) {
+	var agent v1alpha1.Agent
+	if err := s.get(ctx, agentsTable, atespace, name, &agent); err != nil {
+		return nil, err
+	}
+	return &agent, nil
+}
+
+// ListAgents lists agents in an atespace, or across all atespaces when
+// atespace is "" or "*", most recently saved first.
+func (s *Store) ListAgents(ctx context.Context, atespace string) ([]*v1alpha1.Agent, error) {
+	return list(ctx, s, agentsTable, atespace, 0, 0, func() *v1alpha1.Agent { return &v1alpha1.Agent{} })
+}
+
+// DeleteAgent removes an agent. Deleting a missing agent is not an error.
+func (s *Store) DeleteAgent(ctx context.Context, atespace, name string) error {
+	return s.delete(ctx, agentsTable, atespace, name)
+}
+
 // --- Models ---
 
 // SaveModel stores or replaces a model.
@@ -477,4 +520,153 @@ func (s *Store) DeleteModel(ctx context.Context, atespace, name string) error {
 		return store.ErrNotFound
 	}
 	return nil
+}
+
+// --- Sessions ---
+
+// sessionColumns marshals the data, history and events columns of rec.
+func sessionColumns(rec *store.SessionRecord) (data, history, events string, err error) {
+	d, err := protojson.Marshal(rec.Session)
+	if err != nil {
+		return "", "", "", fmt.Errorf("marshaling session: %w", err)
+	}
+	h := []byte("[]")
+	if rec.History != nil {
+		if h, err = protojson.Marshal(rec.History); err != nil {
+			return "", "", "", fmt.Errorf("marshaling session history: %w", err)
+		}
+	}
+	evs := make([]json.RawMessage, 0, len(rec.Events))
+	for _, e := range rec.Events {
+		b, err := protojson.Marshal(e)
+		if err != nil {
+			return "", "", "", fmt.Errorf("marshaling session event: %w", err)
+		}
+		evs = append(evs, b)
+	}
+	e, err := json.Marshal(evs)
+	if err != nil {
+		return "", "", "", fmt.Errorf("marshaling session events: %w", err)
+	}
+	return string(d), string(h), string(e), nil
+}
+
+// CreateSession implements store.Store.
+func (s *Store) CreateSession(ctx context.Context, rec *store.SessionRecord) error {
+	data, history, events, err := sessionColumns(rec)
+	if err != nil {
+		return err
+	}
+	tag, err := s.pool.Exec(ctx, `
+		INSERT INTO sessions (atespace, id, status, version, data, history, events, saved_at)
+		VALUES ($1, $2, $3, 1, $4, $5, $6, clock_timestamp())
+		ON CONFLICT (atespace, id) DO NOTHING`,
+		defaultAtespace(rec.Session.GetAgent().GetAtespace()), rec.Session.GetId(), rec.Session.GetStatus().String(), data, history, events)
+	if err != nil {
+		return fmt.Errorf("creating session: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return store.ErrConflict
+	}
+	rec.Version = 1
+	return nil
+}
+
+// GetSession implements store.Store.
+func (s *Store) GetSession(ctx context.Context, atespace, id string) (*store.SessionRecord, error) {
+	rows, err := s.pool.Query(ctx, `SELECT data, history, events, version FROM sessions WHERE atespace = $1 AND id = $2`,
+		defaultAtespace(atespace), id)
+	if err != nil {
+		return nil, fmt.Errorf("getting session: %w", err)
+	}
+	recs, err := collectSessions(rows)
+	if err != nil {
+		return nil, err
+	}
+	if len(recs) == 0 {
+		return nil, store.ErrNotFound
+	}
+	return recs[0], nil
+}
+
+// SaveSession implements store.Store.
+func (s *Store) SaveSession(ctx context.Context, rec *store.SessionRecord) error {
+	data, history, events, err := sessionColumns(rec)
+	if err != nil {
+		return err
+	}
+	atespace := defaultAtespace(rec.Session.GetAgent().GetAtespace())
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE sessions SET data = $1, history = $2, events = $3, status = $4, version = version + 1, saved_at = clock_timestamp()
+		WHERE atespace = $5 AND id = $6 AND version = $7`,
+		data, history, events, rec.Session.GetStatus().String(), atespace, rec.Session.GetId(), rec.Version)
+	if err != nil {
+		return fmt.Errorf("saving session: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		var exists bool
+		if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM sessions WHERE atespace = $1 AND id = $2)`, atespace, rec.Session.GetId()).Scan(&exists); err != nil {
+			return fmt.Errorf("saving session: %w", err)
+		}
+		if !exists {
+			return store.ErrNotFound
+		}
+		return store.ErrConflict
+	}
+	rec.Version++
+	return nil
+}
+
+// DeleteSession implements store.Store.
+func (s *Store) DeleteSession(ctx context.Context, atespace, id string) error {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE atespace = $1 AND id = $2`, defaultAtespace(atespace), id)
+	if err != nil {
+		return fmt.Errorf("deleting session: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
+// ListSessions implements store.Store.
+func (s *Store) ListSessions(ctx context.Context, status v1alpha1.Status) ([]*store.SessionRecord, error) {
+	rows, err := s.pool.Query(ctx, `SELECT data, history, events, version FROM sessions WHERE status = $1 ORDER BY atespace, id`, status.String())
+	if err != nil {
+		return nil, fmt.Errorf("listing sessions: %w", err)
+	}
+	return collectSessions(rows)
+}
+
+// collectSessions reads rows of (data, history, events, version).
+func collectSessions(rows pgx.Rows) ([]*store.SessionRecord, error) {
+	recs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*store.SessionRecord, error) {
+		var data, history, events []byte
+		rec := &store.SessionRecord{Session: &v1alpha1.Session{}, History: &structpb.ListValue{}}
+		if err := row.Scan(&data, &history, &events, &rec.Version); err != nil {
+			return nil, err
+		}
+		if err := unmarshalOpts.Unmarshal(data, rec.Session); err != nil {
+			return nil, fmt.Errorf("unmarshaling session: %w", err)
+		}
+		if err := unmarshalOpts.Unmarshal(history, rec.History); err != nil {
+			return nil, fmt.Errorf("unmarshaling session history: %w", err)
+		}
+		var evs []json.RawMessage
+		if err := json.Unmarshal(events, &evs); err != nil {
+			return nil, fmt.Errorf("unmarshaling session events: %w", err)
+		}
+		for _, b := range evs {
+			e := &v1alpha1.Event{}
+			if err := unmarshalOpts.Unmarshal(b, e); err != nil {
+				return nil, fmt.Errorf("unmarshaling session event: %w", err)
+			}
+			rec.Events = append(rec.Events, e)
+		}
+		return rec, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reading sessions: %w", err)
+	}
+	return recs, nil
 }
