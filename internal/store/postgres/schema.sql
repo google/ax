@@ -56,21 +56,22 @@ CREATE TABLE IF NOT EXISTS agents (
 );
 CREATE INDEX IF NOT EXISTS agents_atespace_saved_at_idx ON agents (atespace, saved_at DESC, name);
 
--- AgentService executions. request is the CreateExecutionRequest and data
--- the Execution, both protojson. state mirrors data's state so that running
--- executions can be found on start, and version increments on every update so
--- that concurrent updates are detected.
-CREATE TABLE IF NOT EXISTS executions (
+-- AgentService sessions. data is the Session, history the agent's
+-- conversation and events the retained Events, all protojson. status mirrors
+-- data's status so that running sessions can be found on start, and version
+-- increments on every update so that concurrent updates are detected.
+CREATE TABLE IF NOT EXISTS sessions (
     atespace text        NOT NULL,
     id       text        NOT NULL,
-    state    text        NOT NULL,
+    status   text        NOT NULL,
     version  bigint      NOT NULL,
-    request  jsonb       NOT NULL,
     data     jsonb       NOT NULL,
+    history  jsonb       NOT NULL,
+    events   jsonb       NOT NULL,
     saved_at timestamptz NOT NULL,
     PRIMARY KEY (atespace, id)
 );
-CREATE INDEX IF NOT EXISTS executions_state_idx ON executions (state);
+CREATE INDEX IF NOT EXISTS sessions_status_idx ON sessions (status);
 
 -- Leases backing the distributed Locker. Multiple shared ('S') leases may
 -- coexist for the same key, whereas an exclusive ('X') lease requires no other

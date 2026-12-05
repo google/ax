@@ -23,212 +23,315 @@ import "pkg/apis/v1alpha1/agent.proto";
 
 option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
 
-// AgentService runs the built-in agent that serves an Agent resource.
+// AgentService runs agents in sessions.
 //
 // AgentService is a preview and is not stable yet: its RPCs and messages may
 // change in any release without a compatibility guarantee.
 //
-// An execution is long-running: CreateExecution starts it and returns at
-// once, and the client follows StreamExecution for the steps the agent adds
-// until the execution is no longer RUNNING. The agent calls the model
-// (thought, model_output), runs its own MCP tools (mcp_server_tool_call
-// followed by mcp_server_tool_result) and calls the model again, until the
-// model answers or calls a client function. A call to a client function
-// pauses the execution in REQUIRES_ACTION until the client submits a
-// function_result for each function_call with SubmitInputs. The same RPC
-// continues an execution that ended with a new user_input, so one execution
-// can hold a whole conversation.
+// A session is a conversation with one agent. Clients send inputs to a
+// session with Send; the agent processes one input at a time and the server
+// keeps the conversation. The agent's activity is published as events, which
+// StreamEvents replays and follows. One input produces:
+//
+//	status RUNNING, agent events (thinking, text, ...), result,
+//	status COMPLETED, status IDLE
 service AgentService {
-  // Creates an execution and starts the agent on its steps. It returns the
-  // execution in RUNNING without waiting for the agent.
-  rpc CreateExecution(CreateExecutionRequest) returns (Execution);
+  // Sends an input to a session, creating the session if it does not exist.
+  // It returns the session in STATUS_RUNNING without waiting for the agent;
+  // follow the input with StreamEvents or GetSession. A session that is
+  // already processing an input fails with FAILED_PRECONDITION.
+  rpc Send(SendRequest) returns (Session);
 
-  // Streams an execution as the agent works: first the execution with the
-  // steps from step_offset on, then the execution again each time it
-  // changes, with only the steps added since the last message. The stream
-  // ends after the execution is no longer RUNNING; to follow an execution that
-  // went back to RUNNING, such as after SubmitInputs, stream it again from
-  // the steps received so far.
-  rpc StreamExecution(StreamExecutionRequest) returns (stream Execution);
+  // Gets a session.
+  rpc GetSession(GetSessionRequest) returns (Session);
 
-  // Adds the client's steps to an execution that is not RUNNING and runs the
-  // agent on them: function_result steps answering every function_call of an
-  // execution in REQUIRES_ACTION, or a user_input continuing a COMPLETED or
-  // INCOMPLETE execution. The execution goes back to RUNNING.
-  rpc SubmitInputs(SubmitInputsRequest) returns (google.protobuf.Empty);
+  // Streams a session's events: first the retained events after since_seq,
+  // then new events as they are published. The stream ends after the
+  // session's STATUS_CLOSED event.
+  rpc StreamEvents(StreamEventsRequest) returns (stream Event);
 
-  // Cancels an execution that is RUNNING or in REQUIRES_ACTION.
-  rpc CancelExecution(CancelExecutionRequest) returns (google.protobuf.Empty);
+  // Cancels the input or the compaction the session is processing. It ends
+  // with STATUS_CANCELED and the session becomes idle. A session that is
+  // processing nothing fails with FAILED_PRECONDITION.
+  rpc Cancel(CancelRequest) returns (google.protobuf.Empty);
 
-  // Deletes an execution and its steps. A RUNNING execution is stopped.
-  rpc DeleteExecution(DeleteExecutionRequest) returns (google.protobuf.Empty);
+  // Answers a pending permission request of a session in
+  // PERMISSION_MODE_ASK.
+  rpc AnswerPermission(AnswerPermissionRequest) returns (google.protobuf.Empty);
+
+  // Asks the session's agent to replace its conversation so far with a
+  // summary, which frees up its context window. The session's events stay.
+  // It returns when the agent is done.
+  rpc CompactSession(CompactSessionRequest) returns (CompactionResponse);
+
+  // Closes the session: cancels the input or compaction in progress, denies
+  // its pending permission requests, publishes STATUS_CLOSED and removes the
+  // session.
+  rpc DeleteSession(DeleteSessionRequest) returns (google.protobuf.Empty);
 }
 
-// Execution is the agent working on a conversation.
-message Execution {
-  // Server-assigned ID, unique within the agent's atespace.
+// Session is a conversation with one agent.
+message Session {
+  // ID, unique within the agent's atespace: chosen by the client in the
+  // first SendRequest, or a generated UUID.
   string id = 1;
-  // Agent the execution runs, with its atespace set.
+  // Agent of the session, with its atespace set.
   AgentRef agent = 2;
-  ExecutionState state = 3;
-  // Steps added during the execution, in order, from
-  // StreamExecutionRequest.step_offset on: the agent's steps and the steps
-  // submitted with SubmitInputs. They follow the steps of the
-  // CreateExecutionRequest.
-  repeated Step steps = 4;
-  // Index of the last step added during the execution so far, or -1 if there
-  // is none. To stream only the steps after it, set step_offset to
-  // last_step_index + 1.
-  int32 last_step_index = 5;
-  // Why the execution failed, when state is EXECUTION_STATE_FAILED.
-  string error = 6;
+  // STATUS_RUNNING while the session processes an input or a compaction,
+  // STATUS_IDLE otherwise.
+  Status status = 3;
+  // Permission mode from the first input.
+  PermissionMode permission_mode = 4;
+  // Result of the most recent input.
+  Result last_result = 5;
+  // Permission requests waiting for an answer.
+  repeated PermissionRequest pending_permissions = 6;
   google.protobuf.Timestamp create_time = 7;
+  // When the session last published an event.
   google.protobuf.Timestamp update_time = 8;
 }
 
-enum ExecutionState {
-  EXECUTION_STATE_UNSPECIFIED = 0;
-  // The agent is working.
-  EXECUTION_STATE_RUNNING = 1;
-  // The last steps are function_call steps; the execution waits for their
-  // function_result steps in SubmitInputs.
-  EXECUTION_STATE_REQUIRES_ACTION = 2;
-  // The agent answered.
-  EXECUTION_STATE_COMPLETED = 3;
-  // The model stopped at its output token limit.
-  EXECUTION_STATE_INCOMPLETE = 4;
-  EXECUTION_STATE_FAILED = 5;
-  EXECUTION_STATE_CANCELLED = 6;
+// Status is the status of a session, of an input or of a compaction.
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  // The session accepts a new input. Not a status of a Result.
+  STATUS_IDLE = 1;
+  // The session is processing an input or a compaction.
+  STATUS_RUNNING = 2;
+  // The agent finished the input. Not a status of a Session.
+  STATUS_COMPLETED = 3;
+  // The agent failed or timed out. Not a status of a Session.
+  STATUS_FAILED = 4;
+  // The input was canceled. Not a status of a Session.
+  STATUS_CANCELED = 5;
+  // The session was closed. Only in the last event of a session.
+  STATUS_CLOSED = 6;
 }
 
-// Step is one step of the conversation. Exactly one field is set; its name is
-// the step type.
-message Step {
-  oneof type {
-    // Sent by the client.
-    UserInputStep user_input = 1;
-    // Produced by the agent.
-    ModelOutputStep model_output = 2;
-    // Produced by the agent. The client sends it back unchanged.
-    ThoughtStep thought = 3;
-    // Produced by the agent; the client runs the function.
-    FunctionCallStep function_call = 4;
-    // Sent by the client.
-    FunctionResultStep function_result = 5;
-    // Produced by the agent, which runs the tool itself.
-    McpServerToolCallStep mcp_server_tool_call = 6;
-    // Produced by the agent.
-    McpServerToolResultStep mcp_server_tool_result = 7;
-  }
+// PermissionMode is how a session answers the agent's requests to use a tool.
+enum PermissionMode {
+  // PERMISSION_MODE_ASK in the first input of a session; the session's mode
+  // in later ones.
+  PERMISSION_MODE_UNSPECIFIED = 0;
+  // Every permission request is forwarded to the client, which answers it
+  // with AnswerPermission.
+  PERMISSION_MODE_ASK = 1;
+  // File edits in the agent's working directory are approved automatically.
+  PERMISSION_MODE_ACCEPT_EDITS = 2;
+  // Everything is approved automatically.
+  PERMISSION_MODE_BYPASS = 3;
 }
 
-message UserInputStep {
-  repeated Content content = 1;
+enum PermissionDecision {
+  PERMISSION_DECISION_UNSPECIFIED = 0;
+  PERMISSION_DECISION_ALLOW = 1;
+  PERMISSION_DECISION_DENY = 2;
 }
 
-message ModelOutputStep {
-  repeated Content content = 1;
+// Result is the outcome of one input.
+message Result {
+  // STATUS_RUNNING, STATUS_COMPLETED, STATUS_FAILED or STATUS_CANCELED.
+  Status status = 1;
+  // The input.
+  string input = 2;
+  // The agent's final answer.
+  string output = 3;
+  // Token usage, when the agent reports it.
+  Usage usage = 4;
+  // Why the input failed or was canceled.
+  string error = 5;
+  // When the input was accepted.
+  google.protobuf.Timestamp start_time = 6;
+  // When the agent finished, whether it completed, failed or was canceled.
+  google.protobuf.Timestamp finish_time = 7;
 }
 
-message ThoughtStep {
-  // Opaque signature the model needs to continue its reasoning.
-  string signature = 1;
-  // Readable summary of the thought, when the agent's model has thought
-  // summaries on (thinkingSummaries: auto in its parameters).
-  repeated Content summary = 2;
+// Usage is the tokens an input or a compaction used.
+message Usage {
+  int64 input_tokens = 1;
+  int64 output_tokens = 2;
+  int64 cached_tokens = 3;
+  int64 total_tokens = 4;
 }
 
-message FunctionCallStep {
-  // ID that the matching FunctionResultStep refers to.
+// PermissionRequest is the agent asking to use a tool.
+message PermissionRequest {
+  // ID to answer the request with.
   string id = 1;
-  string name = 2;
-  google.protobuf.Struct arguments = 3;
-}
-
-message FunctionResultStep {
-  // ID of the FunctionCallStep this answers.
-  string call_id = 1;
-  string name = 2;
-  google.protobuf.Value result = 3;
-  // The call failed; result describes the failure.
-  bool is_error = 4;
-}
-
-message McpServerToolCallStep {
-  // ID that the matching McpServerToolResultStep refers to.
-  string id = 1;
-  // Name of the MCP server.
-  string server_name = 2;
   // Name of the tool.
-  string name = 3;
-  google.protobuf.Struct arguments = 4;
+  string tool = 2;
+  // Readable summary of the call, such as the command.
+  string title = 3;
+  // Arguments of the tool call.
+  google.protobuf.Struct input = 4;
+  google.protobuf.Timestamp create_time = 5;
 }
 
-message McpServerToolResultStep {
-  // ID of the McpServerToolCallStep this answers.
-  string call_id = 1;
-  string server_name = 2;
-  string name = 3;
-  google.protobuf.Value result = 4;
-  bool is_error = 5;
-}
-
-// Content is one part of a step. Text only for now.
-message Content {
+// Event is one thing that happened in a session. Exactly one type field is
+// set; its name is the event type.
+message Event {
+  // Sequence number, starting at 1 and increasing by one per session event.
+  // Pass it as StreamEventsRequest.since_seq to resume after this event.
+  int64 seq = 1;
+  // When the event was published.
+  google.protobuf.Timestamp time = 2;
+  // Event types start at 100.
+  reserved 3 to 99;
   oneof type {
-    string text = 1;
+    // The session's status changed.
+    StatusEvent status = 100;
+    // Assistant text: a full block or a delta, depending on the agent.
+    TextEvent text = 101;
+    // Reasoning content, when the agent exposes it.
+    ThinkingEvent thinking = 102;
+    // The agent started a tool call.
+    ToolUseEvent tool_use = 103;
+    // A tool call finished.
+    ToolResultEvent tool_result = 104;
+    // The agent's final answer for the input.
+    ResultEvent result = 105;
+    // The agent reported an error.
+    ErrorEvent error = 106;
+    // The agent asks to use a tool.
+    PermissionRequestEvent permission_request = 107;
+    // The decision on a permission request.
+    PermissionResponseEvent permission_response = 108;
   }
 }
 
-// FunctionDeclaration declares a function the client runs.
-message FunctionDeclaration {
-  string name = 1;
-  string description = 2;
-  // JSON Schema of the arguments.
-  google.protobuf.Struct parameters = 3;
+message StatusEvent {
+  // STATUS_RUNNING: the session accepted an input. STATUS_COMPLETED,
+  // STATUS_FAILED or STATUS_CANCELED: the input ended. STATUS_IDLE: the
+  // session accepts a new input. STATUS_CLOSED: the session was closed.
+  Status status = 1;
+  // The input, when status is STATUS_RUNNING; the agent's output, when it is
+  // STATUS_COMPLETED, or STATUS_FAILED and the agent produced output.
+  string text = 2;
+  // Agent handling the input, when status is STATUS_RUNNING.
+  AgentRef agent = 3;
+  // Set on the events that start and end a compaction, which have no text.
+  bool compaction = 4;
+  // Why the input failed or was canceled.
+  string error = 5;
+  // Token usage, when status is STATUS_COMPLETED and the agent reports it.
+  Usage usage = 6;
+}
+
+message TextEvent {
+  string text = 1;
+}
+
+message ThinkingEvent {
+  string text = 1;
+}
+
+message ToolUseEvent {
+  // Name of the tool.
+  string tool = 1;
+  // Summary of the call: the command, file path, URL and so on.
+  string text = 2;
+}
+
+message ToolResultEvent {
+  // Name of the tool.
+  string tool = 1;
+}
+
+message ResultEvent {
+  string text = 1;
+  Usage usage = 2;
+}
+
+message ErrorEvent {
+  string text = 1;
+}
+
+message PermissionRequestEvent {
+  PermissionRequest request = 1;
+}
+
+message PermissionResponseEvent {
+  // ID of the permission request.
+  string id = 1;
+  // Name of the tool.
+  string tool = 2;
+  PermissionDecision decision = 3;
+  // Reason shown to the agent when denied.
+  string message = 4;
 }
 
 // --- RPC Request & Response Messages ---
 
-message CreateExecutionRequest {
-  // Agent to run. Unset, or with an empty name, it is the default agent.
+message SendRequest {
+  // Agent of the session; its atespace is the session's. In the first input
+  // of a session, an unset agent, or one with an empty name, is the default
+  // agent. In later inputs, the name is empty or the session's agent.
   AgentRef agent = 1;
-  // The conversation so far, oldest first. It ends with a user_input step,
-  // or with a function_result step for each function_call at its end.
+  // Session to send the input to; it is created if it does not exist. It is
+  // 1 to 128 letters, digits, '.', '_' and '-', starting with a letter or a
+  // digit. Empty creates a session with a generated ID.
+  string session_id = 2;
+  // The prompt. Not blank, at most 1 MiB, no NUL bytes.
   // +k8s:required
-  repeated Step steps = 2;
-  // Functions the client runs. A call to one pauses the execution in
-  // EXECUTION_STATE_REQUIRES_ACTION.
-  repeated FunctionDeclaration functions = 3;
+  string input = 3;
+  // Permission mode of a new session. In later inputs it is unspecified or
+  // the session's mode.
+  PermissionMode permission_mode = 4;
 }
 
-message StreamExecutionRequest {
+message GetSessionRequest {
   string atespace = 1;
   // +k8s:required
-  string id = 2;
-  // Stream only the steps from this index on.
-  int32 step_offset = 3;
+  string session_id = 2;
 }
 
-message SubmitInputsRequest {
+message StreamEventsRequest {
   string atespace = 1;
   // +k8s:required
-  string id = 2;
-  // user_input and function_result steps to add to the execution. After them,
-  // every function_call of the execution has a function_result, and the last
-  // step is a user_input or function_result.
-  // +k8s:required
-  repeated Step steps = 3;
+  string session_id = 2;
+  // Stream only the events with a greater seq. Sessions retain their most
+  // recent 10,000 events.
+  int64 since_seq = 3;
 }
 
-message CancelExecutionRequest {
+message CancelRequest {
   string atespace = 1;
   // +k8s:required
-  string id = 2;
+  string session_id = 2;
 }
 
-message DeleteExecutionRequest {
+message AnswerPermissionRequest {
   string atespace = 1;
   // +k8s:required
-  string id = 2;
+  string session_id = 2;
+  // ID of the pending permission request.
+  // +k8s:required
+  string id = 3;
+  PermissionDecision decision = 4;
+  // Reason shown to the agent when denied. At most 4,096 bytes.
+  string message = 5;
+}
+
+message CompactSessionRequest {
+  string atespace = 1;
+  // +k8s:required
+  string session_id = 2;
+}
+
+// CompactionResponse is the outcome of a compaction.
+message CompactionResponse {
+  // STATUS_COMPLETED, STATUS_FAILED or STATUS_CANCELED.
+  Status status = 1;
+  // Tokens the compaction used, when the agent reports them.
+  Usage usage = 2;
+  // Why the compaction failed or was canceled.
+  string error = 3;
+  google.protobuf.Timestamp start_time = 4;
+  google.protobuf.Timestamp finish_time = 5;
+}
+
+message DeleteSessionRequest {
+  string atespace = 1;
+  // +k8s:required
+  string session_id = 2;
 }

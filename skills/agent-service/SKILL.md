@@ -1,7 +1,7 @@
 ---
 name: agent-service
 description: >
-  How AgentService (pkg/apis/v1alpha1/agent_service.proto) runs an Agent step by step, and how internal/defaultagent maps it to the Gemini Interactions API.
+  How AgentService (pkg/apis/v1alpha1/agent_service.proto) runs an Agent in sessions, and how internal/defaultagent maps it to the Gemini Interactions API.
   Load before changing agent_service.proto or internal/defaultagent, or implementing or calling AgentService.
 ---
 
@@ -16,121 +16,132 @@ to `AX` on the same gRPC port (`cmd/ax-server/main.go`).
 
 ## The protocol
 
-An execution is long-running. There are four RPCs:
-- **`CreateExecution`:** starts the agent on `steps` and returns the execution at once,
-  in `RUNNING`. It takes `agent`, an `AgentRef` (`name`, and `atespace`,
-  which defaults to `default`); `steps` (required); and `functions`, which
-  are the client's function declarations. An unset `agent`, or one with an
-  empty name, is the default agent (see below).
-  - The execution's `agent` is that reference, with its atespace set.
-  - The execution lives in the agent's atespace; the other RPCs address it
-    by `atespace` and `id`.
-- **`StreamExecution`:** follows the execution.
-  - The first message is the execution with its steps from `step_offset` on.
-    `last_step_index` is always the index of the latest step, or -1 if
-    there is none.
-  - Each later message is sent when the execution changes and holds only the new
-    steps.
-  - The stream ends once the execution is not `RUNNING`. After `SubmitInputs`,
-    stream again from the number of steps received.
+The service is the proto version of the openh HTTP API
+(<https://github.com/rakyll/openh>, `SPEC.md`). A **session** is a
+conversation with one agent. Clients send **inputs** to it; the agent
+processes one input at a time, the server keeps the conversation, and the
+agent's activity is published as **events**.
+
+- **`Send`:** sends `input` to a session and returns the `Session` at once,
+  in `STATUS_RUNNING`. There is no separate RPC to create a session: its
+  first input creates it.
+  - `session_id` is chosen by the client (1 to 128 letters, digits, `.`, `_`
+    and `-`, starting with a letter or digit), or empty for a generated
+    UUID. A session that does not exist is created with that ID.
+  - `agent` is an `AgentRef`; its `atespace` (default `default`) is the
+    session's. In the first input, an unset `agent`, or one with an empty
+    name, is the default agent (see below). In later inputs the name is
+    empty or the session's agent: a session cannot switch agents.
+  - `permission_mode` is set by the first input and defaults to `ASK`. In
+    later inputs it is unspecified or the session's mode.
+  - `input` is not blank, at most 1 MiB, and has no NUL bytes.
+  - A session that is `RUNNING` fails with `FailedPrecondition` (busy).
+- **`GetSession`:** returns the session: its `status`, `last_result` and
+  `pending_permissions`.
+- **`StreamEvents`:** replays the retained events with a `seq` greater than
+  `since_seq`, then follows new ones.
+  - The stream does not end when the session is idle. It ends after the
+    `STATUS_CLOSED` event, which is sent when the session is deleted.
+  - To resume after a disconnect, pass the last `seq` received.
+  - A session retains its most recent 10,000 events.
   - A server is notified of the updates it makes itself, and reads the
-    store every second for executions another replica executes.
-- **`SubmitInputs`:** adds the client's `user_input` and
-  `function_result` steps to an execution that is not `RUNNING`, and the execution goes
-  back to `RUNNING`:
-  - In `REQUIRES_ACTION`, the steps must answer every pending
-    `function_call`.
-  - In `COMPLETED` or `INCOMPLETE`, a `user_input` continues the
-    conversation in the same execution.
-  - Afterwards, the whole conversation must pass the same checks as
-    `CreateExecution`.
-- **`CancelExecution`:** stops an execution that is `RUNNING` or in `REQUIRES_ACTION`.
+    store every second for sessions another replica processes.
+- **`Cancel`:** interrupts the input the session is processing. The input
+  ends `CANCELED` and the session becomes idle. A session that is not
+  `RUNNING` fails with `FailedPrecondition`.
+- **`AnswerPermission`:** answers a pending permission request.
+- **`CompactSession`:** asks the agent to replace its conversation with a
+  summary.
+- **`DeleteSession`:** closes and removes the session. If this server is
+  running its turn, the turn is canceled. A turn another replica runs finds
+  the session gone when it saves, and drops its result.
 
-- **`DeleteExecution`:** removes an execution and its steps. If this
-  server is running it, its turn is cancelled. Streams following it end
-  with `NotFound`. A turn another replica runs finds the execution gone
-  when it saves, and drops its result.
+The other RPCs address a session by `atespace` and `session_id`.
 
-`SubmitInputs`, `CancelExecution` and `DeleteExecution` return nothing. Follow the execution
-with `StreamExecution` to see its new state and steps.
+| `Status` | Session | Result | Status event |
+|---|---|---|---|
+| `IDLE` | Accepts a new input | | The session accepts a new input |
+| `RUNNING` | Processing an input | The input is running | The session accepted an input; `text` is the input, `agent` the agent |
+| `COMPLETED` | | The agent answered | `text` is the output, with `usage` |
+| `FAILED` | | `error` says why | `error`, and `text` if there is output |
+| `CANCELED` | | `error` is `canceled` | `error` |
+| `CLOSED` | | | The session was deleted; always the last event |
 
-`Execution.steps` holds the steps added during the execution: the agent's steps and the
-submitted steps. They follow the `CreateExecutionRequest` steps.
+`Session.last_result` is the `Result` of the most recent input: `status`,
+`input`, `output`, `usage`, `error`, `start_time` and `finish_time`. A
+session stays usable after a `FAILED` or `CANCELED` input: send another.
 
-| State | Meaning |
-|---|---|
-| `RUNNING` | The agent is working |
-| `REQUIRES_ACTION` | Waiting for `function_result` steps in `SubmitInputs` |
-| `COMPLETED` | The agent answered |
-| `INCOMPLETE` | The model hit its output token limit |
-| `FAILED` | `error` says why, for example `ResourceExhausted: gemini: Quota exceeded.` |
-| `CANCELLED` | |
+An `Event` has a `seq` (from 1, increasing by one), a `time` and one type.
+Event type fields start at number 100; 3 to 99 are reserved for fields of
+the envelope.
 
-An execution can hold a whole conversation: continue it with `SubmitInputs`.
-A `FAILED` or `CANCELLED` execution cannot be continued. Create a new execution with the
-conversation so far instead.
-
-| Step | Added by | Notes |
+| Event | Fields | Meaning |
 |---|---|---|
-| `user_input` | client | |
-| `model_output` | agent | |
-| `thought` | agent | The client must send it back unchanged; `signature` lets the model continue its reasoning, and `summary` is readable text when thought summaries are on |
-| `function_call` | agent | The client runs the function |
-| `function_result` | client | Matched to a call by `call_id` |
-| `mcp_server_tool_call` | agent | The agent runs the tool itself |
-| `mcp_server_tool_result` | agent | |
+| `status` | `status`, `text`, `agent`, `compaction`, `error`, `usage` | The session's status changed |
+| `text` | `text` | Assistant text |
+| `thinking` | `text` | Reasoning content, when the agent exposes it |
+| `tool_use` | `tool`, `text` | The agent started a tool call |
+| `tool_result` | `tool` | A tool call finished |
+| `result` | `text`, `usage` | The agent's final answer for the input |
+| `error` | `text` | The agent reported an error |
+| `permission_request` | `request` | The agent asks to use a tool |
+| `permission_response` | `id`, `tool`, `decision`, `message` | The decision |
 
-`Content` is text only: a `type` oneof with a single `text` string.
+One input produces:
 
-`CreateExecution` rejects a request with `InvalidArgument`, before it calls the
-model, when:
-- `steps` is missing;
-- a step has no type;
-- the last step is not `user_input` or `function_result`;
-- a `function_call` has no `function_result`, or a `function_result`
-  answers no `function_call`.
+```
+status RUNNING → agent events (thinking, text, …) → result → status COMPLETED → status IDLE
+```
 
 ## Storage and execution
 
-- **Store:** executions are `store.ExecutionRecord`s, holding the `CreateExecutionRequest`,
-  the `Execution` and a version. They are kept in the `executions` table, or in memory.
-  The shared store tests are in `internal/store/storetest`.
-- **Execution:** each turn runs in a goroutine of the ax-server that started
-  it.
+- **Store:** sessions are `store.SessionRecord`s, holding the `Session`, its
+  `Events`, the `History` (the conversation the model sees) and a version.
+  They are kept in the `sessions` table, or in memory. The shared store
+  tests are in `internal/store/storetest`.
+- **Execution:** each input runs as one turn, in a goroutine of the
+  ax-server that accepted it.
 - **Versioned updates:** every update is conditional on the version it read
-  (`SaveExecution` returns `ErrConflict` otherwise).
-  - A turn that finishes after `CancelExecution` is discarded.
+  (`SaveSession` returns `ErrConflict` otherwise).
+  - A turn that finishes after `Cancel` is discarded.
   - So is the second of two replicas that ran the same turn.
 - **Turns:** a turn retries a model call that fails with `Unavailable`
   (overloaded or 5xx) up to 5 times, with doubling backoff. The turn,
   including its retries, is bounded by `DefaultTurnTimeout` (5 minutes);
-  past it, the execution fails with `DeadlineExceeded`.
+  past it, the input fails with `DeadlineExceeded`.
 - **Resume:** `Server.Resume`, called when ax-server starts, continues the
-  executions left `RUNNING`. Because an execution is just its steps, the turn starts
-  again from them.
-- **Retention:** executions are kept until `DeleteExecution`. There is no
-  TTL yet.
+  sessions left `RUNNING`. The running input is in `last_result.input`, so
+  the turn starts again from the history and that input.
+- **Retention:** sessions are kept until `DeleteSession`. There is no TTL
+  yet.
 
 ## The default agent
 
-`internal/defaultagent.Server` executions each turn of an execution as **one model turn**
-on the Gemini Interactions API (`POST /v1beta/interactions`):
-- **Stateless upstream:** it always sends `store=false`, and passes `steps`
-  as `input`.
-- **Codec:** `codec.go` converts the protos to and from the API's JSON:
-  - A oneof named `type` becomes a `"type"` key.
-  - A set message's fields are flattened next to that key.
-  - A set scalar keeps its own key: `{"type":"text","text":"hi"}`.
-  - Step types, content types and fields that AX lacks are dropped from
-    responses: built-in tool steps, media and annotations.
-- **Functions:** each `FunctionDeclaration` is sent as a
-  `{"type":"function", ...}` tool.
+`internal/defaultagent.Server` runs each input as **one model turn** on the
+Gemini Interactions API (`POST /v1beta/interactions`):
+- **Stateless upstream:** it always sends `store=false`, and passes the
+  history followed by the input, as a `user_input` step, as `input`.
+- **History:** the history holds the Interactions API steps as JSON, exactly
+  as Gemini returned them, including the `thought` steps whose `signature`
+  lets the model continue its reasoning. A turn's input and steps are added
+  when it succeeds; a failed or canceled input leaves no trace in it.
+- **Events:** the events of a turn are published once the turn ends:
+  - a `thought` step with a summary is a `thinking` event;
+  - a `model_output` step is a `text` event, of its text content;
+  - the text of all `model_output` steps is the output, in the `result`
+    event and in the `COMPLETED` status event;
+  - other step and content types produce no events.
 - **Status:**
-  - Gemini's `completed`, `requires_action` and `incomplete` statuses map to
-    the `COMPLETED`, `REQUIRES_ACTION` and `INCOMPLETE` execution states. Any other
-    status fails the execution.
-  - HTTP errors map to gRPC codes; for example, 429 becomes
-    `ResourceExhausted` (`httpCode` in `gemini.go`).
+  - Gemini's `completed` status completes the input.
+  - `incomplete` (the model hit its output token limit) fails it, keeping
+    the output and the history.
+  - Any other status fails it, and so do HTTP errors, which map to gRPC
+    codes; for example, 429 becomes `ResourceExhausted` (`httpCode` in
+    `gemini.go`). The error, such as
+    `ResourceExhausted: gemini: Quota exceeded.`, is in an `error` event
+    and in the `FAILED` status event.
+- **Usage:** Gemini's `total_input_tokens`, `total_output_tokens`,
+  `total_cached_tokens` and `total_tokens` are the `Usage`.
 - **Agent:** an `AgentResolver` supplies the model, API key, system
   instruction and generation config. `StoreResolver` reads them from the
   `Agent` resource:
@@ -146,26 +157,24 @@ on the Gemini Interactions API (`POST /v1beta/interactions`):
     - it uses the atespace's `default-model` Model, as Tasks do;
     - if there is no such Model, it uses `gemini-3.8-flash`, with the key
       in Secret `gemini-api-secret`.
-- **No MCP yet:** the agent does not run MCP tools, so it never produces the
-  two MCP steps. They are accepted as history. Running them means looping
-  over model turns until the model answers or calls a client function; that
-  loop needs a cap on turns.
-- **Steps per turn:** the steps of a turn are added once the turn ends.
+- **No tools yet:** the agent runs no tools, so parts of the protocol have
+  nothing to do:
+  - it never publishes `tool_use`, `tool_result` or permission events, and
+    `pending_permissions` is always empty;
+  - `permission_mode` is stored but changes nothing;
+  - `AnswerPermission` returns `NotFound`;
+  - `CompactSession` returns `Unimplemented`.
 
-Gemini reference: <https://aistudio.google.com/api-reference/interactions-api>.
-The page is too long for WebFetch, which truncates it before the `Step`
-schemas. Download it with curl and strip the HTML instead.
+Gemini reference: <https://ai.google.dev/api/interactions-api.md.txt>
+(Markdown; download it with curl, since it is too long for WebFetch).
 
 ## Changing agent_service.proto
 
-- **Keep it small.** Add a field or a step type only when the default agent
-  produces or consumes it.
-- **Gemini names.** Step type and field names match the Gemini Interactions
-  API's JSON keys, which the codec relies on. Look a name up in the
-  reference before adding it.
+- **Follow openh.** RPCs, messages and fields mirror openh's `SPEC.md`.
+  Check how openh names and defines something before adding it.
+- **Event types** take the next number from 100 in `Event`'s `type` oneof.
 - **Required fields** are `+k8s:required` tags. They are tested in
-  `internal/apivalidation/agent_service_test.go`. Checks that span several
-  steps are in `pendingCalls` and `checkLastStep` in
-  `internal/defaultagent/server.go`.
+  `internal/apivalidation/agent_service_test.go`. The other request checks
+  are in `Send` in `internal/defaultagent/server.go`.
 - **Keep this skill current.** Update it in the same change.
-- Execution `make generate`, and then `make verify`.
+- Run `make generate`, and then `make verify`.

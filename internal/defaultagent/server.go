@@ -13,19 +13,18 @@
 // limitations under the License.
 
 // Package defaultagent is the built-in agent: it serves AgentService by
-// running the conversation on a Gemini model through the Gemini Interactions
-// API.
+// running each session's conversation on a Gemini model through the Gemini
+// Interactions API.
 //
-// Executions are kept in the store and executed in the background, one model
-// turn at a time: the agent does not run MCP tools yet. A turn's thought,
-// model_output and function_call steps are added when it ends. A function_call
-// to a client function pauses the execution in EXECUTION_STATE_REQUIRES_ACTION;
-// SubmitInputs adds the client's steps and executions another turn.
+// Sessions are kept in the store: the session, its events and the
+// conversation the model sees. An input is processed in the background as one
+// model turn; the agent runs no tools, so it asks for no permissions. The
+// turn's events are published when it ends.
 //
-// Because an execution is its steps, an execution left RUNNING by a stopped
-// ax-server is resumed by Resume. Every update to an execution is conditional
-// on the version it read, so an execution that is cancelled, or executed twice
-// by two replicas, keeps a single consistent history.
+// Because a session records its running input, a session left RUNNING by a
+// stopped ax-server is resumed by Resume. Every update to a session is
+// conditional on the version it read, so an input that is canceled, or
+// processed twice by two replicas, leaves a single consistent session.
 package defaultagent
 
 import (
@@ -33,9 +32,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"net/http"
-	"slices"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -48,6 +47,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
+	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"k8s.io/apimachinery/pkg/api/operation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
@@ -58,7 +58,7 @@ type Server struct {
 	v1alpha1.UnimplementedAgentServiceServer
 
 	agents      AgentResolver
-	executions  store.Store
+	sessions    store.Store
 	gemini      *geminiClient
 	now         func() time.Time
 	turnTimeout time.Duration
@@ -66,31 +66,40 @@ type Server struct {
 	// failed with Unavailable; it doubles with every retry.
 	retryBackoff time.Duration
 
-	// pollInterval is how often StreamExecution reads an execution it was not
-	// notified about, which another replica may be executing.
+	// pollInterval is how often StreamEvents reads a session it was not
+	// notified about, which another replica may be processing.
 	pollInterval time.Duration
 
 	mu sync.Mutex
-	// running cancels the turns this server is executing, by execution key.
+	// running cancels the turns this server is running, by session key.
 	running map[string]context.CancelFunc
-	// watchers are the StreamExecution calls following each execution, by
-	// execution key; notify wakes them when this server updates the execution.
+	// watchers are the StreamEvents calls following each session, by session
+	// key; notify wakes them when this server updates the session.
 	watchers map[string]map[chan struct{}]bool
 	wg       sync.WaitGroup
 }
 
-// DefaultTurnTimeout bounds a model turn, including its retries, so that a
-// execution whose model call never returns fails instead of staying RUNNING.
+// DefaultTurnTimeout bounds a model turn, including its retries, so that an
+// input whose model call never returns fails instead of staying RUNNING.
 const DefaultTurnTimeout = 5 * time.Minute
 
-// maxAttempts is how many times a turn calls the model when it is
-// Unavailable, for example overloaded.
-const maxAttempts = 5
+const (
+	// maxAttempts is how many times a turn calls the model when it is
+	// Unavailable, for example overloaded.
+	maxAttempts = 5
+	// maxInputBytes bounds SendRequest.input.
+	maxInputBytes = 1 << 20
+	// maxEvents is how many of its most recent events a session retains.
+	maxEvents = 10000
+)
+
+// sessionIDPattern is what a client-chosen session ID must match.
+var sessionIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 // Option configures a Server.
 type Option func(*Server)
 
-// WithTurnTimeout sets how long a model turn may take before its execution
+// WithTurnTimeout sets how long a model turn may take before its input
 // fails. The default is DefaultTurnTimeout.
 func WithTurnTimeout(d time.Duration) Option {
 	return func(s *Server) { s.turnTimeout = d }
@@ -108,11 +117,11 @@ func WithHTTPClient(c *http.Client) Option {
 }
 
 // NewServer returns a Server that runs the agents that agents resolves and
-// keeps its executions in executions.
-func NewServer(agents AgentResolver, executions store.Store, opts ...Option) *Server {
+// keeps its sessions in sessions.
+func NewServer(agents AgentResolver, sessions store.Store, opts ...Option) *Server {
 	s := &Server{
 		agents:       agents,
-		executions:   executions,
+		sessions:     sessions,
 		gemini:       &geminiClient{baseURL: DefaultBaseURL, http: http.DefaultClient},
 		now:          time.Now,
 		turnTimeout:  DefaultTurnTimeout,
@@ -127,16 +136,16 @@ func NewServer(agents AgentResolver, executions store.Store, opts ...Option) *Se
 	return s
 }
 
-// Resume continues the executions that are RUNNING in the store, such as
-// executions left behind by a stopped ax-server. Call it once the server
-// starts.
+// Resume continues the inputs of the sessions that are RUNNING in the store,
+// such as sessions left behind by a stopped ax-server. Call it once the
+// server starts.
 func (s *Server) Resume(ctx context.Context) error {
-	recs, err := s.executions.ListExecutions(ctx, v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING)
+	recs, err := s.sessions.ListSessions(ctx, v1alpha1.Status_STATUS_RUNNING)
 	if err != nil {
-		return fmt.Errorf("listing running executions: %w", err)
+		return fmt.Errorf("listing running sessions: %w", err)
 	}
 	for _, rec := range recs {
-		s.start(rec.Execution.GetAgent().GetAtespace(), rec.Execution.GetId())
+		s.start(rec.Session.GetAgent().GetAtespace(), rec.Session.GetId())
 	}
 	return nil
 }
@@ -157,77 +166,180 @@ func atespaceOrDefault(atespace string) string {
 	return atespace
 }
 
-// CreateExecution implements v1alpha1.AgentServiceServer.
-func (s *Server) CreateExecution(ctx context.Context, req *v1alpha1.CreateExecutionRequest) (*v1alpha1.Execution, error) {
-	if err := invalid(apivalidation.Validate_CreateExecutionRequest(ctx, createOp, nil, req, nil)); err != nil {
+// Send implements v1alpha1.AgentServiceServer.
+func (s *Server) Send(ctx context.Context, req *v1alpha1.SendRequest) (*v1alpha1.Session, error) {
+	if err := invalid(apivalidation.Validate_SendRequest(ctx, createOp, nil, req, nil)); err != nil {
 		return nil, err
 	}
-	if _, err := pendingCalls(req.GetSteps()); err != nil {
-		return nil, status.Errorf(codes.InvalidArgument, "steps: %v", err)
+	input := req.GetInput()
+	switch {
+	case strings.TrimSpace(input) == "":
+		return nil, status.Error(codes.InvalidArgument, "input: must not be blank")
+	case len(input) > maxInputBytes:
+		return nil, status.Errorf(codes.InvalidArgument, "input: must be at most %d bytes, got %d", maxInputBytes, len(input))
+	case strings.ContainsRune(input, 0):
+		return nil, status.Error(codes.InvalidArgument, "input: must not contain NUL bytes")
 	}
-	if err := checkLastStep(req.GetSteps()); err != nil {
-		return nil, status.Errorf(codes.InvalidArgument, "steps: %v", err)
+	id := req.GetSessionId()
+	if id != "" && !sessionIDPattern.MatchString(id) {
+		return nil, status.Errorf(codes.InvalidArgument, "session_id: %q must be 1 to 128 letters, digits, '.', '_' and '-', starting with a letter or a digit", id)
 	}
-	req = proto.CloneOf(req)
+	mode := req.GetPermissionMode()
+	if _, ok := v1alpha1.PermissionMode_name[int32(mode)]; !ok {
+		return nil, status.Errorf(codes.InvalidArgument, "permission_mode: unknown mode %d", mode)
+	}
 	agent := &v1alpha1.AgentRef{
 		Name:     req.GetAgent().GetName(),
 		Atespace: atespaceOrDefault(req.GetAgent().GetAtespace()),
 	}
-	req.Agent = agent
-	if _, err := s.agents.ResolveAgent(ctx, agent.GetAtespace(), agent.GetName()); err != nil {
-		return nil, err
+
+	var rec *store.SessionRecord
+	if id != "" {
+		var err error
+		rec, err = s.sessions.GetSession(ctx, agent.GetAtespace(), id)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return nil, status.Errorf(codes.Internal, "getting session %q: %v", id, err)
+		}
 	}
 	now := timestamppb.New(s.now())
-	rec := &store.ExecutionRecord{
-		Request: req,
-		Execution: &v1alpha1.Execution{
-			Id:         uuid.NewString(),
-			Agent:      proto.CloneOf(agent),
-			State:      v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING,
-			CreateTime: now,
-			UpdateTime: now,
-		},
+	if rec == nil {
+		if _, err := s.agents.ResolveAgent(ctx, agent.GetAtespace(), agent.GetName()); err != nil {
+			return nil, err
+		}
+		if id == "" {
+			id = uuid.NewString()
+		}
+		if mode == v1alpha1.PermissionMode_PERMISSION_MODE_UNSPECIFIED {
+			mode = v1alpha1.PermissionMode_PERMISSION_MODE_ASK
+		}
+		rec = &store.SessionRecord{Session: &v1alpha1.Session{
+			Id:             id,
+			Agent:          agent,
+			PermissionMode: mode,
+			CreateTime:     now,
+		}}
+		accept(rec, input, now)
+		if err := s.sessions.CreateSession(ctx, rec); err != nil {
+			return nil, updateError(id, err)
+		}
+	} else {
+		sess := rec.Session
+		if agent.GetName() != "" && agent.GetName() != sess.GetAgent().GetName() {
+			return nil, status.Errorf(codes.FailedPrecondition, "session %q runs agent %q, not %q; a session cannot switch agents", id, sess.GetAgent().GetName(), agent.GetName())
+		}
+		if mode != v1alpha1.PermissionMode_PERMISSION_MODE_UNSPECIFIED && mode != sess.GetPermissionMode() {
+			return nil, status.Errorf(codes.FailedPrecondition, "session %q has permission mode %s, not %s", id, sess.GetPermissionMode(), mode)
+		}
+		if sess.GetStatus() == v1alpha1.Status_STATUS_RUNNING {
+			return nil, status.Errorf(codes.FailedPrecondition, "session %q is busy with another input", id)
+		}
+		accept(rec, input, now)
+		if err := s.sessions.SaveSession(ctx, rec); err != nil {
+			return nil, updateError(id, err)
+		}
 	}
-	if err := s.executions.CreateExecution(ctx, rec); err != nil {
-		return nil, status.Errorf(codes.Internal, "creating execution: %v", err)
-	}
-	s.start(rec.Execution.GetAgent().GetAtespace(), rec.Execution.GetId())
-	return view(rec.Execution, 0), nil
+	s.notify(sessionKey(agent.GetAtespace(), id))
+	s.start(agent.GetAtespace(), id)
+	return proto.CloneOf(rec.Session), nil
 }
 
-// StreamExecution implements v1alpha1.AgentServiceServer.
-func (s *Server) StreamExecution(req *v1alpha1.StreamExecutionRequest, stream grpc.ServerStreamingServer[v1alpha1.Execution]) error {
+// accept makes input the input the session is processing.
+func accept(rec *store.SessionRecord, input string, now *timestamppb.Timestamp) {
+	rec.Session.Status = v1alpha1.Status_STATUS_RUNNING
+	rec.Session.LastResult = &v1alpha1.Result{
+		Status:    v1alpha1.Status_STATUS_RUNNING,
+		Input:     input,
+		StartTime: now,
+	}
+	publish(rec, now, &v1alpha1.Event{Type: &v1alpha1.Event_Status{Status: &v1alpha1.StatusEvent{
+		Status: v1alpha1.Status_STATUS_RUNNING,
+		Text:   input,
+		Agent:  proto.CloneOf(rec.Session.GetAgent()),
+	}}})
+}
+
+// finish ends the input the session is processing: it publishes ev, the
+// input's final status event, and makes the session idle.
+func finish(rec *store.SessionRecord, now *timestamppb.Timestamp, ev *v1alpha1.StatusEvent) {
+	res := rec.Session.GetLastResult()
+	res.Status = ev.GetStatus()
+	res.Error = ev.GetError()
+	res.FinishTime = now
+	publish(rec, now, &v1alpha1.Event{Type: &v1alpha1.Event_Status{Status: ev}})
+	rec.Session.Status = v1alpha1.Status_STATUS_IDLE
+	publish(rec, now, &v1alpha1.Event{Type: &v1alpha1.Event_Status{Status: &v1alpha1.StatusEvent{Status: v1alpha1.Status_STATUS_IDLE}}})
+}
+
+// publish adds ev to the session's events with the next seq, and drops the
+// oldest events beyond maxEvents.
+func publish(rec *store.SessionRecord, now *timestamppb.Timestamp, ev *v1alpha1.Event) {
+	ev.Seq = 1
+	if n := len(rec.Events); n > 0 {
+		ev.Seq = rec.Events[n-1].GetSeq() + 1
+	}
+	ev.Time = now
+	rec.Events = append(rec.Events, ev)
+	if n := len(rec.Events); n > maxEvents {
+		rec.Events = rec.Events[n-maxEvents:]
+	}
+	rec.Session.UpdateTime = now
+}
+
+// GetSession implements v1alpha1.AgentServiceServer.
+func (s *Server) GetSession(ctx context.Context, req *v1alpha1.GetSessionRequest) (*v1alpha1.Session, error) {
+	if err := invalid(apivalidation.Validate_GetSessionRequest(ctx, createOp, nil, req, nil)); err != nil {
+		return nil, err
+	}
+	rec, err := s.getSession(ctx, req.GetAtespace(), req.GetSessionId())
+	if err != nil {
+		return nil, err
+	}
+	return rec.Session, nil
+}
+
+// StreamEvents implements v1alpha1.AgentServiceServer.
+func (s *Server) StreamEvents(req *v1alpha1.StreamEventsRequest, stream grpc.ServerStreamingServer[v1alpha1.Event]) error {
 	ctx := stream.Context()
-	if err := invalid(apivalidation.Validate_StreamExecutionRequest(ctx, createOp, nil, req, nil)); err != nil {
+	if err := invalid(apivalidation.Validate_StreamEventsRequest(ctx, createOp, nil, req, nil)); err != nil {
 		return err
 	}
-	if req.GetStepOffset() < 0 {
-		return status.Errorf(codes.InvalidArgument, "step_offset: must not be negative, got %d", req.GetStepOffset())
+	if req.GetSinceSeq() < 0 {
+		return status.Errorf(codes.InvalidArgument, "since_seq: must not be negative, got %d", req.GetSinceSeq())
 	}
 	atespace := atespaceOrDefault(req.GetAtespace())
 	// Watch before the first read so that no update is missed.
-	changed, stop := s.watch(executionKey(atespace, req.GetId()))
+	changed, stop := s.watch(sessionKey(atespace, req.GetSessionId()))
 	defer stop()
 	poll := time.NewTicker(s.pollInterval)
 	defer poll.Stop()
 
-	sent := int(req.GetStepOffset())
-	var last *v1alpha1.Execution
+	since := req.GetSinceSeq()
+	var created *timestamppb.Timestamp
 	for {
-		rec, err := s.getExecution(ctx, atespace, req.GetId())
-		if err != nil {
-			return err
+		rec, err := s.sessions.GetSession(ctx, atespace, req.GetSessionId())
+		switch {
+		case errors.Is(err, store.ErrNotFound) && created == nil:
+			return status.Errorf(codes.NotFound, "session %q not found", req.GetSessionId())
+		case err == nil && created == nil:
+			created = rec.Session.GetCreateTime()
+		case errors.Is(err, store.ErrNotFound), err == nil && !proto.Equal(created, rec.Session.GetCreateTime()):
+			// The session was deleted, and perhaps created again since.
+			return stream.Send(&v1alpha1.Event{
+				Seq:  since + 1,
+				Time: timestamppb.New(s.now()),
+				Type: &v1alpha1.Event_Status{Status: &v1alpha1.StatusEvent{Status: v1alpha1.Status_STATUS_CLOSED}},
+			})
+		case err != nil:
+			return status.Errorf(codes.Internal, "getting session %q: %v", req.GetSessionId(), err)
 		}
-		execution := view(rec.Execution, sent)
-		if last == nil || len(execution.GetSteps()) > 0 || execution.GetState() != last.GetState() {
-			if err := stream.Send(execution); err != nil {
+		for _, ev := range rec.Events {
+			if ev.GetSeq() <= since {
+				continue
+			}
+			if err := stream.Send(ev); err != nil {
 				return err
 			}
-			sent = max(sent, int(execution.GetLastStepIndex())+1)
-			last = execution
-		}
-		if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING {
-			return nil
+			since = ev.GetSeq()
 		}
 		select {
 		case <-ctx.Done():
@@ -238,7 +350,7 @@ func (s *Server) StreamExecution(req *v1alpha1.StreamExecutionRequest, stream gr
 	}
 }
 
-// watch returns a channel that receives when this server updates the execution
+// watch returns a channel that receives when this server updates the session
 // with key, and a function to stop watching.
 func (s *Server) watch(key string) (<-chan struct{}, func()) {
 	ch := make(chan struct{}, 1)
@@ -258,7 +370,7 @@ func (s *Server) watch(key string) (<-chan struct{}, func()) {
 	}
 }
 
-// notify wakes the StreamExecution calls following the execution with key.
+// notify wakes the StreamEvents calls following the session with key.
 func (s *Server) notify(key string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -270,129 +382,117 @@ func (s *Server) notify(key string) {
 	}
 }
 
-// SubmitInputs implements v1alpha1.AgentServiceServer.
-func (s *Server) SubmitInputs(ctx context.Context, req *v1alpha1.SubmitInputsRequest) (*emptypb.Empty, error) {
-	if err := invalid(apivalidation.Validate_SubmitInputsRequest(ctx, createOp, nil, req, nil)); err != nil {
-		return nil, err
-	}
-	for _, step := range req.GetSteps() {
-		switch step.GetType().(type) {
-		case *v1alpha1.Step_UserInput, *v1alpha1.Step_FunctionResult:
-		default:
-			return nil, status.Errorf(codes.InvalidArgument, "steps: a %s step cannot be submitted; only user_input and function_result can", stepType(step))
-		}
-	}
-	rec, err := s.getExecution(ctx, req.GetAtespace(), req.GetId())
-	if err != nil {
-		return nil, err
-	}
-	switch st := rec.Execution.GetState(); st {
-	case v1alpha1.ExecutionState_EXECUTION_STATE_REQUIRES_ACTION, v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED, v1alpha1.ExecutionState_EXECUTION_STATE_INCOMPLETE:
-	default:
-		return nil, status.Errorf(codes.FailedPrecondition, "execution %q is %s; steps can be submitted only to an execution that requires action, is completed or is incomplete", req.GetId(), st)
-	}
-	for _, step := range req.GetSteps() {
-		rec.Execution.Steps = append(rec.Execution.Steps, proto.CloneOf(step))
-	}
-	if err := checkLastStep(conversation(rec)); err != nil {
-		return nil, status.Errorf(codes.InvalidArgument, "steps: %v", err)
-	}
-	rec.Execution.State = v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING
-	rec.Execution.UpdateTime = timestamppb.New(s.now())
-	if err := s.executions.SaveExecution(ctx, rec); err != nil {
-		return nil, updateError(req.GetId(), err)
-	}
-	s.notify(executionKey(rec.Execution.GetAgent().GetAtespace(), rec.Execution.GetId()))
-	s.start(rec.Execution.GetAgent().GetAtespace(), rec.Execution.GetId())
-	return &emptypb.Empty{}, nil
-}
-
-// CancelExecution implements v1alpha1.AgentServiceServer.
-func (s *Server) CancelExecution(ctx context.Context, req *v1alpha1.CancelExecutionRequest) (*emptypb.Empty, error) {
-	if err := invalid(apivalidation.Validate_CancelExecutionRequest(ctx, createOp, nil, req, nil)); err != nil {
-		return nil, err
-	}
-	// The execution's turn may finish while it is being cancelled; read it
-	// again and retry if it does.
-	for {
-		rec, err := s.getExecution(ctx, req.GetAtespace(), req.GetId())
-		if err != nil {
-			return nil, err
-		}
-		switch st := rec.Execution.GetState(); st {
-		case v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING, v1alpha1.ExecutionState_EXECUTION_STATE_REQUIRES_ACTION:
-		default:
-			return nil, status.Errorf(codes.FailedPrecondition, "execution %q is %s; only a running execution or an execution that requires action can be cancelled", req.GetId(), st)
-		}
-		rec.Execution.State = v1alpha1.ExecutionState_EXECUTION_STATE_CANCELLED
-		rec.Execution.UpdateTime = timestamppb.New(s.now())
-		err = s.executions.SaveExecution(ctx, rec)
-		if errors.Is(err, store.ErrConflict) {
-			continue
-		}
-		if err != nil {
-			return nil, updateError(req.GetId(), err)
-		}
-		key := executionKey(rec.Execution.GetAgent().GetAtespace(), rec.Execution.GetId())
-		s.mu.Lock()
-		if cancel, ok := s.running[key]; ok {
-			cancel()
-		}
-		s.mu.Unlock()
-		s.notify(key)
-		return &emptypb.Empty{}, nil
-	}
-}
-
-// DeleteExecution implements v1alpha1.AgentServiceServer.
-func (s *Server) DeleteExecution(ctx context.Context, req *v1alpha1.DeleteExecutionRequest) (*emptypb.Empty, error) {
-	if err := invalid(apivalidation.Validate_DeleteExecutionRequest(ctx, createOp, nil, req, nil)); err != nil {
-		return nil, err
-	}
-	atespace := atespaceOrDefault(req.GetAtespace())
-	err := s.executions.DeleteExecution(ctx, atespace, req.GetId())
-	if errors.Is(err, store.ErrNotFound) {
-		return nil, status.Errorf(codes.NotFound, "execution %q not found", req.GetId())
-	}
-	if err != nil {
-		return nil, status.Errorf(codes.Internal, "deleting execution %q: %v", req.GetId(), err)
-	}
-	// Stop the execution's turn, if this server runs it, and end the streams
-	// following it. A turn another replica runs finds it gone when it saves.
-	key := executionKey(atespace, req.GetId())
+// stop cancels the turn of the session with key, if this server runs it, and
+// wakes the streams following the session.
+func (s *Server) stop(key string) {
 	s.mu.Lock()
 	if cancel, ok := s.running[key]; ok {
 		cancel()
 	}
 	s.mu.Unlock()
 	s.notify(key)
+}
+
+// Cancel implements v1alpha1.AgentServiceServer.
+func (s *Server) Cancel(ctx context.Context, req *v1alpha1.CancelRequest) (*emptypb.Empty, error) {
+	if err := invalid(apivalidation.Validate_CancelRequest(ctx, createOp, nil, req, nil)); err != nil {
+		return nil, err
+	}
+	// The session's turn may finish while it is being canceled; read it again
+	// and retry if it does.
+	for {
+		rec, err := s.getSession(ctx, req.GetAtespace(), req.GetSessionId())
+		if err != nil {
+			return nil, err
+		}
+		if rec.Session.GetStatus() != v1alpha1.Status_STATUS_RUNNING {
+			return nil, status.Errorf(codes.FailedPrecondition, "session %q is not processing an input", req.GetSessionId())
+		}
+		finish(rec, timestamppb.New(s.now()), &v1alpha1.StatusEvent{Status: v1alpha1.Status_STATUS_CANCELED, Error: "canceled"})
+		err = s.sessions.SaveSession(ctx, rec)
+		if errors.Is(err, store.ErrConflict) {
+			continue
+		}
+		if err != nil {
+			return nil, updateError(req.GetSessionId(), err)
+		}
+		s.stop(sessionKey(rec.Session.GetAgent().GetAtespace(), rec.Session.GetId()))
+		return &emptypb.Empty{}, nil
+	}
+}
+
+// AnswerPermission implements v1alpha1.AgentServiceServer. The default agent
+// runs no tools, so no session has a pending permission request.
+func (s *Server) AnswerPermission(ctx context.Context, req *v1alpha1.AnswerPermissionRequest) (*emptypb.Empty, error) {
+	if err := invalid(apivalidation.Validate_AnswerPermissionRequest(ctx, createOp, nil, req, nil)); err != nil {
+		return nil, err
+	}
+	switch req.GetDecision() {
+	case v1alpha1.PermissionDecision_PERMISSION_DECISION_ALLOW, v1alpha1.PermissionDecision_PERMISSION_DECISION_DENY:
+	default:
+		return nil, status.Error(codes.InvalidArgument, "decision: must be allow or deny")
+	}
+	if _, err := s.getSession(ctx, req.GetAtespace(), req.GetSessionId()); err != nil {
+		return nil, err
+	}
+	return nil, status.Errorf(codes.NotFound, "session %q has no pending permission request %q", req.GetSessionId(), req.GetId())
+}
+
+// CompactSession implements v1alpha1.AgentServiceServer. The default agent
+// does not compact yet.
+func (s *Server) CompactSession(ctx context.Context, req *v1alpha1.CompactSessionRequest) (*v1alpha1.CompactionResponse, error) {
+	if err := invalid(apivalidation.Validate_CompactSessionRequest(ctx, createOp, nil, req, nil)); err != nil {
+		return nil, err
+	}
+	if _, err := s.getSession(ctx, req.GetAtespace(), req.GetSessionId()); err != nil {
+		return nil, err
+	}
+	return nil, status.Error(codes.Unimplemented, "the default agent does not support compaction")
+}
+
+// DeleteSession implements v1alpha1.AgentServiceServer.
+func (s *Server) DeleteSession(ctx context.Context, req *v1alpha1.DeleteSessionRequest) (*emptypb.Empty, error) {
+	if err := invalid(apivalidation.Validate_DeleteSessionRequest(ctx, createOp, nil, req, nil)); err != nil {
+		return nil, err
+	}
+	atespace := atespaceOrDefault(req.GetAtespace())
+	err := s.sessions.DeleteSession(ctx, atespace, req.GetSessionId())
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, status.Errorf(codes.NotFound, "session %q not found", req.GetSessionId())
+	}
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "deleting session %q: %v", req.GetSessionId(), err)
+	}
+	// Stop the session's turn, if this server runs it, and end the streams
+	// following it. A turn another replica runs finds it gone when it saves.
+	s.stop(sessionKey(atespace, req.GetSessionId()))
 	return &emptypb.Empty{}, nil
 }
 
-func (s *Server) getExecution(ctx context.Context, atespace, id string) (*store.ExecutionRecord, error) {
-	rec, err := s.executions.GetExecution(ctx, atespaceOrDefault(atespace), id)
+func (s *Server) getSession(ctx context.Context, atespace, id string) (*store.SessionRecord, error) {
+	rec, err := s.sessions.GetSession(ctx, atespaceOrDefault(atespace), id)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, status.Errorf(codes.NotFound, "execution %q not found", id)
+		return nil, status.Errorf(codes.NotFound, "session %q not found", id)
 	}
 	if err != nil {
-		return nil, status.Errorf(codes.Internal, "getting execution %q: %v", id, err)
+		return nil, status.Errorf(codes.Internal, "getting session %q: %v", id, err)
 	}
 	return rec, nil
 }
 
 func updateError(id string, err error) error {
 	if errors.Is(err, store.ErrConflict) {
-		return status.Errorf(codes.Aborted, "execution %q changed while it was saved; try again", id)
+		return status.Errorf(codes.Aborted, "session %q changed while it was saved; try again", id)
 	}
-	return status.Errorf(codes.Internal, "saving execution %q: %v", id, err)
+	return status.Errorf(codes.Internal, "saving session %q: %v", id, err)
 }
 
-func executionKey(atespace, id string) string { return atespace + "/" + id }
+func sessionKey(atespace, id string) string { return atespace + "/" + id }
 
-// start executes a turn of the execution in the background.
+// start runs a turn of the session in the background.
 func (s *Server) start(atespace, id string) {
 	ctx, cancel := context.WithCancel(context.Background())
-	key := executionKey(atespace, id)
+	key := sessionKey(atespace, id)
 	s.mu.Lock()
 	s.running[key] = cancel
 	s.mu.Unlock()
@@ -405,56 +505,104 @@ func (s *Server) start(atespace, id string) {
 			s.mu.Unlock()
 			cancel()
 		}()
-		s.execute(ctx, atespace, id)
+		s.process(ctx, atespace, id)
 	}()
 }
 
-// execute runs one model turn of a RUNNING execution and records its steps and
-// the state it leaves the execution in. It gives up if the execution changed in
-// the meantime, for example because it was cancelled.
-func (s *Server) execute(ctx context.Context, atespace, id string) {
-	rec, err := s.executions.GetExecution(ctx, atespace, id)
+// process runs one model turn on the input of a RUNNING session, publishes
+// its events and makes the session idle. It gives up if the session changed
+// in the meantime, for example because the input was canceled.
+func (s *Server) process(ctx context.Context, atespace, id string) {
+	rec, err := s.sessions.GetSession(ctx, atespace, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return // deleted
 	}
 	if err != nil {
-		slog.Error("reading execution", "atespace", atespace, "execution", id, "error", err)
+		slog.Error("reading session", "atespace", atespace, "session", id, "error", err)
 		return
 	}
-	if rec.Execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING {
+	if rec.Session.GetStatus() != v1alpha1.Status_STATUS_RUNNING {
 		return
 	}
 	turnCtx, cancel := context.WithTimeout(ctx, s.turnTimeout)
 	res, err := s.turn(turnCtx, rec)
 	cancel()
 	if ctx.Err() != nil {
-		return // cancelled; CancelExecution recorded it
+		return // canceled; Cancel recorded it
+	}
+	now := timestamppb.New(s.now())
+	if err == nil {
+		err = record(rec, now, res)
 	}
 	if err != nil {
 		st := status.Convert(err)
-		rec.Execution.State = v1alpha1.ExecutionState_EXECUTION_STATE_FAILED
-		rec.Execution.Error = fmt.Sprintf("%s: %s", st.Code(), st.Message())
-	} else {
-		rec.Execution.Steps = append(rec.Execution.Steps, res.steps...)
-		rec.Execution.State = res.state
+		msg := fmt.Sprintf("%s: %s", st.Code(), st.Message())
+		publish(rec, now, &v1alpha1.Event{Type: &v1alpha1.Event_Error{Error: &v1alpha1.ErrorEvent{Text: msg}}})
+		finish(rec, now, &v1alpha1.StatusEvent{Status: v1alpha1.Status_STATUS_FAILED, Error: msg})
 	}
-	rec.Execution.UpdateTime = timestamppb.New(s.now())
-	if err := s.executions.SaveExecution(ctx, rec); err != nil {
-		// A conflict means the execution changed meanwhile, for example was
-		// cancelled; not found means it was deleted. Either way, the turn's
-		// result is dropped.
+	if err := s.sessions.SaveSession(ctx, rec); err != nil {
+		// A conflict means the session changed meanwhile, for example the
+		// input was canceled; not found means it was deleted. Either way, the
+		// turn's result is dropped.
 		if !errors.Is(err, store.ErrConflict) && !errors.Is(err, store.ErrNotFound) {
-			slog.Error("saving execution", "atespace", atespace, "execution", id, "error", err)
+			slog.Error("saving session", "atespace", atespace, "session", id, "error", err)
 		}
 		return
 	}
-	s.notify(executionKey(atespace, id))
+	s.notify(sessionKey(atespace, id))
 }
 
-// turn calls the model on the execution's conversation, retrying with backoff
-// while it is Unavailable.
-func (s *Server) turn(ctx context.Context, rec *store.ExecutionRecord) (*geminiResult, error) {
-	agent, err := s.agents.ResolveAgent(ctx, rec.Execution.GetAgent().GetAtespace(), rec.Execution.GetAgent().GetName())
+// record adds a model turn to the session: the input and the model's steps
+// to its history, and the turn's events, ending the input.
+func record(rec *store.SessionRecord, now *timestamppb.Timestamp, res *geminiResult) error {
+	result := rec.Session.GetLastResult()
+	steps := append([]map[string]any{userInput(result.GetInput())}, res.steps...)
+	history := proto.CloneOf(rec.History)
+	if history == nil {
+		history = &structpb.ListValue{}
+	}
+	var events []*v1alpha1.Event
+	var output strings.Builder
+	for i, step := range steps {
+		v, err := structpb.NewStruct(step)
+		if err != nil {
+			return status.Errorf(codes.Internal, "decoding the Gemini response: %v", err)
+		}
+		history.Values = append(history.Values, structpb.NewStructValue(v))
+		if i == 0 {
+			continue // the input
+		}
+		switch step["type"] {
+		case "thought":
+			if text := stepText(step, "summary"); text != "" {
+				events = append(events, &v1alpha1.Event{Type: &v1alpha1.Event_Thinking{Thinking: &v1alpha1.ThinkingEvent{Text: text}}})
+			}
+		case "model_output":
+			if text := stepText(step, "content"); text != "" {
+				events = append(events, &v1alpha1.Event{Type: &v1alpha1.Event_Text{Text: &v1alpha1.TextEvent{Text: text}}})
+				output.WriteString(text)
+			}
+		}
+	}
+	rec.History = history
+	for _, ev := range events {
+		publish(rec, now, ev)
+	}
+	result.Output = output.String()
+	result.Usage = res.usage
+	if res.incomplete {
+		finish(rec, now, &v1alpha1.StatusEvent{Status: v1alpha1.Status_STATUS_FAILED, Text: result.GetOutput(), Error: "the model stopped at its output token limit"})
+		return nil
+	}
+	publish(rec, now, &v1alpha1.Event{Type: &v1alpha1.Event_Result{Result: &v1alpha1.ResultEvent{Text: result.GetOutput(), Usage: res.usage}}})
+	finish(rec, now, &v1alpha1.StatusEvent{Status: v1alpha1.Status_STATUS_COMPLETED, Text: result.GetOutput(), Usage: res.usage})
+	return nil
+}
+
+// turn calls the model on the session's conversation followed by its input,
+// retrying with backoff while the model is Unavailable.
+func (s *Server) turn(ctx context.Context, rec *store.SessionRecord) (*geminiResult, error) {
+	agent, err := s.agents.ResolveAgent(ctx, rec.Session.GetAgent().GetAtespace(), rec.Session.GetAgent().GetName())
 	if err != nil {
 		return nil, err
 	}
@@ -462,8 +610,7 @@ func (s *Server) turn(ctx context.Context, rec *store.ExecutionRecord) (*geminiR
 		apiKey:            agent.APIKey,
 		model:             agent.Model,
 		systemInstruction: agent.SystemInstruction,
-		steps:             conversation(rec),
-		functions:         rec.Request.GetFunctions(),
+		input:             append(rec.History.AsSlice(), userInput(rec.Session.GetLastResult().GetInput())),
 		generationConfig:  agent.GenerationConfig,
 	}
 	backoff := s.retryBackoff
@@ -479,66 +626,4 @@ func (s *Server) turn(ctx context.Context, rec *store.ExecutionRecord) (*geminiR
 		}
 		backoff *= 2
 	}
-}
-
-// conversation returns the steps of the execution's request followed by the
-// steps added during the execution.
-func conversation(rec *store.ExecutionRecord) []*v1alpha1.Step {
-	return slices.Concat(rec.Request.GetSteps(), rec.Execution.GetSteps())
-}
-
-// view returns a copy of execution with the steps from offset on.
-func view(execution *v1alpha1.Execution, offset int) *v1alpha1.Execution {
-	out := proto.CloneOf(execution)
-	out.LastStepIndex = int32(len(out.Steps)) - 1
-	out.Steps = out.Steps[min(offset, len(out.Steps)):]
-	return out
-}
-
-// pendingCalls returns the IDs of the function_call steps that no
-// function_result answers.
-func pendingCalls(steps []*v1alpha1.Step) (map[string]bool, error) {
-	pending := map[string]bool{}
-	for _, step := range steps {
-		switch t := step.GetType().(type) {
-		case nil:
-			return nil, errors.New("a step has no type")
-		case *v1alpha1.Step_FunctionCall:
-			pending[t.FunctionCall.GetId()] = true
-		case *v1alpha1.Step_FunctionResult:
-			id := t.FunctionResult.GetCallId()
-			if !pending[id] {
-				return nil, fmt.Errorf("function_result %q answers no function_call", id)
-			}
-			delete(pending, id)
-		}
-	}
-	return pending, nil
-}
-
-// checkLastStep reports whether steps can start an execution: every
-// function_call is answered, and the last step is one the client sends.
-func checkLastStep(steps []*v1alpha1.Step) error {
-	pending, err := pendingCalls(steps)
-	if err != nil {
-		return err
-	}
-	if len(pending) > 0 {
-		return fmt.Errorf("function_call %q has no function_result", slices.Sorted(maps.Keys(pending))[0])
-	}
-	switch last := steps[len(steps)-1]; last.GetType().(type) {
-	case *v1alpha1.Step_UserInput, *v1alpha1.Step_FunctionResult:
-		return nil
-	default:
-		return fmt.Errorf("the last step is %s; it must be user_input or function_result", stepType(last))
-	}
-}
-
-// stepType returns the name of the step's type, such as "user_input".
-func stepType(s *v1alpha1.Step) string {
-	m := s.ProtoReflect()
-	if fd := m.WhichOneof(m.Descriptor().Oneofs().ByName(typeKey)); fd != nil {
-		return string(fd.Name())
-	}
-	return "unset"
 }

@@ -199,8 +199,8 @@ func TestAgentCRUD(t *testing.T) {
 	}
 }
 
-func TestExecutions(t *testing.T) {
-	storetest.TestExecutions(t, memory.NewStore())
+func TestSessions(t *testing.T) {
+	storetest.TestSessions(t, memory.NewStore())
 }
 
 func TestListTaskNamesByWorkspaceAndGateway(t *testing.T) {

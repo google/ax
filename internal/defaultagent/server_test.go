@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -33,7 +34,6 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -117,12 +117,6 @@ func reply(code int, body string) func(map[string]any) (int, string) {
 	return func(map[string]any) (int, string) { return code, body }
 }
 
-func userText(s string) *v1alpha1.Step {
-	return &v1alpha1.Step{Type: &v1alpha1.Step_UserInput{UserInput: &v1alpha1.UserInputStep{
-		Content: []*v1alpha1.Content{{Type: &v1alpha1.Content_Text{Text: s}}},
-	}}}
-}
-
 func mustJSON(t *testing.T, s string) map[string]any {
 	t.Helper()
 	var m map[string]any
@@ -132,43 +126,69 @@ func mustJSON(t *testing.T, s string) map[string]any {
 	return m
 }
 
-// executeToEnd creates an execution for req, waits for its turn to end, and
-// returns it.
-func executeToEnd(t *testing.T, s *Server, req *v1alpha1.CreateExecutionRequest) (*v1alpha1.Execution, error) {
-	t.Helper()
-	execution, err := s.CreateExecution(context.Background(), req)
-	if err != nil {
-		return nil, err
-	}
-	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING || execution.GetId() == "" || execution.GetLastStepIndex() != -1 {
-		t.Errorf("created execution = %v, want RUNNING with an ID and no steps", execution)
-	}
-	s.wg.Wait()
-	return getExecution(t, s, execution.GetId(), 0), nil
+func send(input string) *v1alpha1.SendRequest {
+	return &v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Input: input}
 }
 
-func getExecution(t *testing.T, s *Server, id string, offset int32) *v1alpha1.Execution {
+// sendToEnd sends req, waits for its turn to end, and returns the session.
+func sendToEnd(t *testing.T, s *Server, req *v1alpha1.SendRequest) *v1alpha1.Session {
 	t.Helper()
-	rec, err := s.executions.GetExecution(context.Background(), "default", id)
+	sess, err := s.Send(context.Background(), req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return view(rec.Execution, int(offset))
+	if res := sess.GetLastResult(); sess.GetStatus() != v1alpha1.Status_STATUS_RUNNING || sess.GetId() == "" || res.GetStatus() != v1alpha1.Status_STATUS_RUNNING || res.GetInput() != req.GetInput() {
+		t.Errorf("session after Send = %v, want RUNNING with an ID and the input", sess)
+	}
+	s.wg.Wait()
+	return getRecord(t, s, sess.GetId()).Session
 }
 
-func assertSteps(t *testing.T, got, want []*v1alpha1.Step) {
+func getRecord(t *testing.T, s *Server, id string) *store.SessionRecord {
 	t.Helper()
-	if len(got) != len(want) {
-		t.Fatalf("got %d steps %v, want %d %v", len(got), got, len(want), want)
+	rec, err := s.sessions.GetSession(context.Background(), "default", id)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for i := range got {
-		if !proto.Equal(got[i], want[i]) {
-			t.Errorf("step %d = %v, want %v", i, got[i], want[i])
+	return rec
+}
+
+// describe returns the events as strings such as "3 text:Hello.", which
+// checks their seq, type and main field.
+func describe(events []*v1alpha1.Event) []string {
+	var out []string
+	for _, ev := range events {
+		var d string
+		switch t := ev.GetType().(type) {
+		case *v1alpha1.Event_Status:
+			d = "status:" + strings.TrimPrefix(t.Status.GetStatus().String(), "STATUS_")
+			if t.Status.GetError() != "" {
+				d += ":" + t.Status.GetError()
+			}
+		case *v1alpha1.Event_Text:
+			d = "text:" + t.Text.GetText()
+		case *v1alpha1.Event_Thinking:
+			d = "thinking:" + t.Thinking.GetText()
+		case *v1alpha1.Event_Result:
+			d = "result:" + t.Result.GetText()
+		case *v1alpha1.Event_Error:
+			d = "error:" + t.Error.GetText()
+		default:
+			d = fmt.Sprintf("%T", t)
 		}
+		out = append(out, fmt.Sprintf("%d %s", ev.GetSeq(), d))
+	}
+	return out
+}
+
+func assertEvents(t *testing.T, got []*v1alpha1.Event, want ...string) {
+	t.Helper()
+	if d := describe(got); !slices.Equal(d, want) {
+		t.Errorf("events = %q, want %q", d, want)
 	}
 }
 
-func TestRun_Completed(t *testing.T) {
+func TestSend_Completed(t *testing.T) {
 	s, g := newTestServer(t, reply(http.StatusOK, `{
 	  "id": "upstream-1",
 	  "status": "completed",
@@ -177,31 +197,18 @@ func TestRun_Completed(t *testing.T) {
 	    {"type": "google_search_call", "id": "gs1", "arguments": {"queries": ["x"]}},
 	    {"type": "model_output", "content": [
 	      {"type": "image", "data": "cG5n", "mime_type": "image/png"},
-	      {"type": "text", "text": "Hello.", "annotations": [{"type": "url_citation", "url": "https://example.com"}]}
+	      {"type": "text", "text": "Hello."}
 	    ]}
-	  ]
+	  ],
+	  "usage": {"total_input_tokens": 7, "total_output_tokens": 23, "total_cached_tokens": 2, "total_thought_tokens": 49, "total_tokens": 79}
 	}`))
-	params, err := structpb.NewStruct(map[string]any{"type": "object"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{
-		Agent: &v1alpha1.AgentRef{Name: "bot"},
-		Steps: []*v1alpha1.Step{userText("Hi.")},
-		Functions: []*v1alpha1.FunctionDeclaration{
-			{Name: "lookup", Description: "Looks up.", Parameters: params},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	sess := sendToEnd(t, s, send("Hi."))
 
 	wantBody := mustJSON(t, `{
 	  "model": "gemini-test",
 	  "store": false,
 	  "system_instruction": "Review code.",
 	  "input": [{"type": "user_input", "content": [{"type": "text", "text": "Hi."}]}],
-	  "tools": [{"type": "function", "name": "lookup", "description": "Looks up.", "parameters": {"type": "object"}}],
 	  "generation_config": {"max_output_tokens": 100}
 	}`)
 	if got := g.requests(); len(got) != 1 || !reflect.DeepEqual(got[0], wantBody) {
@@ -211,146 +218,119 @@ func TestRun_Completed(t *testing.T) {
 		t.Errorf("x-goog-api-key = %q, want key-1", g.keys[0])
 	}
 
-	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || execution.GetAgent().GetAtespace() != "default" || execution.GetAgent().GetName() != "bot" || execution.GetLastStepIndex() != 1 {
-		t.Errorf("execution = %v, want COMPLETED with 2 steps", execution)
+	if sess.GetStatus() != v1alpha1.Status_STATUS_IDLE || sess.GetAgent().GetAtespace() != "default" || sess.GetAgent().GetName() != "bot" || sess.GetPermissionMode() != v1alpha1.PermissionMode_PERMISSION_MODE_ASK {
+		t.Errorf("session = %v, want IDLE for default/bot in ask mode", sess)
 	}
-	// Unknown step and content types and annotations are dropped.
-	output := &v1alpha1.Step{Type: &v1alpha1.Step_ModelOutput{ModelOutput: &v1alpha1.ModelOutputStep{
-		Content: []*v1alpha1.Content{{Type: &v1alpha1.Content_Text{Text: "Hello."}}},
-	}}}
-	assertSteps(t, execution.GetSteps(), []*v1alpha1.Step{
-		{Type: &v1alpha1.Step_Thought{Thought: &v1alpha1.ThoughtStep{
-			Signature: "sig",
-			Summary:   []*v1alpha1.Content{{Type: &v1alpha1.Content_Text{Text: "Thinking."}}},
-		}}},
-		output,
-	})
+	res := sess.GetLastResult()
+	if res.GetStatus() != v1alpha1.Status_STATUS_COMPLETED || res.GetInput() != "Hi." || res.GetOutput() != "Hello." || res.GetError() != "" || res.GetStartTime() == nil || res.GetFinishTime() == nil {
+		t.Errorf("last result = %v, want COMPLETED with output Hello.", res)
+	}
+	if u := res.GetUsage(); u.GetInputTokens() != 7 || u.GetOutputTokens() != 23 || u.GetCachedTokens() != 2 || u.GetTotalTokens() != 79 {
+		t.Errorf("usage = %v, want 7 in, 23 out, 2 cached, 79 total", u)
+	}
+	rec := getRecord(t, s, sess.GetId())
+	assertEvents(t, rec.Events, "1 status:RUNNING", "2 thinking:Thinking.", "3 text:Hello.", "4 result:Hello.", "5 status:COMPLETED", "6 status:IDLE")
+	if st := rec.Events[0].GetStatus(); st.GetText() != "Hi." || st.GetAgent().GetName() != "bot" {
+		t.Errorf("running event = %v, want the input and the agent", st)
+	}
+	if st := rec.Events[4].GetStatus(); st.GetText() != "Hello." || st.GetUsage().GetTotalTokens() != 79 {
+		t.Errorf("completed event = %v, want the output and usage", st)
+	}
 
-	// Streaming from an offset returns only the later steps; past the end,
-	// none.
-	for offset, want := range map[int32][]*v1alpha1.Step{1: {output}, 5: nil} {
-		stream, done := streamInBackground(s, execution.GetId(), offset)
-		waitDone(t, done)
-		got := stream.received()
-		if len(got) != 1 || got[0].GetLastStepIndex() != 1 {
-			t.Fatalf("StreamExecution from %d = %v, want one execution with last_step_index 1", offset, got)
-		}
-		assertSteps(t, got[0].GetSteps(), want)
+	got, err := s.GetSession(context.Background(), &v1alpha1.GetSessionRequest{SessionId: sess.GetId()})
+	if err != nil || got.GetLastResult().GetOutput() != "Hello." {
+		t.Errorf("GetSession = %v, %v", got, err)
 	}
 }
 
-func resultStep(r *v1alpha1.FunctionResultStep) *v1alpha1.Step {
-	return &v1alpha1.Step{Type: &v1alpha1.Step_FunctionResult{FunctionResult: r}}
-}
-
-func TestRun_DefaultAgent(t *testing.T) {
+func TestSend_DefaultAgent(t *testing.T) {
 	g := &fakeGemini{t: t, respond: reply(http.StatusOK, `{"status": "completed", "steps": []}`)}
 	agents := staticResolver{"default/": {Model: "gemini-default", APIKey: "key-0"}}
 	s := NewServer(agents, memory.NewStore(), WithBaseURL("https://gemini.test"), WithHTTPClient(&http.Client{Transport: g}))
-	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Steps: []*v1alpha1.Step{userText("Hi.")}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || execution.GetAgent().GetName() != "" || execution.GetAgent().GetAtespace() != "default" {
-		t.Errorf("execution = %v, want COMPLETED for the default agent", execution)
+	sess := sendToEnd(t, s, &v1alpha1.SendRequest{Input: "Hi."})
+	if sess.GetLastResult().GetStatus() != v1alpha1.Status_STATUS_COMPLETED || sess.GetAgent().GetName() != "" || sess.GetAgent().GetAtespace() != "default" {
+		t.Errorf("session = %v, want COMPLETED for the default agent", sess)
 	}
 	if got := g.requests()[0]["model"]; got != "gemini-default" || g.keys[0] != "key-0" {
 		t.Errorf("Gemini model = %v with key %q, want the default agent's", got, g.keys[0])
 	}
 }
 
-func TestRun_FunctionCallAndResults(t *testing.T) {
+func TestSend_ContinuesSession(t *testing.T) {
 	s, g := newTestServer(t, func(body map[string]any) (int, string) {
 		if len(body["input"].([]any)) == 1 {
-			return http.StatusOK, `{"status": "requires_action", "steps": [
-			  {"type": "function_call", "id": "c1", "name": "lookup", "arguments": {"q": "x"}}
+			return http.StatusOK, `{"status": "completed", "steps": [
+			  {"type": "thought", "signature": "sig"},
+			  {"type": "model_output", "content": [{"type": "text", "text": "Hi, Jaana."}]}
 			]}`
 		}
-		return http.StatusOK, `{"status": "completed", "steps": [
-		  {"type": "model_output", "content": [{"type": "text", "text": "x is 1."}]}
-		]}`
+		return http.StatusOK, `{"status": "completed", "steps": [{"type": "model_output", "content": [{"type": "text", "text": "Jaana."}]}]}`
 	})
-	ctx := context.Background()
-	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Look up x.")}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_REQUIRES_ACTION {
-		t.Fatalf("state = %v, want REQUIRES_ACTION", execution.GetState())
-	}
-	call := execution.GetSteps()[0].GetFunctionCall()
-	if call.GetId() != "c1" || call.GetName() != "lookup" || call.GetArguments().GetFields()["q"].GetStringValue() != "x" {
-		t.Errorf("function call = %v", call)
+	// The client chooses the session ID; the first input creates the session.
+	first := send("I am Jaana.")
+	first.SessionId = "my-session"
+	first.PermissionMode = v1alpha1.PermissionMode_PERMISSION_MODE_ACCEPT_EDITS
+	sess := sendToEnd(t, s, first)
+	if sess.GetId() != "my-session" {
+		t.Fatalf("session ID = %q, want my-session", sess.GetId())
 	}
 
-	for name, steps := range map[string][]*v1alpha1.Step{
-		"result for an unknown call":    {resultStep(&v1alpha1.FunctionResultStep{CallId: "c9"})},
-		"user input without the result": {userText("Never mind.")},
-		"an agent step":                 {{Type: &v1alpha1.Step_ModelOutput{ModelOutput: &v1alpha1.ModelOutputStep{}}}},
+	ctx := context.Background()
+	for name, req := range map[string]*v1alpha1.SendRequest{
+		"another agent":           {Agent: &v1alpha1.AgentRef{Name: "other"}, SessionId: "my-session", Input: "Hi."},
+		"another permission mode": {SessionId: "my-session", Input: "Hi.", PermissionMode: v1alpha1.PermissionMode_PERMISSION_MODE_BYPASS},
 	} {
-		if _, err := s.SubmitInputs(ctx, &v1alpha1.SubmitInputsRequest{Id: execution.GetId(), Steps: steps}); status.Code(err) != codes.InvalidArgument {
-			t.Errorf("%s: error = %v, want InvalidArgument", name, err)
+		if _, err := s.Send(ctx, req); status.Code(err) != codes.FailedPrecondition {
+			t.Errorf("%s: error = %v, want FailedPrecondition", name, err)
 		}
 	}
-	result := resultStep(&v1alpha1.FunctionResultStep{CallId: "c1", Name: "lookup", Result: structpb.NewNumberValue(1)})
-	if _, err := s.SubmitInputs(ctx, &v1alpha1.SubmitInputsRequest{Id: execution.GetId(), Steps: []*v1alpha1.Step{result}}); err != nil {
-		t.Fatal(err)
+
+	// A later input needs neither the agent nor the permission mode.
+	sess = sendToEnd(t, s, &v1alpha1.SendRequest{SessionId: "my-session", Input: "Who am I?"})
+	if res := sess.GetLastResult(); res.GetStatus() != v1alpha1.Status_STATUS_COMPLETED || res.GetOutput() != "Jaana." || sess.GetPermissionMode() != v1alpha1.PermissionMode_PERMISSION_MODE_ACCEPT_EDITS {
+		t.Errorf("session = %v, want COMPLETED with output Jaana. in accept_edits mode", sess)
 	}
-	s.wg.Wait()
-	execution = getExecution(t, s, execution.GetId(), 0)
-	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || execution.GetLastStepIndex() != 2 {
-		t.Errorf("execution = %v, want COMPLETED with 3 steps", execution)
-	}
+	// The model gets the whole conversation, with the thought as it sent it.
 	want := []any{
-		map[string]any{"type": "user_input", "content": []any{map[string]any{"type": "text", "text": "Look up x."}}},
-		map[string]any{"type": "function_call", "id": "c1", "name": "lookup", "arguments": map[string]any{"q": "x"}},
-		map[string]any{"type": "function_result", "call_id": "c1", "name": "lookup", "result": 1.0},
+		map[string]any{"type": "user_input", "content": []any{map[string]any{"type": "text", "text": "I am Jaana."}}},
+		map[string]any{"type": "thought", "signature": "sig"},
+		map[string]any{"type": "model_output", "content": []any{map[string]any{"type": "text", "text": "Hi, Jaana."}}},
+		map[string]any{"type": "user_input", "content": []any{map[string]any{"type": "text", "text": "Who am I?"}}},
 	}
 	if got := g.requests()[1]["input"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("second Gemini input = %v, want %v", got, want)
 	}
+	assertEvents(t, getRecord(t, s, "my-session").Events,
+		"1 status:RUNNING", "2 text:Hi, Jaana.", "3 result:Hi, Jaana.", "4 status:COMPLETED", "5 status:IDLE",
+		"6 status:RUNNING", "7 text:Jaana.", "8 result:Jaana.", "9 status:COMPLETED", "10 status:IDLE")
 }
 
-func TestRun_ContinueWithUserInput(t *testing.T) {
-	s, g := newTestServer(t, func(body map[string]any) (int, string) {
-		if len(body["input"].([]any)) == 1 {
-			return http.StatusOK, `{"status": "completed", "steps": [{"type": "model_output", "content": [{"type": "text", "text": "Hi, Jaana."}]}]}`
-		}
-		return http.StatusOK, `{"status": "completed", "steps": [{"type": "model_output", "content": [{"type": "text", "text": "Jaana."}]}]}`
-	})
-	ctx := context.Background()
-	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("I am Jaana.")}})
+func TestSend_Busy(t *testing.T) {
+	s, g := newTestServer(t, reply(http.StatusOK, twoStepReply))
+	g.block = make(chan struct{})
+	sess, err := s.Send(context.Background(), send("Hi."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SubmitInputs(ctx, &v1alpha1.SubmitInputsRequest{Id: execution.GetId(), Steps: []*v1alpha1.Step{userText("Who am I?")}}); err != nil {
-		t.Fatal(err)
+	if _, err := s.Send(context.Background(), &v1alpha1.SendRequest{SessionId: sess.GetId(), Input: "And?"}); status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "busy") {
+		t.Errorf("input to a running session: error = %v, want FailedPrecondition, busy", err)
 	}
-	s.wg.Wait()
-	execution = getExecution(t, s, execution.GetId(), 2)
-	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || execution.GetLastStepIndex() != 2 {
-		t.Errorf("execution = %v, want COMPLETED with 3 steps", execution)
-	}
-	if text := execution.GetSteps()[0].GetModelOutput().GetContent()[0].GetText(); text != "Jaana." {
-		t.Errorf("answer = %q, want Jaana.", text)
-	}
-	if got := g.requests()[1]["input"].([]any); len(got) != 3 {
-		t.Errorf("second Gemini input has %d steps, want the whole conversation of 3: %v", len(got), got)
-	}
+	close(g.block)
 }
 
-func TestRun_Incomplete(t *testing.T) {
-	s, _ := newTestServer(t, reply(http.StatusOK, `{"status": "incomplete", "steps": []}`))
-	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
-	if err != nil {
-		t.Fatal(err)
+func TestSend_Incomplete(t *testing.T) {
+	s, _ := newTestServer(t, reply(http.StatusOK, `{"status": "incomplete", "steps": [
+	  {"type": "model_output", "content": [{"type": "text", "text": "Once upon"}]}
+	]}`))
+	sess := sendToEnd(t, s, send("Hi."))
+	if res := sess.GetLastResult(); sess.GetStatus() != v1alpha1.Status_STATUS_IDLE || res.GetStatus() != v1alpha1.Status_STATUS_FAILED || res.GetOutput() != "Once upon" || !strings.Contains(res.GetError(), "output token limit") {
+		t.Errorf("session = %v, want IDLE with a FAILED result that keeps the output", sess)
 	}
-	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_INCOMPLETE {
-		t.Errorf("state = %v, want INCOMPLETE", execution.GetState())
-	}
+	assertEvents(t, getRecord(t, s, sess.GetId()).Events,
+		"1 status:RUNNING", "2 text:Once upon", "3 status:FAILED:the model stopped at its output token limit", "4 status:IDLE")
 }
 
-func TestRun_GeminiErrors(t *testing.T) {
+func TestSend_GeminiErrors(t *testing.T) {
 	tests := []struct {
 		name      string
 		code      int
@@ -361,49 +341,71 @@ func TestRun_GeminiErrors(t *testing.T) {
 		{"bad key", http.StatusForbidden, `{"error": {"message": "API key not valid."}}`, "PermissionDenied: gemini: API key not valid."},
 		{"server error after retries", http.StatusInternalServerError, `oops`, "Unavailable: gemini: oops"},
 		{"failed status", http.StatusOK, `{"status": "failed"}`, `Internal: gemini interaction stopped with status "failed"`},
+		{"requires action", http.StatusOK, `{"status": "requires_action"}`, `Internal: gemini interaction stopped with status "requires_action"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s, _ := newTestServer(t, reply(tt.code, tt.body))
-			execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
-			if err != nil {
-				t.Fatal(err)
+			s, g := newTestServer(t, reply(tt.code, tt.body))
+			sess := sendToEnd(t, s, send("Hi."))
+			if res := sess.GetLastResult(); sess.GetStatus() != v1alpha1.Status_STATUS_IDLE || res.GetStatus() != v1alpha1.Status_STATUS_FAILED || res.GetError() != tt.wantError || res.GetFinishTime() == nil {
+				t.Errorf("session = %v, want IDLE with a FAILED result with error %q", sess, tt.wantError)
 			}
-			if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_FAILED || execution.GetError() != tt.wantError {
-				t.Errorf("execution = %v, want FAILED with error %q", execution, tt.wantError)
+			assertEvents(t, getRecord(t, s, sess.GetId()).Events,
+				"1 status:RUNNING", "2 error:"+tt.wantError, "3 status:FAILED:"+tt.wantError, "4 status:IDLE")
+
+			// The session goes on: the failed input is not part of the
+			// conversation.
+			g.mu.Lock()
+			g.bodies = nil
+			g.respond = reply(http.StatusOK, twoStepReply)
+			g.mu.Unlock()
+			sess = sendToEnd(t, s, &v1alpha1.SendRequest{SessionId: sess.GetId(), Input: "Again."})
+			if res := sess.GetLastResult(); res.GetStatus() != v1alpha1.Status_STATUS_COMPLETED || res.GetError() != "" {
+				t.Errorf("result after a failed input = %v, want COMPLETED", res)
+			}
+			if got := g.requests()[0]["input"].([]any); len(got) != 1 {
+				t.Errorf("Gemini input after a failed input = %v, want only the new input", got)
 			}
 		})
 	}
 }
 
-func TestCancelExecution(t *testing.T) {
-	s, g := newTestServer(t, reply(http.StatusOK, `{"status": "completed", "steps": []}`))
+func TestCancel(t *testing.T) {
+	s, g := newTestServer(t, reply(http.StatusOK, twoStepReply))
 	g.block = make(chan struct{})
 	ctx := context.Background()
-	execution, err := s.CreateExecution(ctx, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
+	sess, err := s.Send(ctx, send("Hi."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CancelExecution(ctx, &v1alpha1.CancelExecutionRequest{Id: execution.GetId()}); err != nil {
+	if _, err := s.Cancel(ctx, &v1alpha1.CancelRequest{SessionId: sess.GetId()}); err != nil {
 		t.Fatal(err)
 	}
-	if st := getExecution(t, s, execution.GetId(), 0).GetState(); st != v1alpha1.ExecutionState_EXECUTION_STATE_CANCELLED {
-		t.Errorf("state = %v, want CANCELLED", st)
-	}
-	// The cancelled turn ends without overwriting the state.
+	// The canceled turn ends without overwriting the session.
 	s.wg.Wait()
-	if st := getExecution(t, s, execution.GetId(), 0).GetState(); st != v1alpha1.ExecutionState_EXECUTION_STATE_CANCELLED {
-		t.Errorf("state after the turn = %v, want CANCELLED", st)
+	rec := getRecord(t, s, sess.GetId())
+	if res := rec.Session.GetLastResult(); rec.Session.GetStatus() != v1alpha1.Status_STATUS_IDLE || res.GetStatus() != v1alpha1.Status_STATUS_CANCELED || res.GetError() != "canceled" {
+		t.Errorf("session = %v, want IDLE with a CANCELED result", rec.Session)
 	}
-	if _, err := s.CancelExecution(ctx, &v1alpha1.CancelExecutionRequest{Id: execution.GetId()}); status.Code(err) != codes.FailedPrecondition {
+	assertEvents(t, rec.Events, "1 status:RUNNING", "2 status:CANCELED:canceled", "3 status:IDLE")
+	if _, err := s.Cancel(ctx, &v1alpha1.CancelRequest{SessionId: sess.GetId()}); status.Code(err) != codes.FailedPrecondition {
 		t.Errorf("second cancel: error = %v, want FailedPrecondition", err)
 	}
-	if _, err := s.SubmitInputs(ctx, &v1alpha1.SubmitInputsRequest{Id: execution.GetId(), Steps: []*v1alpha1.Step{userText("Again.")}}); status.Code(err) != codes.FailedPrecondition {
-		t.Errorf("input to a cancelled execution: error = %v, want FailedPrecondition", err)
+
+	// The session takes a new input, without the canceled one.
+	close(g.block)
+	g.mu.Lock()
+	g.bodies = nil
+	g.mu.Unlock()
+	if res := sendToEnd(t, s, &v1alpha1.SendRequest{SessionId: sess.GetId(), Input: "Again."}).GetLastResult(); res.GetStatus() != v1alpha1.Status_STATUS_COMPLETED {
+		t.Errorf("result after a canceled input = %v, want COMPLETED", res)
+	}
+	if got := g.requests()[0]["input"].([]any); len(got) != 1 {
+		t.Errorf("Gemini input after a canceled input = %v, want only the new input", got)
 	}
 }
 
-func TestRun_RetriesUnavailable(t *testing.T) {
+func TestSend_RetriesUnavailable(t *testing.T) {
 	var calls int
 	s, g := newTestServer(t, func(map[string]any) (int, string) {
 		calls++
@@ -412,47 +414,48 @@ func TestRun_RetriesUnavailable(t *testing.T) {
 		}
 		return http.StatusOK, `{"status": "completed", "steps": []}`
 	})
-	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || len(g.requests()) != 3 {
-		t.Errorf("execution = %v after %d calls, want COMPLETED after 3", execution, len(g.requests()))
+	sess := sendToEnd(t, s, send("Hi."))
+	if sess.GetLastResult().GetStatus() != v1alpha1.Status_STATUS_COMPLETED || len(g.requests()) != 3 {
+		t.Errorf("session = %v after %d calls, want COMPLETED after 3", sess, len(g.requests()))
 	}
 	// Errors other than Unavailable are not retried.
 	s, g = newTestServer(t, reply(http.StatusTooManyRequests, `{"error": {"message": "Quota exceeded."}}`))
-	if _, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}}); err != nil {
-		t.Fatal(err)
-	}
+	sendToEnd(t, s, send("Hi."))
 	if len(g.requests()) != 1 {
 		t.Errorf("ResourceExhausted was called %d times, want 1", len(g.requests()))
 	}
 }
 
-func TestRun_TurnTimeout(t *testing.T) {
+func TestSend_TurnTimeout(t *testing.T) {
 	g := &fakeGemini{t: t, respond: reply(http.StatusOK, `{"status": "completed"}`), block: make(chan struct{})}
 	agents := staticResolver{"default/bot": {Model: "gemini-test", APIKey: "key-1"}}
 	s := NewServer(agents, memory.NewStore(), WithBaseURL("https://gemini.test"), WithHTTPClient(&http.Client{Transport: g}), WithTurnTimeout(10*time.Millisecond))
-	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_FAILED || !strings.HasPrefix(execution.GetError(), "DeadlineExceeded") {
-		t.Errorf("execution = %v, want FAILED with DeadlineExceeded", execution)
+	sess := sendToEnd(t, s, send("Hi."))
+	if res := sess.GetLastResult(); res.GetStatus() != v1alpha1.Status_STATUS_FAILED || !strings.HasPrefix(res.GetError(), "DeadlineExceeded") {
+		t.Errorf("session = %v, want a FAILED result with DeadlineExceeded", sess)
 	}
 }
 
 func TestResume(t *testing.T) {
-	s, _, st := newTestServerWithStore(t, reply(http.StatusOK, `{"status": "completed", "steps": [
+	s, g, st := newTestServerWithStore(t, reply(http.StatusOK, `{"status": "completed", "steps": [
 	  {"type": "model_output", "content": [{"type": "text", "text": "Back."}]}
 	]}`))
 	ctx := context.Background()
-	// An execution that a stopped server left RUNNING, and one that had
-	// finished.
-	for id, state := range map[string]v1alpha1.ExecutionState{"left": v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING, "done": v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED} {
-		if err := st.CreateExecution(ctx, &store.ExecutionRecord{
-			Request:   &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot", Atespace: "default"}, Steps: []*v1alpha1.Step{userText("Hi.")}},
-			Execution: &v1alpha1.Execution{Id: id, Agent: &v1alpha1.AgentRef{Name: "bot", Atespace: "default"}, State: state},
+	history, err := structpb.NewList([]any{userInput("Earlier."), map[string]any{"type": "model_output"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A session that a stopped server left RUNNING, and an idle one.
+	for id, st2 := range map[string]v1alpha1.Status{"left": v1alpha1.Status_STATUS_RUNNING, "done": v1alpha1.Status_STATUS_IDLE} {
+		if err := st.CreateSession(ctx, &store.SessionRecord{
+			Session: &v1alpha1.Session{
+				Id:         id,
+				Agent:      &v1alpha1.AgentRef{Name: "bot", Atespace: "default"},
+				Status:     st2,
+				LastResult: &v1alpha1.Result{Status: st2, Input: "Hi."},
+			},
+			History: history,
+			Events:  []*v1alpha1.Event{{Seq: 7, Type: &v1alpha1.Event_Status{Status: &v1alpha1.StatusEvent{Status: v1alpha1.Status_STATUS_RUNNING}}}},
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -461,40 +464,63 @@ func TestResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.wg.Wait()
-	if execution := getExecution(t, s, "left", 0); execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || execution.GetLastStepIndex() != 0 {
-		t.Errorf("resumed execution = %v, want COMPLETED with 1 step", execution)
+	rec := getRecord(t, s, "left")
+	if res := rec.Session.GetLastResult(); rec.Session.GetStatus() != v1alpha1.Status_STATUS_IDLE || res.GetStatus() != v1alpha1.Status_STATUS_COMPLETED || res.GetOutput() != "Back." {
+		t.Errorf("resumed session = %v, want IDLE with a COMPLETED result", rec.Session)
 	}
-	if execution := getExecution(t, s, "done", 0); execution.GetLastStepIndex() != -1 {
-		t.Errorf("finished execution = %v, want it untouched", execution)
+	assertEvents(t, rec.Events, "7 status:RUNNING", "8 text:Back.", "9 result:Back.", "10 status:COMPLETED", "11 status:IDLE")
+	if got := g.requests(); len(got) != 1 || len(got[0]["input"].([]any)) != 3 {
+		t.Errorf("Gemini requests = %v, want one with the history and the input", got)
+	}
+	if rec := getRecord(t, s, "done"); len(rec.Events) != 1 {
+		t.Errorf("idle session = %v, want it untouched", rec)
 	}
 }
 
 func TestRequestErrors(t *testing.T) {
-	call := &v1alpha1.Step{Type: &v1alpha1.Step_FunctionCall{FunctionCall: &v1alpha1.FunctionCallStep{Id: "c1", Name: "f"}}}
-	result := func(id string) *v1alpha1.Step {
-		return &v1alpha1.Step{Type: &v1alpha1.Step_FunctionResult{FunctionResult: &v1alpha1.FunctionResultStep{CallId: id, Name: "f"}}}
+	ctx := context.Background()
+	sendErr := func(req *v1alpha1.SendRequest) func(*Server) error {
+		return func(s *Server) error {
+			_, err := s.Send(ctx, req)
+			return err
+		}
 	}
-	output := &v1alpha1.Step{Type: &v1alpha1.Step_ModelOutput{ModelOutput: &v1alpha1.ModelOutputStep{}}}
-	hi := []*v1alpha1.Step{userText("Hi.")}
 	tests := []struct {
 		name     string
 		call     func(*Server) error
 		wantCode codes.Code
 		wantMsg  string
 	}{
-		{"no steps", create(&v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}}), codes.InvalidArgument, "steps"},
-		{"untyped step", create(&v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{{}}}), codes.InvalidArgument, "no type"},
-		{"ends with model output", create(&v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi."), output}}), codes.InvalidArgument, "the last step is model_output"},
-		{"unanswered call", create(&v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi."), call, userText("And?")}}), codes.InvalidArgument, `function_call "c1" has no function_result`},
-		{"result without call", create(&v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi."), result("c9")}}), codes.InvalidArgument, `function_result "c9" answers no function_call`},
-		{"unknown agent", create(&v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "nobody"}, Steps: hi}), codes.NotFound, "nobody"},
-		{"other atespace", create(&v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot", Atespace: "other"}, Steps: hi}), codes.NotFound, "bot"},
-		{"submit without steps", func(s *Server) error {
-			_, err := s.SubmitInputs(context.Background(), &v1alpha1.SubmitInputsRequest{Id: "r"})
+		{"no input", sendErr(send("")), codes.InvalidArgument, "input"},
+		{"blank input", sendErr(send(" \n")), codes.InvalidArgument, "blank"},
+		{"NUL in input", sendErr(send("a\x00b")), codes.InvalidArgument, "NUL"},
+		{"input too large", sendErr(send(strings.Repeat("a", maxInputBytes+1))), codes.InvalidArgument, "at most"},
+		{"bad session id", sendErr(&v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, SessionId: "-a/b", Input: "Hi."}), codes.InvalidArgument, "session_id"},
+		{"unknown permission mode", sendErr(&v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Input: "Hi.", PermissionMode: 9}), codes.InvalidArgument, "permission_mode"},
+		{"unknown agent", sendErr(&v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "nobody"}, Input: "Hi."}), codes.NotFound, "nobody"},
+		{"other atespace", sendErr(&v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "bot", Atespace: "other"}, Input: "Hi."}), codes.NotFound, "bot"},
+		{"get unknown", func(s *Server) error {
+			_, err := s.GetSession(ctx, &v1alpha1.GetSessionRequest{SessionId: "nope"})
 			return err
-		}, codes.InvalidArgument, "steps"},
+		}, codes.NotFound, "nope"},
+		{"get without id", func(s *Server) error {
+			_, err := s.GetSession(ctx, &v1alpha1.GetSessionRequest{})
+			return err
+		}, codes.InvalidArgument, "session_id"},
 		{"cancel unknown", func(s *Server) error {
-			_, err := s.CancelExecution(context.Background(), &v1alpha1.CancelExecutionRequest{Id: "nope"})
+			_, err := s.Cancel(ctx, &v1alpha1.CancelRequest{SessionId: "nope"})
+			return err
+		}, codes.NotFound, "nope"},
+		{"answer permission of an unknown session", func(s *Server) error {
+			_, err := s.AnswerPermission(ctx, &v1alpha1.AnswerPermissionRequest{SessionId: "nope", Id: "p1", Decision: v1alpha1.PermissionDecision_PERMISSION_DECISION_ALLOW})
+			return err
+		}, codes.NotFound, "nope"},
+		{"answer permission without a decision", func(s *Server) error {
+			_, err := s.AnswerPermission(ctx, &v1alpha1.AnswerPermissionRequest{SessionId: "nope", Id: "p1"})
+			return err
+		}, codes.InvalidArgument, "decision"},
+		{"compact an unknown session", func(s *Server) error {
+			_, err := s.CompactSession(ctx, &v1alpha1.CompactSessionRequest{SessionId: "nope"})
 			return err
 		}, codes.NotFound, "nope"},
 	}
@@ -513,74 +539,80 @@ func TestRequestErrors(t *testing.T) {
 	}
 }
 
-func create(req *v1alpha1.CreateExecutionRequest) func(*Server) error {
-	return func(s *Server) error {
-		_, err := s.CreateExecution(context.Background(), req)
-		return err
+// TestPermissionsAndCompaction checks the RPCs the default agent has nothing
+// to do for: it runs no tools and does not compact.
+func TestPermissionsAndCompaction(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newTestServer(t, reply(http.StatusOK, twoStepReply))
+	sess := sendToEnd(t, s, send("Hi."))
+	if len(sess.GetPendingPermissions()) != 0 {
+		t.Errorf("pending permissions = %v, want none", sess.GetPendingPermissions())
+	}
+	if _, err := s.AnswerPermission(ctx, &v1alpha1.AnswerPermissionRequest{SessionId: sess.GetId(), Id: "p1", Decision: v1alpha1.PermissionDecision_PERMISSION_DECISION_DENY}); status.Code(err) != codes.NotFound {
+		t.Errorf("AnswerPermission: error = %v, want NotFound", err)
+	}
+	if _, err := s.CompactSession(ctx, &v1alpha1.CompactSessionRequest{SessionId: sess.GetId()}); status.Code(err) != codes.Unimplemented {
+		t.Errorf("CompactSession: error = %v, want Unimplemented", err)
 	}
 }
 
-// fakeExecutionStream records the executions StreamExecution sends.
-type fakeExecutionStream struct {
+// fakeEventStream records the events StreamEvents sends.
+type fakeEventStream struct {
 	grpc.ServerStream
 	ctx context.Context
 
-	mu         sync.Mutex
-	executions []*v1alpha1.Execution
+	mu     sync.Mutex
+	events []*v1alpha1.Event
 	// sent receives after each Send.
 	sent chan struct{}
 }
 
-func newFakeExecutionStream(ctx context.Context) *fakeExecutionStream {
-	return &fakeExecutionStream{ctx: ctx, sent: make(chan struct{}, 100)}
-}
+func (f *fakeEventStream) Context() context.Context { return f.ctx }
 
-func (f *fakeExecutionStream) Context() context.Context { return f.ctx }
-
-func (f *fakeExecutionStream) Send(r *v1alpha1.Execution) error {
+func (f *fakeEventStream) Send(ev *v1alpha1.Event) error {
 	f.mu.Lock()
-	f.executions = append(f.executions, r)
+	f.events = append(f.events, ev)
 	f.mu.Unlock()
 	f.sent <- struct{}{}
 	return nil
 }
 
-func (f *fakeExecutionStream) received() []*v1alpha1.Execution {
+func (f *fakeEventStream) received() []*v1alpha1.Event {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return slices.Clone(f.executions)
+	return slices.Clone(f.events)
 }
 
-// streamInBackground executions StreamExecution for id and returns its stream
-// and a channel with its result.
-func streamInBackground(s *Server, id string, offset int32) (*fakeExecutionStream, <-chan error) {
-	stream := newFakeExecutionStream(context.Background())
+// streamInBackground runs StreamEvents for id until the test ends and
+// returns its stream and a channel with its result.
+func streamInBackground(t *testing.T, s *Server, id string, since int64) (*fakeEventStream, <-chan error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	stream := &fakeEventStream{ctx: ctx, sent: make(chan struct{}, 100)}
 	done := make(chan error, 1)
+	exited := make(chan struct{})
 	go func() {
-		done <- s.StreamExecution(&v1alpha1.StreamExecutionRequest{Id: id, StepOffset: offset}, stream)
+		defer close(exited)
+		done <- s.StreamEvents(&v1alpha1.StreamEventsRequest{SessionId: id, SinceSeq: since}, stream)
 	}()
+	t.Cleanup(func() {
+		cancel()
+		<-exited
+	})
 	return stream, done
 }
 
-func waitSent(t *testing.T, stream *fakeExecutionStream) {
+// waitEvents waits until stream sent n events and returns them.
+func waitEvents(t *testing.T, stream *fakeEventStream, n int) []*v1alpha1.Event {
 	t.Helper()
-	select {
-	case <-stream.sent:
-	case <-time.After(5 * time.Second):
-		t.Fatal("timed out waiting for StreamExecution to send")
-	}
-}
-
-func waitDone(t *testing.T, done <-chan error) {
-	t.Helper()
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
+	timeout := time.After(5 * time.Second)
+	for len(stream.received()) < n {
+		select {
+		case <-stream.sent:
+		case <-timeout:
+			t.Fatalf("timed out waiting for %d events; got %q", n, describe(stream.received()))
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("timed out waiting for StreamExecution to end")
 	}
+	return stream.received()
 }
 
 const twoStepReply = `{"status": "completed", "steps": [
@@ -588,146 +620,139 @@ const twoStepReply = `{"status": "completed", "steps": [
   {"type": "model_output", "content": [{"type": "text", "text": "Hello."}]}
 ]}`
 
-func TestStreamExecution_FollowsRun(t *testing.T) {
+func TestStreamEvents_FollowsSession(t *testing.T) {
 	s, g := newTestServer(t, reply(http.StatusOK, twoStepReply))
 	g.block = make(chan struct{})
-	execution, err := s.CreateExecution(context.Background(), &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
+	sess, err := s.Send(context.Background(), send("Hi."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	stream, done := streamInBackground(s, execution.GetId(), 0)
-	waitSent(t, stream) // the execution as it is: RUNNING, no steps
+	stream, _ := streamInBackground(t, s, sess.GetId(), 0)
+	assertEvents(t, waitEvents(t, stream, 1), "1 status:RUNNING")
 	close(g.block)
-	waitDone(t, done)
+	assertEvents(t, waitEvents(t, stream, 5), "1 status:RUNNING", "2 text:Hello.", "3 result:Hello.", "4 status:COMPLETED", "5 status:IDLE")
 
-	got := stream.received()
-	if len(got) != 2 {
-		t.Fatalf("got %d messages %v, want the running execution and the completed execution", len(got), got)
-	}
-	if got[0].GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING || len(got[0].GetSteps()) != 0 {
-		t.Errorf("first message = %v, want RUNNING with no steps", got[0])
-	}
-	if got[1].GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || len(got[1].GetSteps()) != 2 || got[1].GetLastStepIndex() != 1 {
-		t.Errorf("last message = %v, want COMPLETED with the 2 new steps", got[1])
-	}
-}
-
-func TestStreamExecution_FinishedRun(t *testing.T) {
-	s, _ := newTestServer(t, reply(http.StatusOK, twoStepReply))
-	execution, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
-	if err != nil {
+	// The stream stays open while the session is idle, and follows the next
+	// input.
+	s.wg.Wait()
+	if _, err := s.Send(context.Background(), &v1alpha1.SendRequest{SessionId: sess.GetId(), Input: "Again."}); err != nil {
 		t.Fatal(err)
 	}
-	stream, done := streamInBackground(s, execution.GetId(), 1)
-	waitDone(t, done)
-	got := stream.received()
-	if len(got) != 1 || got[0].GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || len(got[0].GetSteps()) != 1 || got[0].GetLastStepIndex() != 1 {
-		t.Errorf("messages = %v, want one COMPLETED execution with the steps from offset 1", got)
+	if got := waitEvents(t, stream, 10); got[9].GetSeq() != 10 || got[9].GetStatus().GetStatus() != v1alpha1.Status_STATUS_IDLE {
+		t.Errorf("events = %q, want 10 ending with IDLE", describe(got))
 	}
 }
 
-func TestStreamExecution_Cancelled(t *testing.T) {
+func TestStreamEvents_SinceSeq(t *testing.T) {
+	s, _ := newTestServer(t, reply(http.StatusOK, twoStepReply))
+	sess := sendToEnd(t, s, send("Hi."))
+	stream, _ := streamInBackground(t, s, sess.GetId(), 3)
+	assertEvents(t, waitEvents(t, stream, 2), "4 status:COMPLETED", "5 status:IDLE")
+}
+
+func TestStreamEvents_Canceled(t *testing.T) {
 	s, g := newTestServer(t, reply(http.StatusOK, twoStepReply))
 	g.block = make(chan struct{})
-	execution, err := s.CreateExecution(context.Background(), &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
+	sess, err := s.Send(context.Background(), send("Hi."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	stream, done := streamInBackground(s, execution.GetId(), 0)
-	waitSent(t, stream)
-	if _, err := s.CancelExecution(context.Background(), &v1alpha1.CancelExecutionRequest{Id: execution.GetId()}); err != nil {
+	stream, _ := streamInBackground(t, s, sess.GetId(), 0)
+	waitEvents(t, stream, 1)
+	if _, err := s.Cancel(context.Background(), &v1alpha1.CancelRequest{SessionId: sess.GetId()}); err != nil {
 		t.Fatal(err)
 	}
-	waitDone(t, done)
-	got := stream.received()
-	if last := got[len(got)-1]; last.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_CANCELLED {
-		t.Errorf("last message = %v, want CANCELLED", last)
-	}
+	assertEvents(t, waitEvents(t, stream, 3), "1 status:RUNNING", "2 status:CANCELED:canceled", "3 status:IDLE")
 }
 
-func TestStreamExecution_OtherReplica(t *testing.T) {
-	// Replica a executes the execution; replica b, sharing the store, streams
-	// it and learns of the change by polling.
+func TestStreamEvents_OtherReplica(t *testing.T) {
+	// Replica a processes the input; replica b, sharing the store, streams
+	// the session and learns of the change by polling.
 	a, g, st := newTestServerWithStore(t, reply(http.StatusOK, twoStepReply))
 	g.block = make(chan struct{})
 	b := NewServer(staticResolver{}, st)
 	b.pollInterval = 10 * time.Millisecond
-	execution, err := a.CreateExecution(context.Background(), &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
+	sess, err := a.Send(context.Background(), send("Hi."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	stream, done := streamInBackground(b, execution.GetId(), 0)
-	waitSent(t, stream)
+	stream, _ := streamInBackground(t, b, sess.GetId(), 0)
+	waitEvents(t, stream, 1)
 	close(g.block)
-	waitDone(t, done)
-	got := stream.received()
-	if last := got[len(got)-1]; last.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || last.GetLastStepIndex() != 1 {
-		t.Errorf("last message = %v, want COMPLETED with 2 steps", last)
-	}
+	assertEvents(t, waitEvents(t, stream, 5), "1 status:RUNNING", "2 text:Hello.", "3 result:Hello.", "4 status:COMPLETED", "5 status:IDLE")
 }
 
-func TestStreamExecution_Errors(t *testing.T) {
+func TestStreamEvents_Errors(t *testing.T) {
 	s, _ := newTestServer(t, reply(http.StatusOK, twoStepReply))
 	for _, tt := range []struct {
 		name string
-		req  *v1alpha1.StreamExecutionRequest
+		req  *v1alpha1.StreamEventsRequest
 		want codes.Code
 	}{
-		{"no id", &v1alpha1.StreamExecutionRequest{}, codes.InvalidArgument},
-		{"negative offset", &v1alpha1.StreamExecutionRequest{Id: "r", StepOffset: -1}, codes.InvalidArgument},
-		{"unknown", &v1alpha1.StreamExecutionRequest{Id: "nope"}, codes.NotFound},
+		{"no id", &v1alpha1.StreamEventsRequest{}, codes.InvalidArgument},
+		{"negative since_seq", &v1alpha1.StreamEventsRequest{SessionId: "s", SinceSeq: -1}, codes.InvalidArgument},
+		{"unknown", &v1alpha1.StreamEventsRequest{SessionId: "nope"}, codes.NotFound},
 	} {
-		if err := s.StreamExecution(tt.req, newFakeExecutionStream(context.Background())); status.Code(err) != tt.want {
+		stream := &fakeEventStream{ctx: context.Background(), sent: make(chan struct{}, 1)}
+		if err := s.StreamEvents(tt.req, stream); status.Code(err) != tt.want {
 			t.Errorf("%s: error = %v, want %v", tt.name, err, tt.want)
 		}
 	}
 }
 
-func TestDeleteExecution(t *testing.T) {
+func TestRetainedEvents(t *testing.T) {
+	rec := &store.SessionRecord{Session: &v1alpha1.Session{}}
+	for range maxEvents + 5 {
+		publish(rec, nil, &v1alpha1.Event{Type: &v1alpha1.Event_Text{Text: &v1alpha1.TextEvent{}}})
+	}
+	if n, first, last := len(rec.Events), rec.Events[0].GetSeq(), rec.Events[len(rec.Events)-1].GetSeq(); n != maxEvents || first != 6 || last != maxEvents+5 {
+		t.Errorf("retained %d events with seq %d to %d, want %d with seq 6 to %d", n, first, last, maxEvents, maxEvents+5)
+	}
+}
+
+func TestDeleteSession(t *testing.T) {
 	ctx := context.Background()
 	s, g := newTestServer(t, reply(http.StatusOK, twoStepReply))
 
-	// A finished execution.
-	done, err := executeToEnd(t, s, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
-	if err != nil {
+	// An idle session.
+	done := sendToEnd(t, s, send("Hi."))
+	if _, err := s.DeleteSession(ctx, &v1alpha1.DeleteSessionRequest{SessionId: done.GetId()}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.DeleteExecution(ctx, &v1alpha1.DeleteExecutionRequest{Id: done.GetId()}); err != nil {
-		t.Fatal(err)
+	if _, err := s.sessions.GetSession(ctx, "default", done.GetId()); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("deleted session: error = %v, want ErrNotFound", err)
 	}
-	if _, err := s.executions.GetExecution(ctx, "default", done.GetId()); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("deleted execution: error = %v, want ErrNotFound", err)
-	}
-	if _, err := s.DeleteExecution(ctx, &v1alpha1.DeleteExecutionRequest{Id: done.GetId()}); status.Code(err) != codes.NotFound {
+	if _, err := s.DeleteSession(ctx, &v1alpha1.DeleteSessionRequest{SessionId: done.GetId()}); status.Code(err) != codes.NotFound {
 		t.Errorf("second delete: error = %v, want NotFound", err)
 	}
 
-	// A running execution, followed by a stream: its turn stops, and the
-	// stream ends with NotFound.
+	// A running session, followed by a stream: its turn stops, and the
+	// stream ends after a CLOSED event.
 	g.block = make(chan struct{})
-	running, err := s.CreateExecution(ctx, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot"}, Steps: []*v1alpha1.Step{userText("Hi.")}})
+	running, err := s.Send(ctx, send("Hi."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	stream, streamDone := streamInBackground(s, running.GetId(), 0)
-	waitSent(t, stream)
-	if _, err := s.DeleteExecution(ctx, &v1alpha1.DeleteExecutionRequest{Id: running.GetId()}); err != nil {
+	stream, streamDone := streamInBackground(t, s, running.GetId(), 0)
+	waitEvents(t, stream, 1)
+	if _, err := s.DeleteSession(ctx, &v1alpha1.DeleteSessionRequest{SessionId: running.GetId()}); err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case err := <-streamDone:
-		if status.Code(err) != codes.NotFound {
-			t.Errorf("stream of a deleted execution: error = %v, want NotFound", err)
+		if err != nil {
+			t.Errorf("stream of a deleted session: error = %v, want none", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("stream did not end after the execution was deleted")
+		t.Fatal("stream did not end after the session was deleted")
 	}
-	s.wg.Wait() // the cancelled turn ends
-	if _, err := s.executions.GetExecution(ctx, "default", running.GetId()); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("the cancelled turn recreated the execution: error = %v", err)
+	assertEvents(t, stream.received(), "1 status:RUNNING", "2 status:CLOSED")
+	s.wg.Wait() // the canceled turn ends
+	if _, err := s.sessions.GetSession(ctx, "default", running.GetId()); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("the canceled turn recreated the session: error = %v", err)
 	}
 
-	if _, err := s.DeleteExecution(ctx, &v1alpha1.DeleteExecutionRequest{}); status.Code(err) != codes.InvalidArgument {
+	if _, err := s.DeleteSession(ctx, &v1alpha1.DeleteSessionRequest{}); status.Code(err) != codes.InvalidArgument {
 		t.Errorf("delete without id: error = %v, want InvalidArgument", err)
 	}
 }

@@ -28,24 +28,25 @@
 #
 #   grpcurl -plaintext -import-path . \
 #     -proto pkg/apis/v1alpha1/agent_service.proto \
-#     -d '{"agent":{"name":"test-agent"},"steps":[{"userInput":{"content":[{"text":"What is the capital of France?"}]}}]}' \
-#     localhost:<port> ax.v1alpha1.AgentService/CreateExecution
+#     -d '{"agent":{"name":"test-agent"},"sessionId":"capitals","input":"What is the capital of France?"}' \
+#     localhost:<port> ax.v1alpha1.AgentService/Send
 #
-# CreateExecution returns the execution at once, RUNNING. Follow it as the agent adds
-# steps until it is not:
-#
-#   grpcurl -plaintext -import-path . \
-#     -proto pkg/apis/v1alpha1/agent_service.proto \
-#     -d '{"id":"<execution id>"}' \
-#     localhost:<port> ax.v1alpha1.AgentService/StreamExecution
-#
-# To continue the conversation once the execution is completed, submit a new
-# userInput to the same execution, and follow it again:
+# Send creates the session and returns it at once, RUNNING. Follow the
+# session's events as the agent works; the stream goes on until the session
+# is deleted:
 #
 #   grpcurl -plaintext -import-path . \
 #     -proto pkg/apis/v1alpha1/agent_service.proto \
-#     -d '{"id":"<execution id>","steps":[{"userInput":{"content":[{"text":"And of Italy?"}]}}]}' \
-#     localhost:<port> ax.v1alpha1.AgentService/SubmitInputs
+#     -d '{"sessionId":"capitals"}' \
+#     localhost:<port> ax.v1alpha1.AgentService/StreamEvents
+#
+# To continue the conversation once the session is idle, send another input
+# to the same session:
+#
+#   grpcurl -plaintext -import-path . \
+#     -proto pkg/apis/v1alpha1/agent_service.proto \
+#     -d '{"sessionId":"capitals","input":"And of Italy?"}' \
+#     localhost:<port> ax.v1alpha1.AgentService/Send
 #
 # examples/agent/main.go is a Go client that does this:
 #
@@ -83,7 +84,7 @@ spec:
       key: GEMINI_API_KEY
     parameters:
       systemInstruction: You are a terse assistant. Answer in one sentence.
-      # Return readable summaries of the model's thoughts in thought steps.
+      # Return readable summaries of the model's thoughts as thinking events.
       thinkingSummaries: auto
   gateway:
     name: test-agent-gw

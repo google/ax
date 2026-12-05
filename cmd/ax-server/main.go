@@ -156,7 +156,7 @@ func main() {
 	v1alpha1.RegisterAgentServiceServer(srv.GRPCServer(), agents)
 	resumeCtx, resumeCancel := context.WithTimeout(context.Background(), time.Minute)
 	if err := agents.Resume(resumeCtx); err != nil {
-		slog.Warn("resuming agent executions", "error", err)
+		slog.Warn("resuming agent sessions", "error", err)
 	}
 	resumeCancel()
 

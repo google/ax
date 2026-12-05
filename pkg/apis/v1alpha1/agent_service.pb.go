@@ -38,111 +38,220 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type ExecutionState int32
+// Status is the status of a session, of an input or of a compaction.
+type Status int32
 
 const (
-	ExecutionState_EXECUTION_STATE_UNSPECIFIED ExecutionState = 0
-	// The agent is working.
-	ExecutionState_EXECUTION_STATE_RUNNING ExecutionState = 1
-	// The last steps are function_call steps; the execution waits for their
-	// function_result steps in SubmitInputs.
-	ExecutionState_EXECUTION_STATE_REQUIRES_ACTION ExecutionState = 2
-	// The agent answered.
-	ExecutionState_EXECUTION_STATE_COMPLETED ExecutionState = 3
-	// The model stopped at its output token limit.
-	ExecutionState_EXECUTION_STATE_INCOMPLETE ExecutionState = 4
-	ExecutionState_EXECUTION_STATE_FAILED     ExecutionState = 5
-	ExecutionState_EXECUTION_STATE_CANCELLED  ExecutionState = 6
+	Status_STATUS_UNSPECIFIED Status = 0
+	// The session accepts a new input. Not a status of a Result.
+	Status_STATUS_IDLE Status = 1
+	// The session is processing an input or a compaction.
+	Status_STATUS_RUNNING Status = 2
+	// The agent finished the input. Not a status of a Session.
+	Status_STATUS_COMPLETED Status = 3
+	// The agent failed or timed out. Not a status of a Session.
+	Status_STATUS_FAILED Status = 4
+	// The input was canceled. Not a status of a Session.
+	Status_STATUS_CANCELED Status = 5
+	// The session was closed. Only in the last event of a session.
+	Status_STATUS_CLOSED Status = 6
 )
 
-// Enum value maps for ExecutionState.
+// Enum value maps for Status.
 var (
-	ExecutionState_name = map[int32]string{
-		0: "EXECUTION_STATE_UNSPECIFIED",
-		1: "EXECUTION_STATE_RUNNING",
-		2: "EXECUTION_STATE_REQUIRES_ACTION",
-		3: "EXECUTION_STATE_COMPLETED",
-		4: "EXECUTION_STATE_INCOMPLETE",
-		5: "EXECUTION_STATE_FAILED",
-		6: "EXECUTION_STATE_CANCELLED",
+	Status_name = map[int32]string{
+		0: "STATUS_UNSPECIFIED",
+		1: "STATUS_IDLE",
+		2: "STATUS_RUNNING",
+		3: "STATUS_COMPLETED",
+		4: "STATUS_FAILED",
+		5: "STATUS_CANCELED",
+		6: "STATUS_CLOSED",
 	}
-	ExecutionState_value = map[string]int32{
-		"EXECUTION_STATE_UNSPECIFIED":     0,
-		"EXECUTION_STATE_RUNNING":         1,
-		"EXECUTION_STATE_REQUIRES_ACTION": 2,
-		"EXECUTION_STATE_COMPLETED":       3,
-		"EXECUTION_STATE_INCOMPLETE":      4,
-		"EXECUTION_STATE_FAILED":          5,
-		"EXECUTION_STATE_CANCELLED":       6,
+	Status_value = map[string]int32{
+		"STATUS_UNSPECIFIED": 0,
+		"STATUS_IDLE":        1,
+		"STATUS_RUNNING":     2,
+		"STATUS_COMPLETED":   3,
+		"STATUS_FAILED":      4,
+		"STATUS_CANCELED":    5,
+		"STATUS_CLOSED":      6,
 	}
 )
 
-func (x ExecutionState) Enum() *ExecutionState {
-	p := new(ExecutionState)
+func (x Status) Enum() *Status {
+	p := new(Status)
 	*p = x
 	return p
 }
 
-func (x ExecutionState) String() string {
+func (x Status) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (ExecutionState) Descriptor() protoreflect.EnumDescriptor {
+func (Status) Descriptor() protoreflect.EnumDescriptor {
 	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[0].Descriptor()
 }
 
-func (ExecutionState) Type() protoreflect.EnumType {
+func (Status) Type() protoreflect.EnumType {
 	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[0]
 }
 
-func (x ExecutionState) Number() protoreflect.EnumNumber {
+func (x Status) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use ExecutionState.Descriptor instead.
-func (ExecutionState) EnumDescriptor() ([]byte, []int) {
+// Deprecated: Use Status.Descriptor instead.
+func (Status) EnumDescriptor() ([]byte, []int) {
 	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{0}
 }
 
-// Execution is the agent working on a conversation.
-type Execution struct {
+// PermissionMode is how a session answers the agent's requests to use a tool.
+type PermissionMode int32
+
+const (
+	// PERMISSION_MODE_ASK in the first input of a session; the session's mode
+	// in later ones.
+	PermissionMode_PERMISSION_MODE_UNSPECIFIED PermissionMode = 0
+	// Every permission request is forwarded to the client, which answers it
+	// with AnswerPermission.
+	PermissionMode_PERMISSION_MODE_ASK PermissionMode = 1
+	// File edits in the agent's working directory are approved automatically.
+	PermissionMode_PERMISSION_MODE_ACCEPT_EDITS PermissionMode = 2
+	// Everything is approved automatically.
+	PermissionMode_PERMISSION_MODE_BYPASS PermissionMode = 3
+)
+
+// Enum value maps for PermissionMode.
+var (
+	PermissionMode_name = map[int32]string{
+		0: "PERMISSION_MODE_UNSPECIFIED",
+		1: "PERMISSION_MODE_ASK",
+		2: "PERMISSION_MODE_ACCEPT_EDITS",
+		3: "PERMISSION_MODE_BYPASS",
+	}
+	PermissionMode_value = map[string]int32{
+		"PERMISSION_MODE_UNSPECIFIED":  0,
+		"PERMISSION_MODE_ASK":          1,
+		"PERMISSION_MODE_ACCEPT_EDITS": 2,
+		"PERMISSION_MODE_BYPASS":       3,
+	}
+)
+
+func (x PermissionMode) Enum() *PermissionMode {
+	p := new(PermissionMode)
+	*p = x
+	return p
+}
+
+func (x PermissionMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PermissionMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[1].Descriptor()
+}
+
+func (PermissionMode) Type() protoreflect.EnumType {
+	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[1]
+}
+
+func (x PermissionMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PermissionMode.Descriptor instead.
+func (PermissionMode) EnumDescriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{1}
+}
+
+type PermissionDecision int32
+
+const (
+	PermissionDecision_PERMISSION_DECISION_UNSPECIFIED PermissionDecision = 0
+	PermissionDecision_PERMISSION_DECISION_ALLOW       PermissionDecision = 1
+	PermissionDecision_PERMISSION_DECISION_DENY        PermissionDecision = 2
+)
+
+// Enum value maps for PermissionDecision.
+var (
+	PermissionDecision_name = map[int32]string{
+		0: "PERMISSION_DECISION_UNSPECIFIED",
+		1: "PERMISSION_DECISION_ALLOW",
+		2: "PERMISSION_DECISION_DENY",
+	}
+	PermissionDecision_value = map[string]int32{
+		"PERMISSION_DECISION_UNSPECIFIED": 0,
+		"PERMISSION_DECISION_ALLOW":       1,
+		"PERMISSION_DECISION_DENY":        2,
+	}
+)
+
+func (x PermissionDecision) Enum() *PermissionDecision {
+	p := new(PermissionDecision)
+	*p = x
+	return p
+}
+
+func (x PermissionDecision) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PermissionDecision) Descriptor() protoreflect.EnumDescriptor {
+	return file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[2].Descriptor()
+}
+
+func (PermissionDecision) Type() protoreflect.EnumType {
+	return &file_pkg_apis_v1alpha1_agent_service_proto_enumTypes[2]
+}
+
+func (x PermissionDecision) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PermissionDecision.Descriptor instead.
+func (PermissionDecision) EnumDescriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{2}
+}
+
+// Session is a conversation with one agent.
+type Session struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Server-assigned ID, unique within the agent's atespace.
+	// ID, unique within the agent's atespace: chosen by the client in the
+	// first SendRequest, or a generated UUID.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// Agent the execution runs, with its atespace set.
-	Agent *AgentRef      `protobuf:"bytes,2,opt,name=agent,proto3" json:"agent,omitempty"`
-	State ExecutionState `protobuf:"varint,3,opt,name=state,proto3,enum=ax.v1alpha1.ExecutionState" json:"state,omitempty"`
-	// Steps added during the execution, in order, from
-	// StreamExecutionRequest.step_offset on: the agent's steps and the steps
-	// submitted with SubmitInputs. They follow the steps of the
-	// CreateExecutionRequest.
-	Steps []*Step `protobuf:"bytes,4,rep,name=steps,proto3" json:"steps,omitempty"`
-	// Index of the last step added during the execution so far, or -1 if there
-	// is none. To stream only the steps after it, set step_offset to
-	// last_step_index + 1.
-	LastStepIndex int32 `protobuf:"varint,5,opt,name=last_step_index,json=lastStepIndex,proto3" json:"last_step_index,omitempty"`
-	// Why the execution failed, when state is EXECUTION_STATE_FAILED.
-	Error         string                 `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
-	CreateTime    *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	// Agent of the session, with its atespace set.
+	Agent *AgentRef `protobuf:"bytes,2,opt,name=agent,proto3" json:"agent,omitempty"`
+	// STATUS_RUNNING while the session processes an input or a compaction,
+	// STATUS_IDLE otherwise.
+	Status Status `protobuf:"varint,3,opt,name=status,proto3,enum=ax.v1alpha1.Status" json:"status,omitempty"`
+	// Permission mode from the first input.
+	PermissionMode PermissionMode `protobuf:"varint,4,opt,name=permission_mode,json=permissionMode,proto3,enum=ax.v1alpha1.PermissionMode" json:"permission_mode,omitempty"`
+	// Result of the most recent input.
+	LastResult *Result `protobuf:"bytes,5,opt,name=last_result,json=lastResult,proto3" json:"last_result,omitempty"`
+	// Permission requests waiting for an answer.
+	PendingPermissions []*PermissionRequest   `protobuf:"bytes,6,rep,name=pending_permissions,json=pendingPermissions,proto3" json:"pending_permissions,omitempty"`
+	CreateTime         *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	// When the session last published an event.
 	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Execution) Reset() {
-	*x = Execution{}
+func (x *Session) Reset() {
+	*x = Session{}
 	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Execution) String() string {
+func (x *Session) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Execution) ProtoMessage() {}
+func (*Session) ProtoMessage() {}
 
-func (x *Execution) ProtoReflect() protoreflect.Message {
+func (x *Session) ProtoReflect() protoreflect.Message {
 	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -154,99 +263,102 @@ func (x *Execution) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Execution.ProtoReflect.Descriptor instead.
-func (*Execution) Descriptor() ([]byte, []int) {
+// Deprecated: Use Session.ProtoReflect.Descriptor instead.
+func (*Session) Descriptor() ([]byte, []int) {
 	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *Execution) GetId() string {
+func (x *Session) GetId() string {
 	if x != nil {
 		return x.Id
 	}
 	return ""
 }
 
-func (x *Execution) GetAgent() *AgentRef {
+func (x *Session) GetAgent() *AgentRef {
 	if x != nil {
 		return x.Agent
 	}
 	return nil
 }
 
-func (x *Execution) GetState() ExecutionState {
+func (x *Session) GetStatus() Status {
 	if x != nil {
-		return x.State
+		return x.Status
 	}
-	return ExecutionState_EXECUTION_STATE_UNSPECIFIED
+	return Status_STATUS_UNSPECIFIED
 }
 
-func (x *Execution) GetSteps() []*Step {
+func (x *Session) GetPermissionMode() PermissionMode {
 	if x != nil {
-		return x.Steps
+		return x.PermissionMode
+	}
+	return PermissionMode_PERMISSION_MODE_UNSPECIFIED
+}
+
+func (x *Session) GetLastResult() *Result {
+	if x != nil {
+		return x.LastResult
 	}
 	return nil
 }
 
-func (x *Execution) GetLastStepIndex() int32 {
+func (x *Session) GetPendingPermissions() []*PermissionRequest {
 	if x != nil {
-		return x.LastStepIndex
+		return x.PendingPermissions
 	}
-	return 0
+	return nil
 }
 
-func (x *Execution) GetError() string {
-	if x != nil {
-		return x.Error
-	}
-	return ""
-}
-
-func (x *Execution) GetCreateTime() *timestamppb.Timestamp {
+func (x *Session) GetCreateTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.CreateTime
 	}
 	return nil
 }
 
-func (x *Execution) GetUpdateTime() *timestamppb.Timestamp {
+func (x *Session) GetUpdateTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.UpdateTime
 	}
 	return nil
 }
 
-// Step is one step of the conversation. Exactly one field is set; its name is
-// the step type.
-type Step struct {
+// Result is the outcome of one input.
+type Result struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Types that are valid to be assigned to Type:
-	//
-	//	*Step_UserInput
-	//	*Step_ModelOutput
-	//	*Step_Thought
-	//	*Step_FunctionCall
-	//	*Step_FunctionResult
-	//	*Step_McpServerToolCall
-	//	*Step_McpServerToolResult
-	Type          isStep_Type `protobuf_oneof:"type"`
+	// STATUS_RUNNING, STATUS_COMPLETED, STATUS_FAILED or STATUS_CANCELED.
+	Status Status `protobuf:"varint,1,opt,name=status,proto3,enum=ax.v1alpha1.Status" json:"status,omitempty"`
+	// The input.
+	Input string `protobuf:"bytes,2,opt,name=input,proto3" json:"input,omitempty"`
+	// The agent's final answer.
+	Output string `protobuf:"bytes,3,opt,name=output,proto3" json:"output,omitempty"`
+	// Token usage, when the agent reports it.
+	Usage *Usage `protobuf:"bytes,4,opt,name=usage,proto3" json:"usage,omitempty"`
+	// Why the input failed or was canceled.
+	Error string `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`
+	// When the input was accepted.
+	StartTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
+	// When the agent finished, whether it completed, failed or was canceled.
+	FinishTime    *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=finish_time,json=finishTime,proto3" json:"finish_time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Step) Reset() {
-	*x = Step{}
+func (x *Result) Reset() {
+	*x = Result{}
 	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Step) String() string {
+func (x *Result) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Step) ProtoMessage() {}
+func (*Result) ProtoMessage() {}
 
-func (x *Step) ProtoReflect() protoreflect.Message {
+func (x *Result) ProtoReflect() protoreflect.Message {
 	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -258,155 +370,85 @@ func (x *Step) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Step.ProtoReflect.Descriptor instead.
-func (*Step) Descriptor() ([]byte, []int) {
+// Deprecated: Use Result.ProtoReflect.Descriptor instead.
+func (*Result) Descriptor() ([]byte, []int) {
 	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *Step) GetType() isStep_Type {
+func (x *Result) GetStatus() Status {
 	if x != nil {
-		return x.Type
+		return x.Status
+	}
+	return Status_STATUS_UNSPECIFIED
+}
+
+func (x *Result) GetInput() string {
+	if x != nil {
+		return x.Input
+	}
+	return ""
+}
+
+func (x *Result) GetOutput() string {
+	if x != nil {
+		return x.Output
+	}
+	return ""
+}
+
+func (x *Result) GetUsage() *Usage {
+	if x != nil {
+		return x.Usage
 	}
 	return nil
 }
 
-func (x *Step) GetUserInput() *UserInputStep {
+func (x *Result) GetError() string {
 	if x != nil {
-		if x, ok := x.Type.(*Step_UserInput); ok {
-			return x.UserInput
-		}
+		return x.Error
+	}
+	return ""
+}
+
+func (x *Result) GetStartTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartTime
 	}
 	return nil
 }
 
-func (x *Step) GetModelOutput() *ModelOutputStep {
+func (x *Result) GetFinishTime() *timestamppb.Timestamp {
 	if x != nil {
-		if x, ok := x.Type.(*Step_ModelOutput); ok {
-			return x.ModelOutput
-		}
+		return x.FinishTime
 	}
 	return nil
 }
 
-func (x *Step) GetThought() *ThoughtStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_Thought); ok {
-			return x.Thought
-		}
-	}
-	return nil
-}
-
-func (x *Step) GetFunctionCall() *FunctionCallStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_FunctionCall); ok {
-			return x.FunctionCall
-		}
-	}
-	return nil
-}
-
-func (x *Step) GetFunctionResult() *FunctionResultStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_FunctionResult); ok {
-			return x.FunctionResult
-		}
-	}
-	return nil
-}
-
-func (x *Step) GetMcpServerToolCall() *McpServerToolCallStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_McpServerToolCall); ok {
-			return x.McpServerToolCall
-		}
-	}
-	return nil
-}
-
-func (x *Step) GetMcpServerToolResult() *McpServerToolResultStep {
-	if x != nil {
-		if x, ok := x.Type.(*Step_McpServerToolResult); ok {
-			return x.McpServerToolResult
-		}
-	}
-	return nil
-}
-
-type isStep_Type interface {
-	isStep_Type()
-}
-
-type Step_UserInput struct {
-	// Sent by the client.
-	UserInput *UserInputStep `protobuf:"bytes,1,opt,name=user_input,json=userInput,proto3,oneof"`
-}
-
-type Step_ModelOutput struct {
-	// Produced by the agent.
-	ModelOutput *ModelOutputStep `protobuf:"bytes,2,opt,name=model_output,json=modelOutput,proto3,oneof"`
-}
-
-type Step_Thought struct {
-	// Produced by the agent. The client sends it back unchanged.
-	Thought *ThoughtStep `protobuf:"bytes,3,opt,name=thought,proto3,oneof"`
-}
-
-type Step_FunctionCall struct {
-	// Produced by the agent; the client runs the function.
-	FunctionCall *FunctionCallStep `protobuf:"bytes,4,opt,name=function_call,json=functionCall,proto3,oneof"`
-}
-
-type Step_FunctionResult struct {
-	// Sent by the client.
-	FunctionResult *FunctionResultStep `protobuf:"bytes,5,opt,name=function_result,json=functionResult,proto3,oneof"`
-}
-
-type Step_McpServerToolCall struct {
-	// Produced by the agent, which runs the tool itself.
-	McpServerToolCall *McpServerToolCallStep `protobuf:"bytes,6,opt,name=mcp_server_tool_call,json=mcpServerToolCall,proto3,oneof"`
-}
-
-type Step_McpServerToolResult struct {
-	// Produced by the agent.
-	McpServerToolResult *McpServerToolResultStep `protobuf:"bytes,7,opt,name=mcp_server_tool_result,json=mcpServerToolResult,proto3,oneof"`
-}
-
-func (*Step_UserInput) isStep_Type() {}
-
-func (*Step_ModelOutput) isStep_Type() {}
-
-func (*Step_Thought) isStep_Type() {}
-
-func (*Step_FunctionCall) isStep_Type() {}
-
-func (*Step_FunctionResult) isStep_Type() {}
-
-func (*Step_McpServerToolCall) isStep_Type() {}
-
-func (*Step_McpServerToolResult) isStep_Type() {}
-
-type UserInputStep struct {
+// Usage is the tokens an input or a compaction used.
+type Usage struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Content       []*Content             `protobuf:"bytes,1,rep,name=content,proto3" json:"content,omitempty"`
+	InputTokens   int64                  `protobuf:"varint,1,opt,name=input_tokens,json=inputTokens,proto3" json:"input_tokens,omitempty"`
+	OutputTokens  int64                  `protobuf:"varint,2,opt,name=output_tokens,json=outputTokens,proto3" json:"output_tokens,omitempty"`
+	CachedTokens  int64                  `protobuf:"varint,3,opt,name=cached_tokens,json=cachedTokens,proto3" json:"cached_tokens,omitempty"`
+	TotalTokens   int64                  `protobuf:"varint,4,opt,name=total_tokens,json=totalTokens,proto3" json:"total_tokens,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *UserInputStep) Reset() {
-	*x = UserInputStep{}
+func (x *Usage) Reset() {
+	*x = Usage{}
 	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *UserInputStep) String() string {
+func (x *Usage) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*UserInputStep) ProtoMessage() {}
+func (*Usage) ProtoMessage() {}
 
-func (x *UserInputStep) ProtoReflect() protoreflect.Message {
+func (x *Usage) ProtoReflect() protoreflect.Message {
 	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -418,39 +460,69 @@ func (x *UserInputStep) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UserInputStep.ProtoReflect.Descriptor instead.
-func (*UserInputStep) Descriptor() ([]byte, []int) {
+// Deprecated: Use Usage.ProtoReflect.Descriptor instead.
+func (*Usage) Descriptor() ([]byte, []int) {
 	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *UserInputStep) GetContent() []*Content {
+func (x *Usage) GetInputTokens() int64 {
 	if x != nil {
-		return x.Content
+		return x.InputTokens
 	}
-	return nil
+	return 0
 }
 
-type ModelOutputStep struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Content       []*Content             `protobuf:"bytes,1,rep,name=content,proto3" json:"content,omitempty"`
+func (x *Usage) GetOutputTokens() int64 {
+	if x != nil {
+		return x.OutputTokens
+	}
+	return 0
+}
+
+func (x *Usage) GetCachedTokens() int64 {
+	if x != nil {
+		return x.CachedTokens
+	}
+	return 0
+}
+
+func (x *Usage) GetTotalTokens() int64 {
+	if x != nil {
+		return x.TotalTokens
+	}
+	return 0
+}
+
+// PermissionRequest is the agent asking to use a tool.
+type PermissionRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ID to answer the request with.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Name of the tool.
+	Tool string `protobuf:"bytes,2,opt,name=tool,proto3" json:"tool,omitempty"`
+	// Readable summary of the call, such as the command.
+	Title string `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`
+	// Arguments of the tool call.
+	Input         *structpb.Struct       `protobuf:"bytes,4,opt,name=input,proto3" json:"input,omitempty"`
+	CreateTime    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ModelOutputStep) Reset() {
-	*x = ModelOutputStep{}
+func (x *PermissionRequest) Reset() {
+	*x = PermissionRequest{}
 	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ModelOutputStep) String() string {
+func (x *PermissionRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ModelOutputStep) ProtoMessage() {}
+func (*PermissionRequest) ProtoMessage() {}
 
-func (x *ModelOutputStep) ProtoReflect() protoreflect.Message {
+func (x *PermissionRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -462,43 +534,85 @@ func (x *ModelOutputStep) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ModelOutputStep.ProtoReflect.Descriptor instead.
-func (*ModelOutputStep) Descriptor() ([]byte, []int) {
+// Deprecated: Use PermissionRequest.ProtoReflect.Descriptor instead.
+func (*PermissionRequest) Descriptor() ([]byte, []int) {
 	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *ModelOutputStep) GetContent() []*Content {
+func (x *PermissionRequest) GetId() string {
 	if x != nil {
-		return x.Content
+		return x.Id
+	}
+	return ""
+}
+
+func (x *PermissionRequest) GetTool() string {
+	if x != nil {
+		return x.Tool
+	}
+	return ""
+}
+
+func (x *PermissionRequest) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *PermissionRequest) GetInput() *structpb.Struct {
+	if x != nil {
+		return x.Input
 	}
 	return nil
 }
 
-type ThoughtStep struct {
+func (x *PermissionRequest) GetCreateTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreateTime
+	}
+	return nil
+}
+
+// Event is one thing that happened in a session. Exactly one type field is
+// set; its name is the event type.
+type Event struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Opaque signature the model needs to continue its reasoning.
-	Signature string `protobuf:"bytes,1,opt,name=signature,proto3" json:"signature,omitempty"`
-	// Readable summary of the thought, when the agent's model has thought
-	// summaries on (thinkingSummaries: auto in its parameters).
-	Summary       []*Content `protobuf:"bytes,2,rep,name=summary,proto3" json:"summary,omitempty"`
+	// Sequence number, starting at 1 and increasing by one per session event.
+	// Pass it as StreamEventsRequest.since_seq to resume after this event.
+	Seq int64 `protobuf:"varint,1,opt,name=seq,proto3" json:"seq,omitempty"`
+	// When the event was published.
+	Time *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=time,proto3" json:"time,omitempty"`
+	// Types that are valid to be assigned to Type:
+	//
+	//	*Event_Status
+	//	*Event_Text
+	//	*Event_Thinking
+	//	*Event_ToolUse
+	//	*Event_ToolResult
+	//	*Event_Result
+	//	*Event_Error
+	//	*Event_PermissionRequest
+	//	*Event_PermissionResponse
+	Type          isEvent_Type `protobuf_oneof:"type"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ThoughtStep) Reset() {
-	*x = ThoughtStep{}
+func (x *Event) Reset() {
+	*x = Event{}
 	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ThoughtStep) String() string {
+func (x *Event) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ThoughtStep) ProtoMessage() {}
+func (*Event) ProtoMessage() {}
 
-func (x *ThoughtStep) ProtoReflect() protoreflect.Message {
+func (x *Event) ProtoReflect() protoreflect.Message {
 	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -510,463 +624,216 @@ func (x *ThoughtStep) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ThoughtStep.ProtoReflect.Descriptor instead.
-func (*ThoughtStep) Descriptor() ([]byte, []int) {
+// Deprecated: Use Event.ProtoReflect.Descriptor instead.
+func (*Event) Descriptor() ([]byte, []int) {
 	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{4}
 }
 
-func (x *ThoughtStep) GetSignature() string {
+func (x *Event) GetSeq() int64 {
 	if x != nil {
-		return x.Signature
+		return x.Seq
 	}
-	return ""
+	return 0
 }
 
-func (x *ThoughtStep) GetSummary() []*Content {
+func (x *Event) GetTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.Summary
-	}
-	return nil
-}
-
-type FunctionCallStep struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// ID that the matching FunctionResultStep refers to.
-	Id            string           `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string           `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Arguments     *structpb.Struct `protobuf:"bytes,3,opt,name=arguments,proto3" json:"arguments,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *FunctionCallStep) Reset() {
-	*x = FunctionCallStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *FunctionCallStep) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*FunctionCallStep) ProtoMessage() {}
-
-func (x *FunctionCallStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use FunctionCallStep.ProtoReflect.Descriptor instead.
-func (*FunctionCallStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{5}
-}
-
-func (x *FunctionCallStep) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *FunctionCallStep) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *FunctionCallStep) GetArguments() *structpb.Struct {
-	if x != nil {
-		return x.Arguments
+		return x.Time
 	}
 	return nil
 }
 
-type FunctionResultStep struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// ID of the FunctionCallStep this answers.
-	CallId string          `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
-	Name   string          `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Result *structpb.Value `protobuf:"bytes,3,opt,name=result,proto3" json:"result,omitempty"`
-	// The call failed; result describes the failure.
-	IsError       bool `protobuf:"varint,4,opt,name=is_error,json=isError,proto3" json:"is_error,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *FunctionResultStep) Reset() {
-	*x = FunctionResultStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *FunctionResultStep) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*FunctionResultStep) ProtoMessage() {}
-
-func (x *FunctionResultStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use FunctionResultStep.ProtoReflect.Descriptor instead.
-func (*FunctionResultStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *FunctionResultStep) GetCallId() string {
-	if x != nil {
-		return x.CallId
-	}
-	return ""
-}
-
-func (x *FunctionResultStep) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *FunctionResultStep) GetResult() *structpb.Value {
-	if x != nil {
-		return x.Result
-	}
-	return nil
-}
-
-func (x *FunctionResultStep) GetIsError() bool {
-	if x != nil {
-		return x.IsError
-	}
-	return false
-}
-
-type McpServerToolCallStep struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// ID that the matching McpServerToolResultStep refers to.
-	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// Name of the MCP server.
-	ServerName string `protobuf:"bytes,2,opt,name=server_name,json=serverName,proto3" json:"server_name,omitempty"`
-	// Name of the tool.
-	Name          string           `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	Arguments     *structpb.Struct `protobuf:"bytes,4,opt,name=arguments,proto3" json:"arguments,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *McpServerToolCallStep) Reset() {
-	*x = McpServerToolCallStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *McpServerToolCallStep) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*McpServerToolCallStep) ProtoMessage() {}
-
-func (x *McpServerToolCallStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use McpServerToolCallStep.ProtoReflect.Descriptor instead.
-func (*McpServerToolCallStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *McpServerToolCallStep) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *McpServerToolCallStep) GetServerName() string {
-	if x != nil {
-		return x.ServerName
-	}
-	return ""
-}
-
-func (x *McpServerToolCallStep) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *McpServerToolCallStep) GetArguments() *structpb.Struct {
-	if x != nil {
-		return x.Arguments
-	}
-	return nil
-}
-
-type McpServerToolResultStep struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// ID of the McpServerToolCallStep this answers.
-	CallId        string          `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
-	ServerName    string          `protobuf:"bytes,2,opt,name=server_name,json=serverName,proto3" json:"server_name,omitempty"`
-	Name          string          `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	Result        *structpb.Value `protobuf:"bytes,4,opt,name=result,proto3" json:"result,omitempty"`
-	IsError       bool            `protobuf:"varint,5,opt,name=is_error,json=isError,proto3" json:"is_error,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *McpServerToolResultStep) Reset() {
-	*x = McpServerToolResultStep{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *McpServerToolResultStep) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*McpServerToolResultStep) ProtoMessage() {}
-
-func (x *McpServerToolResultStep) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use McpServerToolResultStep.ProtoReflect.Descriptor instead.
-func (*McpServerToolResultStep) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *McpServerToolResultStep) GetCallId() string {
-	if x != nil {
-		return x.CallId
-	}
-	return ""
-}
-
-func (x *McpServerToolResultStep) GetServerName() string {
-	if x != nil {
-		return x.ServerName
-	}
-	return ""
-}
-
-func (x *McpServerToolResultStep) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *McpServerToolResultStep) GetResult() *structpb.Value {
-	if x != nil {
-		return x.Result
-	}
-	return nil
-}
-
-func (x *McpServerToolResultStep) GetIsError() bool {
-	if x != nil {
-		return x.IsError
-	}
-	return false
-}
-
-// Content is one part of a step. Text only for now.
-type Content struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Types that are valid to be assigned to Type:
-	//
-	//	*Content_Text
-	Type          isContent_Type `protobuf_oneof:"type"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Content) Reset() {
-	*x = Content{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Content) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Content) ProtoMessage() {}
-
-func (x *Content) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Content.ProtoReflect.Descriptor instead.
-func (*Content) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *Content) GetType() isContent_Type {
+func (x *Event) GetType() isEvent_Type {
 	if x != nil {
 		return x.Type
 	}
 	return nil
 }
 
-func (x *Content) GetText() string {
+func (x *Event) GetStatus() *StatusEvent {
 	if x != nil {
-		if x, ok := x.Type.(*Content_Text); ok {
-			return x.Text
+		if x, ok := x.Type.(*Event_Status); ok {
+			return x.Status
 		}
-	}
-	return ""
-}
-
-type isContent_Type interface {
-	isContent_Type()
-}
-
-type Content_Text struct {
-	Text string `protobuf:"bytes,1,opt,name=text,proto3,oneof"`
-}
-
-func (*Content_Text) isContent_Type() {}
-
-// FunctionDeclaration declares a function the client runs.
-type FunctionDeclaration struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	Name        string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Description string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
-	// JSON Schema of the arguments.
-	Parameters    *structpb.Struct `protobuf:"bytes,3,opt,name=parameters,proto3" json:"parameters,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *FunctionDeclaration) Reset() {
-	*x = FunctionDeclaration{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *FunctionDeclaration) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*FunctionDeclaration) ProtoMessage() {}
-
-func (x *FunctionDeclaration) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use FunctionDeclaration.ProtoReflect.Descriptor instead.
-func (*FunctionDeclaration) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{10}
-}
-
-func (x *FunctionDeclaration) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *FunctionDeclaration) GetDescription() string {
-	if x != nil {
-		return x.Description
-	}
-	return ""
-}
-
-func (x *FunctionDeclaration) GetParameters() *structpb.Struct {
-	if x != nil {
-		return x.Parameters
 	}
 	return nil
 }
 
-type CreateExecutionRequest struct {
+func (x *Event) GetText() *TextEvent {
+	if x != nil {
+		if x, ok := x.Type.(*Event_Text); ok {
+			return x.Text
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetThinking() *ThinkingEvent {
+	if x != nil {
+		if x, ok := x.Type.(*Event_Thinking); ok {
+			return x.Thinking
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetToolUse() *ToolUseEvent {
+	if x != nil {
+		if x, ok := x.Type.(*Event_ToolUse); ok {
+			return x.ToolUse
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetToolResult() *ToolResultEvent {
+	if x != nil {
+		if x, ok := x.Type.(*Event_ToolResult); ok {
+			return x.ToolResult
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetResult() *ResultEvent {
+	if x != nil {
+		if x, ok := x.Type.(*Event_Result); ok {
+			return x.Result
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetError() *ErrorEvent {
+	if x != nil {
+		if x, ok := x.Type.(*Event_Error); ok {
+			return x.Error
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetPermissionRequest() *PermissionRequestEvent {
+	if x != nil {
+		if x, ok := x.Type.(*Event_PermissionRequest); ok {
+			return x.PermissionRequest
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetPermissionResponse() *PermissionResponseEvent {
+	if x != nil {
+		if x, ok := x.Type.(*Event_PermissionResponse); ok {
+			return x.PermissionResponse
+		}
+	}
+	return nil
+}
+
+type isEvent_Type interface {
+	isEvent_Type()
+}
+
+type Event_Status struct {
+	// The session's status changed.
+	Status *StatusEvent `protobuf:"bytes,100,opt,name=status,proto3,oneof"`
+}
+
+type Event_Text struct {
+	// Assistant text: a full block or a delta, depending on the agent.
+	Text *TextEvent `protobuf:"bytes,101,opt,name=text,proto3,oneof"`
+}
+
+type Event_Thinking struct {
+	// Reasoning content, when the agent exposes it.
+	Thinking *ThinkingEvent `protobuf:"bytes,102,opt,name=thinking,proto3,oneof"`
+}
+
+type Event_ToolUse struct {
+	// The agent started a tool call.
+	ToolUse *ToolUseEvent `protobuf:"bytes,103,opt,name=tool_use,json=toolUse,proto3,oneof"`
+}
+
+type Event_ToolResult struct {
+	// A tool call finished.
+	ToolResult *ToolResultEvent `protobuf:"bytes,104,opt,name=tool_result,json=toolResult,proto3,oneof"`
+}
+
+type Event_Result struct {
+	// The agent's final answer for the input.
+	Result *ResultEvent `protobuf:"bytes,105,opt,name=result,proto3,oneof"`
+}
+
+type Event_Error struct {
+	// The agent reported an error.
+	Error *ErrorEvent `protobuf:"bytes,106,opt,name=error,proto3,oneof"`
+}
+
+type Event_PermissionRequest struct {
+	// The agent asks to use a tool.
+	PermissionRequest *PermissionRequestEvent `protobuf:"bytes,107,opt,name=permission_request,json=permissionRequest,proto3,oneof"`
+}
+
+type Event_PermissionResponse struct {
+	// The decision on a permission request.
+	PermissionResponse *PermissionResponseEvent `protobuf:"bytes,108,opt,name=permission_response,json=permissionResponse,proto3,oneof"`
+}
+
+func (*Event_Status) isEvent_Type() {}
+
+func (*Event_Text) isEvent_Type() {}
+
+func (*Event_Thinking) isEvent_Type() {}
+
+func (*Event_ToolUse) isEvent_Type() {}
+
+func (*Event_ToolResult) isEvent_Type() {}
+
+func (*Event_Result) isEvent_Type() {}
+
+func (*Event_Error) isEvent_Type() {}
+
+func (*Event_PermissionRequest) isEvent_Type() {}
+
+func (*Event_PermissionResponse) isEvent_Type() {}
+
+type StatusEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Agent to run. Unset, or with an empty name, it is the default agent.
-	Agent *AgentRef `protobuf:"bytes,1,opt,name=agent,proto3" json:"agent,omitempty"`
-	// The conversation so far, oldest first. It ends with a user_input step,
-	// or with a function_result step for each function_call at its end.
-	// +k8s:required
-	Steps []*Step `protobuf:"bytes,2,rep,name=steps,proto3" json:"steps,omitempty"`
-	// Functions the client runs. A call to one pauses the execution in
-	// EXECUTION_STATE_REQUIRES_ACTION.
-	Functions     []*FunctionDeclaration `protobuf:"bytes,3,rep,name=functions,proto3" json:"functions,omitempty"`
+	// STATUS_RUNNING: the session accepted an input. STATUS_COMPLETED,
+	// STATUS_FAILED or STATUS_CANCELED: the input ended. STATUS_IDLE: the
+	// session accepts a new input. STATUS_CLOSED: the session was closed.
+	Status Status `protobuf:"varint,1,opt,name=status,proto3,enum=ax.v1alpha1.Status" json:"status,omitempty"`
+	// The input, when status is STATUS_RUNNING; the agent's output, when it is
+	// STATUS_COMPLETED, or STATUS_FAILED and the agent produced output.
+	Text string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	// Agent handling the input, when status is STATUS_RUNNING.
+	Agent *AgentRef `protobuf:"bytes,3,opt,name=agent,proto3" json:"agent,omitempty"`
+	// Set on the events that start and end a compaction, which have no text.
+	Compaction bool `protobuf:"varint,4,opt,name=compaction,proto3" json:"compaction,omitempty"`
+	// Why the input failed or was canceled.
+	Error string `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`
+	// Token usage, when status is STATUS_COMPLETED and the agent reports it.
+	Usage         *Usage `protobuf:"bytes,6,opt,name=usage,proto3" json:"usage,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CreateExecutionRequest) Reset() {
-	*x = CreateExecutionRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[11]
+func (x *StatusEvent) Reset() {
+	*x = StatusEvent{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CreateExecutionRequest) String() string {
+func (x *StatusEvent) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CreateExecutionRequest) ProtoMessage() {}
+func (*StatusEvent) ProtoMessage() {}
 
-func (x *CreateExecutionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[11]
+func (x *StatusEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -977,57 +844,357 @@ func (x *CreateExecutionRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreateExecutionRequest.ProtoReflect.Descriptor instead.
-func (*CreateExecutionRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{11}
+// Deprecated: Use StatusEvent.ProtoReflect.Descriptor instead.
+func (*StatusEvent) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *CreateExecutionRequest) GetAgent() *AgentRef {
+func (x *StatusEvent) GetStatus() Status {
+	if x != nil {
+		return x.Status
+	}
+	return Status_STATUS_UNSPECIFIED
+}
+
+func (x *StatusEvent) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *StatusEvent) GetAgent() *AgentRef {
 	if x != nil {
 		return x.Agent
 	}
 	return nil
 }
 
-func (x *CreateExecutionRequest) GetSteps() []*Step {
+func (x *StatusEvent) GetCompaction() bool {
 	if x != nil {
-		return x.Steps
+		return x.Compaction
+	}
+	return false
+}
+
+func (x *StatusEvent) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *StatusEvent) GetUsage() *Usage {
+	if x != nil {
+		return x.Usage
 	}
 	return nil
 }
 
-func (x *CreateExecutionRequest) GetFunctions() []*FunctionDeclaration {
-	if x != nil {
-		return x.Functions
-	}
-	return nil
-}
-
-type StreamExecutionRequest struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
-	// +k8s:required
-	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	// Stream only the steps from this index on.
-	StepOffset    int32 `protobuf:"varint,3,opt,name=step_offset,json=stepOffset,proto3" json:"step_offset,omitempty"`
+type TextEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *StreamExecutionRequest) Reset() {
-	*x = StreamExecutionRequest{}
+func (x *TextEvent) Reset() {
+	*x = TextEvent{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TextEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TextEvent) ProtoMessage() {}
+
+func (x *TextEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TextEvent.ProtoReflect.Descriptor instead.
+func (*TextEvent) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *TextEvent) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+type ThinkingEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ThinkingEvent) Reset() {
+	*x = ThinkingEvent{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ThinkingEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ThinkingEvent) ProtoMessage() {}
+
+func (x *ThinkingEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ThinkingEvent.ProtoReflect.Descriptor instead.
+func (*ThinkingEvent) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ThinkingEvent) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+type ToolUseEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Name of the tool.
+	Tool string `protobuf:"bytes,1,opt,name=tool,proto3" json:"tool,omitempty"`
+	// Summary of the call: the command, file path, URL and so on.
+	Text          string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToolUseEvent) Reset() {
+	*x = ToolUseEvent{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolUseEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolUseEvent) ProtoMessage() {}
+
+func (x *ToolUseEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolUseEvent.ProtoReflect.Descriptor instead.
+func (*ToolUseEvent) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ToolUseEvent) GetTool() string {
+	if x != nil {
+		return x.Tool
+	}
+	return ""
+}
+
+func (x *ToolUseEvent) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+type ToolResultEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Name of the tool.
+	Tool          string `protobuf:"bytes,1,opt,name=tool,proto3" json:"tool,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToolResultEvent) Reset() {
+	*x = ToolResultEvent{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolResultEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolResultEvent) ProtoMessage() {}
+
+func (x *ToolResultEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolResultEvent.ProtoReflect.Descriptor instead.
+func (*ToolResultEvent) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ToolResultEvent) GetTool() string {
+	if x != nil {
+		return x.Tool
+	}
+	return ""
+}
+
+type ResultEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	Usage         *Usage                 `protobuf:"bytes,2,opt,name=usage,proto3" json:"usage,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResultEvent) Reset() {
+	*x = ResultEvent{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResultEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResultEvent) ProtoMessage() {}
+
+func (x *ResultEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResultEvent.ProtoReflect.Descriptor instead.
+func (*ResultEvent) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ResultEvent) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *ResultEvent) GetUsage() *Usage {
+	if x != nil {
+		return x.Usage
+	}
+	return nil
+}
+
+type ErrorEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ErrorEvent) Reset() {
+	*x = ErrorEvent{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ErrorEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ErrorEvent) ProtoMessage() {}
+
+func (x *ErrorEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ErrorEvent.ProtoReflect.Descriptor instead.
+func (*ErrorEvent) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ErrorEvent) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+type PermissionRequestEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Request       *PermissionRequest     `protobuf:"bytes,1,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PermissionRequestEvent) Reset() {
+	*x = PermissionRequestEvent{}
 	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *StreamExecutionRequest) String() string {
+func (x *PermissionRequestEvent) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*StreamExecutionRequest) ProtoMessage() {}
+func (*PermissionRequestEvent) ProtoMessage() {}
 
-func (x *StreamExecutionRequest) ProtoReflect() protoreflect.Message {
+func (x *PermissionRequestEvent) ProtoReflect() protoreflect.Message {
 	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1039,61 +1206,307 @@ func (x *StreamExecutionRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use StreamExecutionRequest.ProtoReflect.Descriptor instead.
-func (*StreamExecutionRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use PermissionRequestEvent.ProtoReflect.Descriptor instead.
+func (*PermissionRequestEvent) Descriptor() ([]byte, []int) {
 	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *StreamExecutionRequest) GetAtespace() string {
+func (x *PermissionRequestEvent) GetRequest() *PermissionRequest {
 	if x != nil {
-		return x.Atespace
+		return x.Request
 	}
-	return ""
+	return nil
 }
 
-func (x *StreamExecutionRequest) GetId() string {
+type PermissionResponseEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ID of the permission request.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Name of the tool.
+	Tool     string             `protobuf:"bytes,2,opt,name=tool,proto3" json:"tool,omitempty"`
+	Decision PermissionDecision `protobuf:"varint,3,opt,name=decision,proto3,enum=ax.v1alpha1.PermissionDecision" json:"decision,omitempty"`
+	// Reason shown to the agent when denied.
+	Message       string `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PermissionResponseEvent) Reset() {
+	*x = PermissionResponseEvent{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PermissionResponseEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PermissionResponseEvent) ProtoMessage() {}
+
+func (x *PermissionResponseEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PermissionResponseEvent.ProtoReflect.Descriptor instead.
+func (*PermissionResponseEvent) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *PermissionResponseEvent) GetId() string {
 	if x != nil {
 		return x.Id
 	}
 	return ""
 }
 
-func (x *StreamExecutionRequest) GetStepOffset() int32 {
+func (x *PermissionResponseEvent) GetTool() string {
 	if x != nil {
-		return x.StepOffset
+		return x.Tool
+	}
+	return ""
+}
+
+func (x *PermissionResponseEvent) GetDecision() PermissionDecision {
+	if x != nil {
+		return x.Decision
+	}
+	return PermissionDecision_PERMISSION_DECISION_UNSPECIFIED
+}
+
+func (x *PermissionResponseEvent) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+type SendRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Agent of the session; its atespace is the session's. In the first input
+	// of a session, an unset agent, or one with an empty name, is the default
+	// agent. In later inputs, the name is empty or the session's agent.
+	Agent *AgentRef `protobuf:"bytes,1,opt,name=agent,proto3" json:"agent,omitempty"`
+	// Session to send the input to; it is created if it does not exist. It is
+	// 1 to 128 letters, digits, '.', '_' and '-', starting with a letter or a
+	// digit. Empty creates a session with a generated ID.
+	SessionId string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// The prompt. Not blank, at most 1 MiB, no NUL bytes.
+	// +k8s:required
+	Input string `protobuf:"bytes,3,opt,name=input,proto3" json:"input,omitempty"`
+	// Permission mode of a new session. In later inputs it is unspecified or
+	// the session's mode.
+	PermissionMode PermissionMode `protobuf:"varint,4,opt,name=permission_mode,json=permissionMode,proto3,enum=ax.v1alpha1.PermissionMode" json:"permission_mode,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *SendRequest) Reset() {
+	*x = SendRequest{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendRequest) ProtoMessage() {}
+
+func (x *SendRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendRequest.ProtoReflect.Descriptor instead.
+func (*SendRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *SendRequest) GetAgent() *AgentRef {
+	if x != nil {
+		return x.Agent
+	}
+	return nil
+}
+
+func (x *SendRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *SendRequest) GetInput() string {
+	if x != nil {
+		return x.Input
+	}
+	return ""
+}
+
+func (x *SendRequest) GetPermissionMode() PermissionMode {
+	if x != nil {
+		return x.PermissionMode
+	}
+	return PermissionMode_PERMISSION_MODE_UNSPECIFIED
+}
+
+type GetSessionRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
+	// +k8s:required
+	SessionId     string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSessionRequest) Reset() {
+	*x = GetSessionRequest{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSessionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSessionRequest) ProtoMessage() {}
+
+func (x *GetSessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSessionRequest.ProtoReflect.Descriptor instead.
+func (*GetSessionRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *GetSessionRequest) GetAtespace() string {
+	if x != nil {
+		return x.Atespace
+	}
+	return ""
+}
+
+func (x *GetSessionRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+type StreamEventsRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
+	// +k8s:required
+	SessionId string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// Stream only the events with a greater seq. Sessions retain their most
+	// recent 10,000 events.
+	SinceSeq      int64 `protobuf:"varint,3,opt,name=since_seq,json=sinceSeq,proto3" json:"since_seq,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StreamEventsRequest) Reset() {
+	*x = StreamEventsRequest{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StreamEventsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StreamEventsRequest) ProtoMessage() {}
+
+func (x *StreamEventsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StreamEventsRequest.ProtoReflect.Descriptor instead.
+func (*StreamEventsRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *StreamEventsRequest) GetAtespace() string {
+	if x != nil {
+		return x.Atespace
+	}
+	return ""
+}
+
+func (x *StreamEventsRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *StreamEventsRequest) GetSinceSeq() int64 {
+	if x != nil {
+		return x.SinceSeq
 	}
 	return 0
 }
 
-type SubmitInputsRequest struct {
+type CancelRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
 	// +k8s:required
-	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	// user_input and function_result steps to add to the execution. After them,
-	// every function_call of the execution has a function_result, and the last
-	// step is a user_input or function_result.
-	// +k8s:required
-	Steps         []*Step `protobuf:"bytes,3,rep,name=steps,proto3" json:"steps,omitempty"`
+	SessionId     string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SubmitInputsRequest) Reset() {
-	*x = SubmitInputsRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[13]
+func (x *CancelRequest) Reset() {
+	*x = CancelRequest{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SubmitInputsRequest) String() string {
+func (x *CancelRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SubmitInputsRequest) ProtoMessage() {}
+func (*CancelRequest) ProtoMessage() {}
 
-func (x *SubmitInputsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[13]
+func (x *CancelRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1104,56 +1517,262 @@ func (x *SubmitInputsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SubmitInputsRequest.ProtoReflect.Descriptor instead.
-func (*SubmitInputsRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{13}
+// Deprecated: Use CancelRequest.ProtoReflect.Descriptor instead.
+func (*CancelRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{17}
 }
 
-func (x *SubmitInputsRequest) GetAtespace() string {
+func (x *CancelRequest) GetAtespace() string {
 	if x != nil {
 		return x.Atespace
 	}
 	return ""
 }
 
-func (x *SubmitInputsRequest) GetId() string {
+func (x *CancelRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+type AnswerPermissionRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
+	// +k8s:required
+	SessionId string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// ID of the pending permission request.
+	// +k8s:required
+	Id       string             `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
+	Decision PermissionDecision `protobuf:"varint,4,opt,name=decision,proto3,enum=ax.v1alpha1.PermissionDecision" json:"decision,omitempty"`
+	// Reason shown to the agent when denied. At most 4,096 bytes.
+	Message       string `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnswerPermissionRequest) Reset() {
+	*x = AnswerPermissionRequest{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnswerPermissionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnswerPermissionRequest) ProtoMessage() {}
+
+func (x *AnswerPermissionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnswerPermissionRequest.ProtoReflect.Descriptor instead.
+func (*AnswerPermissionRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *AnswerPermissionRequest) GetAtespace() string {
+	if x != nil {
+		return x.Atespace
+	}
+	return ""
+}
+
+func (x *AnswerPermissionRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *AnswerPermissionRequest) GetId() string {
 	if x != nil {
 		return x.Id
 	}
 	return ""
 }
 
-func (x *SubmitInputsRequest) GetSteps() []*Step {
+func (x *AnswerPermissionRequest) GetDecision() PermissionDecision {
 	if x != nil {
-		return x.Steps
+		return x.Decision
+	}
+	return PermissionDecision_PERMISSION_DECISION_UNSPECIFIED
+}
+
+func (x *AnswerPermissionRequest) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+type CompactSessionRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
+	// +k8s:required
+	SessionId     string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompactSessionRequest) Reset() {
+	*x = CompactSessionRequest{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompactSessionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompactSessionRequest) ProtoMessage() {}
+
+func (x *CompactSessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompactSessionRequest.ProtoReflect.Descriptor instead.
+func (*CompactSessionRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *CompactSessionRequest) GetAtespace() string {
+	if x != nil {
+		return x.Atespace
+	}
+	return ""
+}
+
+func (x *CompactSessionRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+// CompactionResponse is the outcome of a compaction.
+type CompactionResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// STATUS_COMPLETED, STATUS_FAILED or STATUS_CANCELED.
+	Status Status `protobuf:"varint,1,opt,name=status,proto3,enum=ax.v1alpha1.Status" json:"status,omitempty"`
+	// Tokens the compaction used, when the agent reports them.
+	Usage *Usage `protobuf:"bytes,2,opt,name=usage,proto3" json:"usage,omitempty"`
+	// Why the compaction failed or was canceled.
+	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	StartTime     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
+	FinishTime    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=finish_time,json=finishTime,proto3" json:"finish_time,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompactionResponse) Reset() {
+	*x = CompactionResponse{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompactionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompactionResponse) ProtoMessage() {}
+
+func (x *CompactionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompactionResponse.ProtoReflect.Descriptor instead.
+func (*CompactionResponse) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *CompactionResponse) GetStatus() Status {
+	if x != nil {
+		return x.Status
+	}
+	return Status_STATUS_UNSPECIFIED
+}
+
+func (x *CompactionResponse) GetUsage() *Usage {
+	if x != nil {
+		return x.Usage
 	}
 	return nil
 }
 
-type CancelExecutionRequest struct {
+func (x *CompactionResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *CompactionResponse) GetStartTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartTime
+	}
+	return nil
+}
+
+func (x *CompactionResponse) GetFinishTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FinishTime
+	}
+	return nil
+}
+
+type DeleteSessionRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
 	// +k8s:required
-	Id            string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	SessionId     string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CancelExecutionRequest) Reset() {
-	*x = CancelExecutionRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[14]
+func (x *DeleteSessionRequest) Reset() {
+	*x = DeleteSessionRequest{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CancelExecutionRequest) String() string {
+func (x *DeleteSessionRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CancelExecutionRequest) ProtoMessage() {}
+func (*DeleteSessionRequest) ProtoMessage() {}
 
-func (x *CancelExecutionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[14]
+func (x *DeleteSessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1164,74 +1783,21 @@ func (x *CancelExecutionRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CancelExecutionRequest.ProtoReflect.Descriptor instead.
-func (*CancelExecutionRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{14}
+// Deprecated: Use DeleteSessionRequest.ProtoReflect.Descriptor instead.
+func (*DeleteSessionRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{21}
 }
 
-func (x *CancelExecutionRequest) GetAtespace() string {
+func (x *DeleteSessionRequest) GetAtespace() string {
 	if x != nil {
 		return x.Atespace
 	}
 	return ""
 }
 
-func (x *CancelExecutionRequest) GetId() string {
+func (x *DeleteSessionRequest) GetSessionId() string {
 	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-type DeleteExecutionRequest struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
-	// +k8s:required
-	Id            string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *DeleteExecutionRequest) Reset() {
-	*x = DeleteExecutionRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[15]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DeleteExecutionRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DeleteExecutionRequest) ProtoMessage() {}
-
-func (x *DeleteExecutionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[15]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DeleteExecutionRequest.ProtoReflect.Descriptor instead.
-func (*DeleteExecutionRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{15}
-}
-
-func (x *DeleteExecutionRequest) GetAtespace() string {
-	if x != nil {
-		return x.Atespace
-	}
-	return ""
-}
-
-func (x *DeleteExecutionRequest) GetId() string {
-	if x != nil {
-		return x.Id
+		return x.SessionId
 	}
 	return ""
 }
@@ -1240,99 +1806,154 @@ var File_pkg_apis_v1alpha1_agent_service_proto protoreflect.FileDescriptor
 
 const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\n" +
-	"%pkg/apis/v1alpha1/agent_service.proto\x12\vax.v1alpha1\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dpkg/apis/v1alpha1/agent.proto\"\xdc\x02\n" +
-	"\tExecution\x12\x0e\n" +
+	"%pkg/apis/v1alpha1/agent_service.proto\x12\vax.v1alpha1\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dpkg/apis/v1alpha1/agent.proto\"\xba\x03\n" +
+	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12+\n" +
-	"\x05agent\x18\x02 \x01(\v2\x15.ax.v1alpha1.AgentRefR\x05agent\x121\n" +
-	"\x05state\x18\x03 \x01(\x0e2\x1b.ax.v1alpha1.ExecutionStateR\x05state\x12'\n" +
-	"\x05steps\x18\x04 \x03(\v2\x11.ax.v1alpha1.StepR\x05steps\x12&\n" +
-	"\x0flast_step_index\x18\x05 \x01(\x05R\rlastStepIndex\x12\x14\n" +
-	"\x05error\x18\x06 \x01(\tR\x05error\x12;\n" +
+	"\x05agent\x18\x02 \x01(\v2\x15.ax.v1alpha1.AgentRefR\x05agent\x12+\n" +
+	"\x06status\x18\x03 \x01(\x0e2\x13.ax.v1alpha1.StatusR\x06status\x12D\n" +
+	"\x0fpermission_mode\x18\x04 \x01(\x0e2\x1b.ax.v1alpha1.PermissionModeR\x0epermissionMode\x124\n" +
+	"\vlast_result\x18\x05 \x01(\v2\x13.ax.v1alpha1.ResultR\n" +
+	"lastResult\x12O\n" +
+	"\x13pending_permissions\x18\x06 \x03(\v2\x1e.ax.v1alpha1.PermissionRequestR\x12pendingPermissions\x12;\n" +
 	"\vcreate_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\"\x8a\x04\n" +
-	"\x04Step\x12;\n" +
+	"updateTime\"\x9b\x02\n" +
+	"\x06Result\x12+\n" +
+	"\x06status\x18\x01 \x01(\x0e2\x13.ax.v1alpha1.StatusR\x06status\x12\x14\n" +
+	"\x05input\x18\x02 \x01(\tR\x05input\x12\x16\n" +
+	"\x06output\x18\x03 \x01(\tR\x06output\x12(\n" +
+	"\x05usage\x18\x04 \x01(\v2\x12.ax.v1alpha1.UsageR\x05usage\x12\x14\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\x129\n" +
 	"\n" +
-	"user_input\x18\x01 \x01(\v2\x1a.ax.v1alpha1.UserInputStepH\x00R\tuserInput\x12A\n" +
-	"\fmodel_output\x18\x02 \x01(\v2\x1c.ax.v1alpha1.ModelOutputStepH\x00R\vmodelOutput\x124\n" +
-	"\athought\x18\x03 \x01(\v2\x18.ax.v1alpha1.ThoughtStepH\x00R\athought\x12D\n" +
-	"\rfunction_call\x18\x04 \x01(\v2\x1d.ax.v1alpha1.FunctionCallStepH\x00R\ffunctionCall\x12J\n" +
-	"\x0ffunction_result\x18\x05 \x01(\v2\x1f.ax.v1alpha1.FunctionResultStepH\x00R\x0efunctionResult\x12U\n" +
-	"\x14mcp_server_tool_call\x18\x06 \x01(\v2\".ax.v1alpha1.McpServerToolCallStepH\x00R\x11mcpServerToolCall\x12[\n" +
-	"\x16mcp_server_tool_result\x18\a \x01(\v2$.ax.v1alpha1.McpServerToolResultStepH\x00R\x13mcpServerToolResultB\x06\n" +
-	"\x04type\"?\n" +
-	"\rUserInputStep\x12.\n" +
-	"\acontent\x18\x01 \x03(\v2\x14.ax.v1alpha1.ContentR\acontent\"A\n" +
-	"\x0fModelOutputStep\x12.\n" +
-	"\acontent\x18\x01 \x03(\v2\x14.ax.v1alpha1.ContentR\acontent\"[\n" +
-	"\vThoughtStep\x12\x1c\n" +
-	"\tsignature\x18\x01 \x01(\tR\tsignature\x12.\n" +
-	"\asummary\x18\x02 \x03(\v2\x14.ax.v1alpha1.ContentR\asummary\"m\n" +
-	"\x10FunctionCallStep\x12\x0e\n" +
+	"start_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x12;\n" +
+	"\vfinish_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"finishTime\"\x97\x01\n" +
+	"\x05Usage\x12!\n" +
+	"\finput_tokens\x18\x01 \x01(\x03R\vinputTokens\x12#\n" +
+	"\routput_tokens\x18\x02 \x01(\x03R\foutputTokens\x12#\n" +
+	"\rcached_tokens\x18\x03 \x01(\x03R\fcachedTokens\x12!\n" +
+	"\ftotal_tokens\x18\x04 \x01(\x03R\vtotalTokens\"\xb9\x01\n" +
+	"\x11PermissionRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x125\n" +
-	"\targuments\x18\x03 \x01(\v2\x17.google.protobuf.StructR\targuments\"\x8c\x01\n" +
-	"\x12FunctionResultStep\x12\x17\n" +
-	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12.\n" +
-	"\x06result\x18\x03 \x01(\v2\x16.google.protobuf.ValueR\x06result\x12\x19\n" +
-	"\bis_error\x18\x04 \x01(\bR\aisError\"\x93\x01\n" +
-	"\x15McpServerToolCallStep\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
-	"\vserver_name\x18\x02 \x01(\tR\n" +
-	"serverName\x12\x12\n" +
-	"\x04name\x18\x03 \x01(\tR\x04name\x125\n" +
-	"\targuments\x18\x04 \x01(\v2\x17.google.protobuf.StructR\targuments\"\xb2\x01\n" +
-	"\x17McpServerToolResultStep\x12\x17\n" +
-	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x1f\n" +
-	"\vserver_name\x18\x02 \x01(\tR\n" +
-	"serverName\x12\x12\n" +
-	"\x04name\x18\x03 \x01(\tR\x04name\x12.\n" +
-	"\x06result\x18\x04 \x01(\v2\x16.google.protobuf.ValueR\x06result\x12\x19\n" +
-	"\bis_error\x18\x05 \x01(\bR\aisError\"'\n" +
-	"\aContent\x12\x14\n" +
-	"\x04text\x18\x01 \x01(\tH\x00R\x04textB\x06\n" +
-	"\x04type\"\x84\x01\n" +
-	"\x13FunctionDeclaration\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
-	"\vdescription\x18\x02 \x01(\tR\vdescription\x127\n" +
+	"\x04tool\x18\x02 \x01(\tR\x04tool\x12\x14\n" +
+	"\x05title\x18\x03 \x01(\tR\x05title\x12-\n" +
+	"\x05input\x18\x04 \x01(\v2\x17.google.protobuf.StructR\x05input\x12;\n" +
+	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"createTime\"\x80\x05\n" +
+	"\x05Event\x12\x10\n" +
+	"\x03seq\x18\x01 \x01(\x03R\x03seq\x12.\n" +
+	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x122\n" +
+	"\x06status\x18d \x01(\v2\x18.ax.v1alpha1.StatusEventH\x00R\x06status\x12,\n" +
+	"\x04text\x18e \x01(\v2\x16.ax.v1alpha1.TextEventH\x00R\x04text\x128\n" +
+	"\bthinking\x18f \x01(\v2\x1a.ax.v1alpha1.ThinkingEventH\x00R\bthinking\x126\n" +
+	"\btool_use\x18g \x01(\v2\x19.ax.v1alpha1.ToolUseEventH\x00R\atoolUse\x12?\n" +
+	"\vtool_result\x18h \x01(\v2\x1c.ax.v1alpha1.ToolResultEventH\x00R\n" +
+	"toolResult\x122\n" +
+	"\x06result\x18i \x01(\v2\x18.ax.v1alpha1.ResultEventH\x00R\x06result\x12/\n" +
+	"\x05error\x18j \x01(\v2\x17.ax.v1alpha1.ErrorEventH\x00R\x05error\x12T\n" +
+	"\x12permission_request\x18k \x01(\v2#.ax.v1alpha1.PermissionRequestEventH\x00R\x11permissionRequest\x12W\n" +
+	"\x13permission_response\x18l \x01(\v2$.ax.v1alpha1.PermissionResponseEventH\x00R\x12permissionResponseB\x06\n" +
+	"\x04typeJ\x04\b\x03\x10d\"\xdb\x01\n" +
+	"\vStatusEvent\x12+\n" +
+	"\x06status\x18\x01 \x01(\x0e2\x13.ax.v1alpha1.StatusR\x06status\x12\x12\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\x12+\n" +
+	"\x05agent\x18\x03 \x01(\v2\x15.ax.v1alpha1.AgentRefR\x05agent\x12\x1e\n" +
 	"\n" +
-	"parameters\x18\x03 \x01(\v2\x17.google.protobuf.StructR\n" +
-	"parameters\"\xae\x01\n" +
-	"\x16CreateExecutionRequest\x12+\n" +
-	"\x05agent\x18\x01 \x01(\v2\x15.ax.v1alpha1.AgentRefR\x05agent\x12'\n" +
-	"\x05steps\x18\x02 \x03(\v2\x11.ax.v1alpha1.StepR\x05steps\x12>\n" +
-	"\tfunctions\x18\x03 \x03(\v2 .ax.v1alpha1.FunctionDeclarationR\tfunctions\"e\n" +
-	"\x16StreamExecutionRequest\x12\x1a\n" +
-	"\batespace\x18\x01 \x01(\tR\batespace\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1f\n" +
-	"\vstep_offset\x18\x03 \x01(\x05R\n" +
-	"stepOffset\"j\n" +
-	"\x13SubmitInputsRequest\x12\x1a\n" +
-	"\batespace\x18\x01 \x01(\tR\batespace\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\x12'\n" +
-	"\x05steps\x18\x03 \x03(\v2\x11.ax.v1alpha1.StepR\x05steps\"D\n" +
-	"\x16CancelExecutionRequest\x12\x1a\n" +
-	"\batespace\x18\x01 \x01(\tR\batespace\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"D\n" +
-	"\x16DeleteExecutionRequest\x12\x1a\n" +
-	"\batespace\x18\x01 \x01(\tR\batespace\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id*\xed\x01\n" +
-	"\x0eExecutionState\x12\x1f\n" +
-	"\x1bEXECUTION_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
-	"\x17EXECUTION_STATE_RUNNING\x10\x01\x12#\n" +
-	"\x1fEXECUTION_STATE_REQUIRES_ACTION\x10\x02\x12\x1d\n" +
-	"\x19EXECUTION_STATE_COMPLETED\x10\x03\x12\x1e\n" +
-	"\x1aEXECUTION_STATE_INCOMPLETE\x10\x04\x12\x1a\n" +
-	"\x16EXECUTION_STATE_FAILED\x10\x05\x12\x1d\n" +
-	"\x19EXECUTION_STATE_CANCELLED\x10\x062\x9a\x03\n" +
-	"\fAgentService\x12N\n" +
-	"\x0fCreateExecution\x12#.ax.v1alpha1.CreateExecutionRequest\x1a\x16.ax.v1alpha1.Execution\x12P\n" +
-	"\x0fStreamExecution\x12#.ax.v1alpha1.StreamExecutionRequest\x1a\x16.ax.v1alpha1.Execution0\x01\x12H\n" +
-	"\fSubmitInputs\x12 .ax.v1alpha1.SubmitInputsRequest\x1a\x16.google.protobuf.Empty\x12N\n" +
-	"\x0fCancelExecution\x12#.ax.v1alpha1.CancelExecutionRequest\x1a\x16.google.protobuf.Empty\x12N\n" +
-	"\x0fDeleteExecution\x12#.ax.v1alpha1.DeleteExecutionRequest\x1a\x16.google.protobuf.EmptyB(Z&github.com/google/ax/pkg/apis/v1alpha1b\x06proto3"
+	"compaction\x18\x04 \x01(\bR\n" +
+	"compaction\x12\x14\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\x12(\n" +
+	"\x05usage\x18\x06 \x01(\v2\x12.ax.v1alpha1.UsageR\x05usage\"\x1f\n" +
+	"\tTextEvent\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"#\n" +
+	"\rThinkingEvent\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"6\n" +
+	"\fToolUseEvent\x12\x12\n" +
+	"\x04tool\x18\x01 \x01(\tR\x04tool\x12\x12\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\"%\n" +
+	"\x0fToolResultEvent\x12\x12\n" +
+	"\x04tool\x18\x01 \x01(\tR\x04tool\"K\n" +
+	"\vResultEvent\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12(\n" +
+	"\x05usage\x18\x02 \x01(\v2\x12.ax.v1alpha1.UsageR\x05usage\" \n" +
+	"\n" +
+	"ErrorEvent\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"R\n" +
+	"\x16PermissionRequestEvent\x128\n" +
+	"\arequest\x18\x01 \x01(\v2\x1e.ax.v1alpha1.PermissionRequestR\arequest\"\x94\x01\n" +
+	"\x17PermissionResponseEvent\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04tool\x18\x02 \x01(\tR\x04tool\x12;\n" +
+	"\bdecision\x18\x03 \x01(\x0e2\x1f.ax.v1alpha1.PermissionDecisionR\bdecision\x12\x18\n" +
+	"\amessage\x18\x04 \x01(\tR\amessage\"\xb5\x01\n" +
+	"\vSendRequest\x12+\n" +
+	"\x05agent\x18\x01 \x01(\v2\x15.ax.v1alpha1.AgentRefR\x05agent\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x14\n" +
+	"\x05input\x18\x03 \x01(\tR\x05input\x12D\n" +
+	"\x0fpermission_mode\x18\x04 \x01(\x0e2\x1b.ax.v1alpha1.PermissionModeR\x0epermissionMode\"N\n" +
+	"\x11GetSessionRequest\x12\x1a\n" +
+	"\batespace\x18\x01 \x01(\tR\batespace\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\"m\n" +
+	"\x13StreamEventsRequest\x12\x1a\n" +
+	"\batespace\x18\x01 \x01(\tR\batespace\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x1b\n" +
+	"\tsince_seq\x18\x03 \x01(\x03R\bsinceSeq\"J\n" +
+	"\rCancelRequest\x12\x1a\n" +
+	"\batespace\x18\x01 \x01(\tR\batespace\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\"\xbb\x01\n" +
+	"\x17AnswerPermissionRequest\x12\x1a\n" +
+	"\batespace\x18\x01 \x01(\tR\batespace\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x0e\n" +
+	"\x02id\x18\x03 \x01(\tR\x02id\x12;\n" +
+	"\bdecision\x18\x04 \x01(\x0e2\x1f.ax.v1alpha1.PermissionDecisionR\bdecision\x12\x18\n" +
+	"\amessage\x18\x05 \x01(\tR\amessage\"R\n" +
+	"\x15CompactSessionRequest\x12\x1a\n" +
+	"\batespace\x18\x01 \x01(\tR\batespace\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\"\xf9\x01\n" +
+	"\x12CompactionResponse\x12+\n" +
+	"\x06status\x18\x01 \x01(\x0e2\x13.ax.v1alpha1.StatusR\x06status\x12(\n" +
+	"\x05usage\x18\x02 \x01(\v2\x12.ax.v1alpha1.UsageR\x05usage\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x129\n" +
+	"\n" +
+	"start_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x12;\n" +
+	"\vfinish_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"finishTime\"Q\n" +
+	"\x14DeleteSessionRequest\x12\x1a\n" +
+	"\batespace\x18\x01 \x01(\tR\batespace\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId*\x96\x01\n" +
+	"\x06Status\x12\x16\n" +
+	"\x12STATUS_UNSPECIFIED\x10\x00\x12\x0f\n" +
+	"\vSTATUS_IDLE\x10\x01\x12\x12\n" +
+	"\x0eSTATUS_RUNNING\x10\x02\x12\x14\n" +
+	"\x10STATUS_COMPLETED\x10\x03\x12\x11\n" +
+	"\rSTATUS_FAILED\x10\x04\x12\x13\n" +
+	"\x0fSTATUS_CANCELED\x10\x05\x12\x11\n" +
+	"\rSTATUS_CLOSED\x10\x06*\x88\x01\n" +
+	"\x0ePermissionMode\x12\x1f\n" +
+	"\x1bPERMISSION_MODE_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13PERMISSION_MODE_ASK\x10\x01\x12 \n" +
+	"\x1cPERMISSION_MODE_ACCEPT_EDITS\x10\x02\x12\x1a\n" +
+	"\x16PERMISSION_MODE_BYPASS\x10\x03*v\n" +
+	"\x12PermissionDecision\x12#\n" +
+	"\x1fPERMISSION_DECISION_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19PERMISSION_DECISION_ALLOW\x10\x01\x12\x1c\n" +
+	"\x18PERMISSION_DECISION_DENY\x10\x022\x85\x04\n" +
+	"\fAgentService\x126\n" +
+	"\x04Send\x12\x18.ax.v1alpha1.SendRequest\x1a\x14.ax.v1alpha1.Session\x12B\n" +
+	"\n" +
+	"GetSession\x12\x1e.ax.v1alpha1.GetSessionRequest\x1a\x14.ax.v1alpha1.Session\x12F\n" +
+	"\fStreamEvents\x12 .ax.v1alpha1.StreamEventsRequest\x1a\x12.ax.v1alpha1.Event0\x01\x12<\n" +
+	"\x06Cancel\x12\x1a.ax.v1alpha1.CancelRequest\x1a\x16.google.protobuf.Empty\x12P\n" +
+	"\x10AnswerPermission\x12$.ax.v1alpha1.AnswerPermissionRequest\x1a\x16.google.protobuf.Empty\x12U\n" +
+	"\x0eCompactSession\x12\".ax.v1alpha1.CompactSessionRequest\x1a\x1f.ax.v1alpha1.CompactionResponse\x12J\n" +
+	"\rDeleteSession\x12!.ax.v1alpha1.DeleteSessionRequest\x1a\x16.google.protobuf.EmptyB(Z&github.com/google/ax/pkg/apis/v1alpha1b\x06proto3"
 
 var (
 	file_pkg_apis_v1alpha1_agent_service_proto_rawDescOnce sync.Once
@@ -1346,72 +1967,95 @@ func file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP() []byte {
 	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescData
 }
 
-var file_pkg_apis_v1alpha1_agent_service_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pkg_apis_v1alpha1_agent_service_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_pkg_apis_v1alpha1_agent_service_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_pkg_apis_v1alpha1_agent_service_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_pkg_apis_v1alpha1_agent_service_proto_goTypes = []any{
-	(ExecutionState)(0),             // 0: ax.v1alpha1.ExecutionState
-	(*Execution)(nil),               // 1: ax.v1alpha1.Execution
-	(*Step)(nil),                    // 2: ax.v1alpha1.Step
-	(*UserInputStep)(nil),           // 3: ax.v1alpha1.UserInputStep
-	(*ModelOutputStep)(nil),         // 4: ax.v1alpha1.ModelOutputStep
-	(*ThoughtStep)(nil),             // 5: ax.v1alpha1.ThoughtStep
-	(*FunctionCallStep)(nil),        // 6: ax.v1alpha1.FunctionCallStep
-	(*FunctionResultStep)(nil),      // 7: ax.v1alpha1.FunctionResultStep
-	(*McpServerToolCallStep)(nil),   // 8: ax.v1alpha1.McpServerToolCallStep
-	(*McpServerToolResultStep)(nil), // 9: ax.v1alpha1.McpServerToolResultStep
-	(*Content)(nil),                 // 10: ax.v1alpha1.Content
-	(*FunctionDeclaration)(nil),     // 11: ax.v1alpha1.FunctionDeclaration
-	(*CreateExecutionRequest)(nil),  // 12: ax.v1alpha1.CreateExecutionRequest
-	(*StreamExecutionRequest)(nil),  // 13: ax.v1alpha1.StreamExecutionRequest
-	(*SubmitInputsRequest)(nil),     // 14: ax.v1alpha1.SubmitInputsRequest
-	(*CancelExecutionRequest)(nil),  // 15: ax.v1alpha1.CancelExecutionRequest
-	(*DeleteExecutionRequest)(nil),  // 16: ax.v1alpha1.DeleteExecutionRequest
-	(*AgentRef)(nil),                // 17: ax.v1alpha1.AgentRef
-	(*timestamppb.Timestamp)(nil),   // 18: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),         // 19: google.protobuf.Struct
-	(*structpb.Value)(nil),          // 20: google.protobuf.Value
-	(*emptypb.Empty)(nil),           // 21: google.protobuf.Empty
+	(Status)(0),                     // 0: ax.v1alpha1.Status
+	(PermissionMode)(0),             // 1: ax.v1alpha1.PermissionMode
+	(PermissionDecision)(0),         // 2: ax.v1alpha1.PermissionDecision
+	(*Session)(nil),                 // 3: ax.v1alpha1.Session
+	(*Result)(nil),                  // 4: ax.v1alpha1.Result
+	(*Usage)(nil),                   // 5: ax.v1alpha1.Usage
+	(*PermissionRequest)(nil),       // 6: ax.v1alpha1.PermissionRequest
+	(*Event)(nil),                   // 7: ax.v1alpha1.Event
+	(*StatusEvent)(nil),             // 8: ax.v1alpha1.StatusEvent
+	(*TextEvent)(nil),               // 9: ax.v1alpha1.TextEvent
+	(*ThinkingEvent)(nil),           // 10: ax.v1alpha1.ThinkingEvent
+	(*ToolUseEvent)(nil),            // 11: ax.v1alpha1.ToolUseEvent
+	(*ToolResultEvent)(nil),         // 12: ax.v1alpha1.ToolResultEvent
+	(*ResultEvent)(nil),             // 13: ax.v1alpha1.ResultEvent
+	(*ErrorEvent)(nil),              // 14: ax.v1alpha1.ErrorEvent
+	(*PermissionRequestEvent)(nil),  // 15: ax.v1alpha1.PermissionRequestEvent
+	(*PermissionResponseEvent)(nil), // 16: ax.v1alpha1.PermissionResponseEvent
+	(*SendRequest)(nil),             // 17: ax.v1alpha1.SendRequest
+	(*GetSessionRequest)(nil),       // 18: ax.v1alpha1.GetSessionRequest
+	(*StreamEventsRequest)(nil),     // 19: ax.v1alpha1.StreamEventsRequest
+	(*CancelRequest)(nil),           // 20: ax.v1alpha1.CancelRequest
+	(*AnswerPermissionRequest)(nil), // 21: ax.v1alpha1.AnswerPermissionRequest
+	(*CompactSessionRequest)(nil),   // 22: ax.v1alpha1.CompactSessionRequest
+	(*CompactionResponse)(nil),      // 23: ax.v1alpha1.CompactionResponse
+	(*DeleteSessionRequest)(nil),    // 24: ax.v1alpha1.DeleteSessionRequest
+	(*AgentRef)(nil),                // 25: ax.v1alpha1.AgentRef
+	(*timestamppb.Timestamp)(nil),   // 26: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),         // 27: google.protobuf.Struct
+	(*emptypb.Empty)(nil),           // 28: google.protobuf.Empty
 }
 var file_pkg_apis_v1alpha1_agent_service_proto_depIdxs = []int32{
-	17, // 0: ax.v1alpha1.Execution.agent:type_name -> ax.v1alpha1.AgentRef
-	0,  // 1: ax.v1alpha1.Execution.state:type_name -> ax.v1alpha1.ExecutionState
-	2,  // 2: ax.v1alpha1.Execution.steps:type_name -> ax.v1alpha1.Step
-	18, // 3: ax.v1alpha1.Execution.create_time:type_name -> google.protobuf.Timestamp
-	18, // 4: ax.v1alpha1.Execution.update_time:type_name -> google.protobuf.Timestamp
-	3,  // 5: ax.v1alpha1.Step.user_input:type_name -> ax.v1alpha1.UserInputStep
-	4,  // 6: ax.v1alpha1.Step.model_output:type_name -> ax.v1alpha1.ModelOutputStep
-	5,  // 7: ax.v1alpha1.Step.thought:type_name -> ax.v1alpha1.ThoughtStep
-	6,  // 8: ax.v1alpha1.Step.function_call:type_name -> ax.v1alpha1.FunctionCallStep
-	7,  // 9: ax.v1alpha1.Step.function_result:type_name -> ax.v1alpha1.FunctionResultStep
-	8,  // 10: ax.v1alpha1.Step.mcp_server_tool_call:type_name -> ax.v1alpha1.McpServerToolCallStep
-	9,  // 11: ax.v1alpha1.Step.mcp_server_tool_result:type_name -> ax.v1alpha1.McpServerToolResultStep
-	10, // 12: ax.v1alpha1.UserInputStep.content:type_name -> ax.v1alpha1.Content
-	10, // 13: ax.v1alpha1.ModelOutputStep.content:type_name -> ax.v1alpha1.Content
-	10, // 14: ax.v1alpha1.ThoughtStep.summary:type_name -> ax.v1alpha1.Content
-	19, // 15: ax.v1alpha1.FunctionCallStep.arguments:type_name -> google.protobuf.Struct
-	20, // 16: ax.v1alpha1.FunctionResultStep.result:type_name -> google.protobuf.Value
-	19, // 17: ax.v1alpha1.McpServerToolCallStep.arguments:type_name -> google.protobuf.Struct
-	20, // 18: ax.v1alpha1.McpServerToolResultStep.result:type_name -> google.protobuf.Value
-	19, // 19: ax.v1alpha1.FunctionDeclaration.parameters:type_name -> google.protobuf.Struct
-	17, // 20: ax.v1alpha1.CreateExecutionRequest.agent:type_name -> ax.v1alpha1.AgentRef
-	2,  // 21: ax.v1alpha1.CreateExecutionRequest.steps:type_name -> ax.v1alpha1.Step
-	11, // 22: ax.v1alpha1.CreateExecutionRequest.functions:type_name -> ax.v1alpha1.FunctionDeclaration
-	2,  // 23: ax.v1alpha1.SubmitInputsRequest.steps:type_name -> ax.v1alpha1.Step
-	12, // 24: ax.v1alpha1.AgentService.CreateExecution:input_type -> ax.v1alpha1.CreateExecutionRequest
-	13, // 25: ax.v1alpha1.AgentService.StreamExecution:input_type -> ax.v1alpha1.StreamExecutionRequest
-	14, // 26: ax.v1alpha1.AgentService.SubmitInputs:input_type -> ax.v1alpha1.SubmitInputsRequest
-	15, // 27: ax.v1alpha1.AgentService.CancelExecution:input_type -> ax.v1alpha1.CancelExecutionRequest
-	16, // 28: ax.v1alpha1.AgentService.DeleteExecution:input_type -> ax.v1alpha1.DeleteExecutionRequest
-	1,  // 29: ax.v1alpha1.AgentService.CreateExecution:output_type -> ax.v1alpha1.Execution
-	1,  // 30: ax.v1alpha1.AgentService.StreamExecution:output_type -> ax.v1alpha1.Execution
-	21, // 31: ax.v1alpha1.AgentService.SubmitInputs:output_type -> google.protobuf.Empty
-	21, // 32: ax.v1alpha1.AgentService.CancelExecution:output_type -> google.protobuf.Empty
-	21, // 33: ax.v1alpha1.AgentService.DeleteExecution:output_type -> google.protobuf.Empty
-	29, // [29:34] is the sub-list for method output_type
-	24, // [24:29] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	25, // 0: ax.v1alpha1.Session.agent:type_name -> ax.v1alpha1.AgentRef
+	0,  // 1: ax.v1alpha1.Session.status:type_name -> ax.v1alpha1.Status
+	1,  // 2: ax.v1alpha1.Session.permission_mode:type_name -> ax.v1alpha1.PermissionMode
+	4,  // 3: ax.v1alpha1.Session.last_result:type_name -> ax.v1alpha1.Result
+	6,  // 4: ax.v1alpha1.Session.pending_permissions:type_name -> ax.v1alpha1.PermissionRequest
+	26, // 5: ax.v1alpha1.Session.create_time:type_name -> google.protobuf.Timestamp
+	26, // 6: ax.v1alpha1.Session.update_time:type_name -> google.protobuf.Timestamp
+	0,  // 7: ax.v1alpha1.Result.status:type_name -> ax.v1alpha1.Status
+	5,  // 8: ax.v1alpha1.Result.usage:type_name -> ax.v1alpha1.Usage
+	26, // 9: ax.v1alpha1.Result.start_time:type_name -> google.protobuf.Timestamp
+	26, // 10: ax.v1alpha1.Result.finish_time:type_name -> google.protobuf.Timestamp
+	27, // 11: ax.v1alpha1.PermissionRequest.input:type_name -> google.protobuf.Struct
+	26, // 12: ax.v1alpha1.PermissionRequest.create_time:type_name -> google.protobuf.Timestamp
+	26, // 13: ax.v1alpha1.Event.time:type_name -> google.protobuf.Timestamp
+	8,  // 14: ax.v1alpha1.Event.status:type_name -> ax.v1alpha1.StatusEvent
+	9,  // 15: ax.v1alpha1.Event.text:type_name -> ax.v1alpha1.TextEvent
+	10, // 16: ax.v1alpha1.Event.thinking:type_name -> ax.v1alpha1.ThinkingEvent
+	11, // 17: ax.v1alpha1.Event.tool_use:type_name -> ax.v1alpha1.ToolUseEvent
+	12, // 18: ax.v1alpha1.Event.tool_result:type_name -> ax.v1alpha1.ToolResultEvent
+	13, // 19: ax.v1alpha1.Event.result:type_name -> ax.v1alpha1.ResultEvent
+	14, // 20: ax.v1alpha1.Event.error:type_name -> ax.v1alpha1.ErrorEvent
+	15, // 21: ax.v1alpha1.Event.permission_request:type_name -> ax.v1alpha1.PermissionRequestEvent
+	16, // 22: ax.v1alpha1.Event.permission_response:type_name -> ax.v1alpha1.PermissionResponseEvent
+	0,  // 23: ax.v1alpha1.StatusEvent.status:type_name -> ax.v1alpha1.Status
+	25, // 24: ax.v1alpha1.StatusEvent.agent:type_name -> ax.v1alpha1.AgentRef
+	5,  // 25: ax.v1alpha1.StatusEvent.usage:type_name -> ax.v1alpha1.Usage
+	5,  // 26: ax.v1alpha1.ResultEvent.usage:type_name -> ax.v1alpha1.Usage
+	6,  // 27: ax.v1alpha1.PermissionRequestEvent.request:type_name -> ax.v1alpha1.PermissionRequest
+	2,  // 28: ax.v1alpha1.PermissionResponseEvent.decision:type_name -> ax.v1alpha1.PermissionDecision
+	25, // 29: ax.v1alpha1.SendRequest.agent:type_name -> ax.v1alpha1.AgentRef
+	1,  // 30: ax.v1alpha1.SendRequest.permission_mode:type_name -> ax.v1alpha1.PermissionMode
+	2,  // 31: ax.v1alpha1.AnswerPermissionRequest.decision:type_name -> ax.v1alpha1.PermissionDecision
+	0,  // 32: ax.v1alpha1.CompactionResponse.status:type_name -> ax.v1alpha1.Status
+	5,  // 33: ax.v1alpha1.CompactionResponse.usage:type_name -> ax.v1alpha1.Usage
+	26, // 34: ax.v1alpha1.CompactionResponse.start_time:type_name -> google.protobuf.Timestamp
+	26, // 35: ax.v1alpha1.CompactionResponse.finish_time:type_name -> google.protobuf.Timestamp
+	17, // 36: ax.v1alpha1.AgentService.Send:input_type -> ax.v1alpha1.SendRequest
+	18, // 37: ax.v1alpha1.AgentService.GetSession:input_type -> ax.v1alpha1.GetSessionRequest
+	19, // 38: ax.v1alpha1.AgentService.StreamEvents:input_type -> ax.v1alpha1.StreamEventsRequest
+	20, // 39: ax.v1alpha1.AgentService.Cancel:input_type -> ax.v1alpha1.CancelRequest
+	21, // 40: ax.v1alpha1.AgentService.AnswerPermission:input_type -> ax.v1alpha1.AnswerPermissionRequest
+	22, // 41: ax.v1alpha1.AgentService.CompactSession:input_type -> ax.v1alpha1.CompactSessionRequest
+	24, // 42: ax.v1alpha1.AgentService.DeleteSession:input_type -> ax.v1alpha1.DeleteSessionRequest
+	3,  // 43: ax.v1alpha1.AgentService.Send:output_type -> ax.v1alpha1.Session
+	3,  // 44: ax.v1alpha1.AgentService.GetSession:output_type -> ax.v1alpha1.Session
+	7,  // 45: ax.v1alpha1.AgentService.StreamEvents:output_type -> ax.v1alpha1.Event
+	28, // 46: ax.v1alpha1.AgentService.Cancel:output_type -> google.protobuf.Empty
+	28, // 47: ax.v1alpha1.AgentService.AnswerPermission:output_type -> google.protobuf.Empty
+	23, // 48: ax.v1alpha1.AgentService.CompactSession:output_type -> ax.v1alpha1.CompactionResponse
+	28, // 49: ax.v1alpha1.AgentService.DeleteSession:output_type -> google.protobuf.Empty
+	43, // [43:50] is the sub-list for method output_type
+	36, // [36:43] is the sub-list for method input_type
+	36, // [36:36] is the sub-list for extension type_name
+	36, // [36:36] is the sub-list for extension extendee
+	0,  // [0:36] is the sub-list for field type_name
 }
 
 func init() { file_pkg_apis_v1alpha1_agent_service_proto_init() }
@@ -1420,25 +2064,24 @@ func file_pkg_apis_v1alpha1_agent_service_proto_init() {
 		return
 	}
 	file_pkg_apis_v1alpha1_agent_proto_init()
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[1].OneofWrappers = []any{
-		(*Step_UserInput)(nil),
-		(*Step_ModelOutput)(nil),
-		(*Step_Thought)(nil),
-		(*Step_FunctionCall)(nil),
-		(*Step_FunctionResult)(nil),
-		(*Step_McpServerToolCall)(nil),
-		(*Step_McpServerToolResult)(nil),
-	}
-	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[9].OneofWrappers = []any{
-		(*Content_Text)(nil),
+	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[4].OneofWrappers = []any{
+		(*Event_Status)(nil),
+		(*Event_Text)(nil),
+		(*Event_Thinking)(nil),
+		(*Event_ToolUse)(nil),
+		(*Event_ToolResult)(nil),
+		(*Event_Result)(nil),
+		(*Event_Error)(nil),
+		(*Event_PermissionRequest)(nil),
+		(*Event_PermissionResponse)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_apis_v1alpha1_agent_service_proto_rawDesc), len(file_pkg_apis_v1alpha1_agent_service_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   16,
+			NumEnums:      3,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

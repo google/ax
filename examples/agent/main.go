@@ -15,10 +15,10 @@
 // Command agent chats with an agent over AgentService.
 //
 // It reaches ax-server the way the ax CLI does, through the port-forward of the
-// current kubeconfig context. The first message creates an execution, and each
-// later message continues it with SubmitInputs; after each, it follows the
-// execution with StreamExecution and prints the agent's text as steps are
-// added.
+// current kubeconfig context. The first message creates a session, and each
+// later message is sent to the same session; after each Send, it follows the
+// session with StreamEvents and prints the agent's text events until the
+// session is idle again.
 //
 // Without -agent, it chats with the default agent, which needs only the API
 // key:
@@ -94,76 +94,63 @@ func main() {
 	}
 }
 
-// chat is a conversation with one agent, held in one execution.
+// chat is a conversation with one agent, held in one session.
 type chat struct {
 	client   v1alpha1.AgentServiceClient
 	atespace string
 	agent    string
-	// executionID is the conversation's execution, once the first message created it.
-	executionID string
-	// seen is the number of the execution's steps already printed.
-	seen int
+	// sessionID is the conversation's session, once the first message created it.
+	sessionID string
+	// seq is the seq of the last event of the session already handled.
+	seq int64
 }
 
-// send adds msg to the conversation and prints the agent's text as its steps
-// are added. The first message creates the execution; later ones continue it.
+// send sends msg to the session and prints the agent's text as its events
+// are published. The first message creates the session.
 func (c *chat) send(ctx context.Context, msg string) error {
-	user := &v1alpha1.Step{Type: &v1alpha1.Step_UserInput{UserInput: &v1alpha1.UserInputStep{
-		Content: []*v1alpha1.Content{{Type: &v1alpha1.Content_Text{Text: msg}}},
-	}}}
-	if c.executionID == "" {
-		created, err := c.client.CreateExecution(ctx, &v1alpha1.CreateExecutionRequest{
-			Agent: &v1alpha1.AgentRef{Name: c.agent, Atespace: c.atespace},
-			Steps: []*v1alpha1.Step{user},
-		})
-		if err != nil {
-			return err
-		}
-		c.executionID = created.GetId()
-	} else if _, err := c.client.SubmitInputs(ctx, &v1alpha1.SubmitInputsRequest{
-		Atespace: c.atespace,
-		Id:       c.executionID,
-		Steps:    []*v1alpha1.Step{user},
-	}); err != nil {
-		return err
-	}
-
-	// Follow the execution until it stops, printing the agent's text as steps
-	// are added.
-	stream, err := c.client.StreamExecution(ctx, &v1alpha1.StreamExecutionRequest{
-		Atespace:   c.atespace,
-		Id:         c.executionID,
-		StepOffset: int32(c.seen),
+	session, err := c.client.Send(ctx, &v1alpha1.SendRequest{
+		Agent:     &v1alpha1.AgentRef{Name: c.agent, Atespace: c.atespace},
+		SessionId: c.sessionID,
+		Input:     msg,
 	})
 	if err != nil {
 		return err
 	}
-	var execution *v1alpha1.Execution
+	c.sessionID = session.GetId()
+
+	// Follow the session until it is idle again. The stream itself goes on
+	// until the session is deleted, so stop it then.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stream, err := c.client.StreamEvents(ctx, &v1alpha1.StreamEventsRequest{
+		Atespace:  c.atespace,
+		SessionId: c.sessionID,
+		SinceSeq:  c.seq,
+	})
+	if err != nil {
+		return err
+	}
+	var failure error
 	for {
-		next, err := stream.Recv()
+		ev, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
-			break
+			return errors.New("the session was closed")
 		}
 		if err != nil {
 			return err
 		}
-		execution = next
-		for _, step := range execution.GetSteps() {
-			for _, ct := range step.GetModelOutput().GetContent() {
-				fmt.Print(ct.GetText())
+		c.seq = ev.GetSeq()
+		switch t := ev.GetType().(type) {
+		case *v1alpha1.Event_Text:
+			fmt.Print(t.Text.GetText())
+		case *v1alpha1.Event_Status:
+			switch t.Status.GetStatus() {
+			case v1alpha1.Status_STATUS_FAILED, v1alpha1.Status_STATUS_CANCELED:
+				failure = fmt.Errorf("input %s: %s", strings.ToLower(strings.TrimPrefix(t.Status.GetStatus().String(), "STATUS_")), t.Status.GetError())
+			case v1alpha1.Status_STATUS_IDLE:
+				fmt.Println()
+				return failure
 			}
 		}
-		c.seen += len(execution.GetSteps())
-	}
-	fmt.Println()
-	switch execution.GetState() {
-	case v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED:
-		return nil
-	case v1alpha1.ExecutionState_EXECUTION_STATE_FAILED:
-		// A failed execution cannot be continued; the next message starts over.
-		c.executionID, c.seen = "", 0
-		return fmt.Errorf("execution failed, starting a new conversation: %s", execution.GetError())
-	default:
-		return fmt.Errorf("execution %s stopped: %s", c.executionID, execution.GetState())
 	}
 }

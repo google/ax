@@ -55,7 +55,7 @@ type MemoryStore struct {
 	workspaces       map[string]*v1alpha1.Workspace
 	gateways         map[string]*v1alpha1.Gateway
 	agents           map[string]*v1alpha1.Agent
-	executions       map[string]*store.ExecutionRecord
+	sessions         map[string]*store.SessionRecord
 }
 
 var _ store.Store = (*MemoryStore)(nil)
@@ -70,7 +70,7 @@ func NewStore() *MemoryStore {
 		workspaces:       make(map[string]*v1alpha1.Workspace),
 		gateways:         make(map[string]*v1alpha1.Gateway),
 		agents:           make(map[string]*v1alpha1.Agent),
-		executions:       make(map[string]*store.ExecutionRecord),
+		sessions:         make(map[string]*store.SessionRecord),
 	}
 }
 
@@ -525,47 +525,55 @@ func (s *MemoryStore) Close() error {
 	return nil
 }
 
-func executionKey(atespace, id string) string {
+func sessionKey(atespace, id string) string {
 	if atespace == "" {
 		atespace = v1alpha1.DefaultAtespace
 	}
 	return atespace + "/" + id
 }
 
-func cloneExecution(rec *store.ExecutionRecord) *store.ExecutionRecord {
-	return &store.ExecutionRecord{Request: clone(rec.Request), Execution: clone(rec.Execution), Version: rec.Version}
+func recordKey(rec *store.SessionRecord) string {
+	return sessionKey(rec.Session.GetAgent().GetAtespace(), rec.Session.GetId())
 }
 
-// CreateExecution implements store.Store.
-func (s *MemoryStore) CreateExecution(ctx context.Context, rec *store.ExecutionRecord) error {
+func cloneSession(rec *store.SessionRecord) *store.SessionRecord {
+	out := &store.SessionRecord{Session: clone(rec.Session), History: clone(rec.History), Version: rec.Version}
+	for _, e := range rec.Events {
+		out.Events = append(out.Events, clone(e))
+	}
+	return out
+}
+
+// CreateSession implements store.Store.
+func (s *MemoryStore) CreateSession(ctx context.Context, rec *store.SessionRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	key := executionKey(rec.Execution.GetAgent().GetAtespace(), rec.Execution.GetId())
-	if _, ok := s.executions[key]; ok {
-		return fmt.Errorf("execution %s already exists", key)
+	key := recordKey(rec)
+	if _, ok := s.sessions[key]; ok {
+		return store.ErrConflict
 	}
 	rec.Version = 1
-	s.executions[key] = cloneExecution(rec)
+	s.sessions[key] = cloneSession(rec)
 	return nil
 }
 
-// GetExecution implements store.Store.
-func (s *MemoryStore) GetExecution(ctx context.Context, atespace, id string) (*store.ExecutionRecord, error) {
+// GetSession implements store.Store.
+func (s *MemoryStore) GetSession(ctx context.Context, atespace, id string) (*store.SessionRecord, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rec, ok := s.executions[executionKey(atespace, id)]
+	rec, ok := s.sessions[sessionKey(atespace, id)]
 	if !ok {
 		return nil, store.ErrNotFound
 	}
-	return cloneExecution(rec), nil
+	return cloneSession(rec), nil
 }
 
-// SaveExecution implements store.Store.
-func (s *MemoryStore) SaveExecution(ctx context.Context, rec *store.ExecutionRecord) error {
+// SaveSession implements store.Store.
+func (s *MemoryStore) SaveSession(ctx context.Context, rec *store.SessionRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	key := executionKey(rec.Execution.GetAgent().GetAtespace(), rec.Execution.GetId())
-	cur, ok := s.executions[key]
+	key := recordKey(rec)
+	cur, ok := s.sessions[key]
 	if !ok {
 		return store.ErrNotFound
 	}
@@ -573,34 +581,32 @@ func (s *MemoryStore) SaveExecution(ctx context.Context, rec *store.ExecutionRec
 		return store.ErrConflict
 	}
 	rec.Version++
-	s.executions[key] = cloneExecution(rec)
+	s.sessions[key] = cloneSession(rec)
 	return nil
 }
 
-// ListExecutions implements store.Store.
-func (s *MemoryStore) ListExecutions(ctx context.Context, state v1alpha1.ExecutionState) ([]*store.ExecutionRecord, error) {
+// ListSessions implements store.Store.
+func (s *MemoryStore) ListSessions(ctx context.Context, status v1alpha1.Status) ([]*store.SessionRecord, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	var out []*store.ExecutionRecord
-	for _, rec := range s.executions {
-		if rec.Execution.GetState() == state {
-			out = append(out, cloneExecution(rec))
+	var out []*store.SessionRecord
+	for _, rec := range s.sessions {
+		if rec.Session.GetStatus() == status {
+			out = append(out, cloneSession(rec))
 		}
 	}
-	sort.Slice(out, func(i, j int) bool {
-		return executionKey(out[i].Execution.GetAgent().GetAtespace(), out[i].Execution.GetId()) < executionKey(out[j].Execution.GetAgent().GetAtespace(), out[j].Execution.GetId())
-	})
+	sort.Slice(out, func(i, j int) bool { return recordKey(out[i]) < recordKey(out[j]) })
 	return out, nil
 }
 
-// DeleteExecution implements store.Store.
-func (s *MemoryStore) DeleteExecution(ctx context.Context, atespace, id string) error {
+// DeleteSession implements store.Store.
+func (s *MemoryStore) DeleteSession(ctx context.Context, atespace, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	key := executionKey(atespace, id)
-	if _, ok := s.executions[key]; !ok {
+	key := sessionKey(atespace, id)
+	if _, ok := s.sessions[key]; !ok {
 		return store.ErrNotFound
 	}
-	delete(s.executions, key)
+	delete(s.sessions, key)
 	return nil
 }

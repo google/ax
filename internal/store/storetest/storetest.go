@@ -18,103 +18,116 @@ package storetest
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/ax/internal/store"
 	"github.com/google/ax/pkg/apis/v1alpha1"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
-// TestExecutions checks the execution methods of s, which must hold no
-// executions.
-func TestExecutions(t *testing.T, s store.Store) {
+// TestSessions checks the session methods of s, which must hold no sessions.
+func TestSessions(t *testing.T, s store.Store) {
 	t.Helper()
 	ctx := context.Background()
-	newExecution := func(atespace, id string, state v1alpha1.ExecutionState) *store.ExecutionRecord {
-		return &store.ExecutionRecord{
-			Request: &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "bot", Atespace: atespace}, Steps: []*v1alpha1.Step{
-				{Type: &v1alpha1.Step_UserInput{UserInput: &v1alpha1.UserInputStep{Content: []*v1alpha1.Content{{Type: &v1alpha1.Content_Text{Text: "Hi."}}}}}},
-			}},
-			Execution: &v1alpha1.Execution{Id: id, Agent: &v1alpha1.AgentRef{Name: "bot", Atespace: atespace}, State: state},
+	newSession := func(atespace, id string, status v1alpha1.Status) *store.SessionRecord {
+		history, err := structpb.NewList([]any{map[string]any{"type": "user_input", "content": []any{map[string]any{"type": "text", "text": "Hi."}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &store.SessionRecord{
+			Session: &v1alpha1.Session{Id: id, Agent: &v1alpha1.AgentRef{Name: "bot", Atespace: atespace}, Status: status},
+			History: history,
+			Events: []*v1alpha1.Event{
+				{Seq: 1, Type: &v1alpha1.Event_Status{Status: &v1alpha1.StatusEvent{Status: status, Text: "Hi."}}},
+			},
 		}
 	}
-	rec := newExecution("default", "r1", v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING)
-	if err := s.CreateExecution(ctx, rec); err != nil {
+	equal := func(a, b *store.SessionRecord) bool {
+		return proto.Equal(a.Session, b.Session) && proto.Equal(a.History, b.History) && slices.EqualFunc(a.Events, b.Events, func(x, y *v1alpha1.Event) bool { return proto.Equal(x, y) }) && a.Version == b.Version
+	}
+	rec := newSession("default", "s1", v1alpha1.Status_STATUS_RUNNING)
+	if err := s.CreateSession(ctx, rec); err != nil {
 		t.Fatal(err)
 	}
 	if rec.Version != 1 {
 		t.Errorf("version after create = %d, want 1", rec.Version)
 	}
-	for _, r := range []*store.ExecutionRecord{newExecution("other", "r1", v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING), newExecution("default", "r2", v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED)} {
-		if err := s.CreateExecution(ctx, r); err != nil {
+	if err := s.CreateSession(ctx, newSession("default", "s1", v1alpha1.Status_STATUS_IDLE)); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("creating an existing session: error = %v, want ErrConflict", err)
+	}
+	for _, r := range []*store.SessionRecord{newSession("other", "s1", v1alpha1.Status_STATUS_RUNNING), newSession("default", "s2", v1alpha1.Status_STATUS_IDLE)} {
+		if err := s.CreateSession(ctx, r); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	got, err := s.GetExecution(ctx, "default", "r1")
+	got, err := s.GetSession(ctx, "default", "s1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !proto.Equal(got.Request, rec.Request) || !proto.Equal(got.Execution, rec.Execution) || got.Version != 1 {
-		t.Errorf("GetExecution = %+v, want %+v", got, rec)
+	if !equal(got, rec) {
+		t.Errorf("GetSession = %+v, want %+v", got, rec)
 	}
-	if _, err := s.GetExecution(ctx, "default", "nope"); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("GetExecution of a missing execution: error = %v, want ErrNotFound", err)
+	if _, err := s.GetSession(ctx, "default", "nope"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("GetSession of a missing session: error = %v, want ErrNotFound", err)
 	}
 
 	// Two writers read version 1; the second update conflicts.
-	stale, err := s.GetExecution(ctx, "default", "r1")
+	stale, err := s.GetSession(ctx, "default", "s1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	got.Execution.State = v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED
-	got.Execution.Steps = append(got.Execution.Steps, got.Request.Steps[0])
-	if err := s.SaveExecution(ctx, got); err != nil {
+	got.Session.Status = v1alpha1.Status_STATUS_IDLE
+	got.History.Values = append(got.History.Values, structpb.NewStringValue("more"))
+	got.Events = append(got.Events, &v1alpha1.Event{Seq: 2, Type: &v1alpha1.Event_Text{Text: &v1alpha1.TextEvent{Text: "Hello."}}})
+	if err := s.SaveSession(ctx, got); err != nil {
 		t.Fatal(err)
 	}
 	if got.Version != 2 {
 		t.Errorf("version after save = %d, want 2", got.Version)
 	}
-	stale.Execution.State = v1alpha1.ExecutionState_EXECUTION_STATE_CANCELLED
-	if err := s.SaveExecution(ctx, stale); !errors.Is(err, store.ErrConflict) {
-		t.Errorf("stale SaveExecution: error = %v, want ErrConflict", err)
+	stale.Session.LastResult = &v1alpha1.Result{Status: v1alpha1.Status_STATUS_CANCELED}
+	if err := s.SaveSession(ctx, stale); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("stale SaveSession: error = %v, want ErrConflict", err)
 	}
-	if err := s.SaveExecution(ctx, newExecution("default", "nope", v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING)); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("SaveExecution of a missing execution: error = %v, want ErrNotFound", err)
+	if err := s.SaveSession(ctx, newSession("default", "nope", v1alpha1.Status_STATUS_RUNNING)); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("SaveSession of a missing session: error = %v, want ErrNotFound", err)
 	}
-	updated, err := s.GetExecution(ctx, "default", "r1")
+	updated, err := s.GetSession(ctx, "default", "s1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if updated.Execution.GetState() != v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED || len(updated.Execution.GetSteps()) != 1 || updated.Version != 2 {
-		t.Errorf("execution after save = %+v", updated)
+	if !equal(updated, got) {
+		t.Errorf("session after save = %+v, want %+v", updated, got)
 	}
 
-	running, err := s.ListExecutions(ctx, v1alpha1.ExecutionState_EXECUTION_STATE_RUNNING)
+	running, err := s.ListSessions(ctx, v1alpha1.Status_STATUS_RUNNING)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(running) != 1 || running[0].Execution.GetAgent().GetAtespace() != "other" || running[0].Execution.GetId() != "r1" {
-		t.Errorf("ListExecutions(RUNNING) = %v, want other/r1", running)
+	if len(running) != 1 || running[0].Session.GetAgent().GetAtespace() != "other" || running[0].Session.GetId() != "s1" {
+		t.Errorf("ListSessions(RUNNING) = %v, want other/s1", running)
 	}
-	completed, err := s.ListExecutions(ctx, v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED)
+	idle, err := s.ListSessions(ctx, v1alpha1.Status_STATUS_IDLE)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(completed) != 2 {
-		t.Errorf("ListExecutions(COMPLETED) has %d executions, want 2", len(completed))
+	if len(idle) != 2 {
+		t.Errorf("ListSessions(IDLE) has %d sessions, want 2", len(idle))
 	}
 
-	if err := s.DeleteExecution(ctx, "default", "r1"); err != nil {
+	if err := s.DeleteSession(ctx, "default", "s1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.GetExecution(ctx, "default", "r1"); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("GetExecution of a deleted execution: error = %v, want ErrNotFound", err)
+	if _, err := s.GetSession(ctx, "default", "s1"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("GetSession of a deleted session: error = %v, want ErrNotFound", err)
 	}
-	if err := s.DeleteExecution(ctx, "default", "r1"); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("deleting a deleted execution: error = %v, want ErrNotFound", err)
+	if err := s.DeleteSession(ctx, "default", "s1"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("deleting a deleted session: error = %v, want ErrNotFound", err)
 	}
-	if _, err := s.GetExecution(ctx, "other", "r1"); err != nil {
-		t.Errorf("GetExecution of other/r1 after deleting default/r1: %v", err)
+	if _, err := s.GetSession(ctx, "other", "s1"); err != nil {
+		t.Errorf("GetSession of other/s1 after deleting default/s1: %v", err)
 	}
 }

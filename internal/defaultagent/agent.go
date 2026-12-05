@@ -40,7 +40,7 @@ type Agent struct {
 	GenerationConfig map[string]any
 }
 
-// AgentResolver looks up the agent an execution is for. Errors should be
+// AgentResolver looks up the agent a session is for. Errors should be
 // gRPC status errors; they are returned to the client as they are.
 type AgentResolver interface {
 	ResolveAgent(ctx context.Context, atespace, name string) (*Agent, error)

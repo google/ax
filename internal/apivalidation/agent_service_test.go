@@ -27,39 +27,53 @@ import (
 func TestValidateAgentServiceRequests(t *testing.T) {
 	ctx := context.Background()
 	op := operation.Operation{Type: operation.Create}
-	step := &v1alpha1.Step{Type: &v1alpha1.Step_UserInput{UserInput: &v1alpha1.UserInputStep{}}}
 	tests := []struct {
 		name string
 		errs field.ErrorList
 		want field.ErrorList
 	}{
 		{
-			name: "create valid",
-			errs: apivalidation.Validate_CreateExecutionRequest(ctx, op, nil, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "review-bot"}, Steps: []*v1alpha1.Step{step}}, nil),
+			name: "send valid",
+			errs: apivalidation.Validate_SendRequest(ctx, op, nil, &v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "review-bot"}, SessionId: "s1", Input: "Hi."}, nil),
 		},
 		{
-			name: "create for the default agent",
-			errs: apivalidation.Validate_CreateExecutionRequest(ctx, op, nil, &v1alpha1.CreateExecutionRequest{Steps: []*v1alpha1.Step{step}}, nil),
+			name: "send to the default agent",
+			errs: apivalidation.Validate_SendRequest(ctx, op, nil, &v1alpha1.SendRequest{Input: "Hi."}, nil),
 		},
 		{
-			name: "create missing steps",
-			errs: apivalidation.Validate_CreateExecutionRequest(ctx, op, nil, &v1alpha1.CreateExecutionRequest{Agent: &v1alpha1.AgentRef{Name: "review-bot"}}, nil),
-			want: field.ErrorList{field.Required(field.NewPath("steps"), "")},
+			name: "send missing input",
+			errs: apivalidation.Validate_SendRequest(ctx, op, nil, &v1alpha1.SendRequest{Agent: &v1alpha1.AgentRef{Name: "review-bot"}}, nil),
+			want: field.ErrorList{field.Required(field.NewPath("input"), "")},
 		},
 		{
-			name: "stream missing id",
-			errs: apivalidation.Validate_StreamExecutionRequest(ctx, op, nil, &v1alpha1.StreamExecutionRequest{}, nil),
+			name: "get missing session_id",
+			errs: apivalidation.Validate_GetSessionRequest(ctx, op, nil, &v1alpha1.GetSessionRequest{}, nil),
+			want: field.ErrorList{field.Required(field.NewPath("session_id"), "")},
+		},
+		{
+			name: "stream missing session_id",
+			errs: apivalidation.Validate_StreamEventsRequest(ctx, op, nil, &v1alpha1.StreamEventsRequest{}, nil),
+			want: field.ErrorList{field.Required(field.NewPath("session_id"), "")},
+		},
+		{
+			name: "cancel missing session_id",
+			errs: apivalidation.Validate_CancelRequest(ctx, op, nil, &v1alpha1.CancelRequest{}, nil),
+			want: field.ErrorList{field.Required(field.NewPath("session_id"), "")},
+		},
+		{
+			name: "answer permission missing id",
+			errs: apivalidation.Validate_AnswerPermissionRequest(ctx, op, nil, &v1alpha1.AnswerPermissionRequest{SessionId: "s1"}, nil),
 			want: field.ErrorList{field.Required(field.NewPath("id"), "")},
 		},
 		{
-			name: "delete missing id",
-			errs: apivalidation.Validate_DeleteExecutionRequest(ctx, op, nil, &v1alpha1.DeleteExecutionRequest{}, nil),
-			want: field.ErrorList{field.Required(field.NewPath("id"), "")},
+			name: "compact missing session_id",
+			errs: apivalidation.Validate_CompactSessionRequest(ctx, op, nil, &v1alpha1.CompactSessionRequest{}, nil),
+			want: field.ErrorList{field.Required(field.NewPath("session_id"), "")},
 		},
 		{
-			name: "cancel missing id",
-			errs: apivalidation.Validate_CancelExecutionRequest(ctx, op, nil, &v1alpha1.CancelExecutionRequest{}, nil),
-			want: field.ErrorList{field.Required(field.NewPath("id"), "")},
+			name: "delete missing session_id",
+			errs: apivalidation.Validate_DeleteSessionRequest(ctx, op, nil, &v1alpha1.DeleteSessionRequest{}, nil),
+			want: field.ErrorList{field.Required(field.NewPath("session_id"), "")},
 		},
 	}
 	for _, tt := range tests {

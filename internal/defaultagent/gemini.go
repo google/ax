@@ -46,27 +46,54 @@ type geminiRequest struct {
 	apiKey            string
 	model             string
 	systemInstruction string
-	steps             []*v1alpha1.Step
-	functions         []*v1alpha1.FunctionDeclaration
-	generationConfig  map[string]any
+	// input is the conversation: Interactions API steps, oldest first.
+	input            []any
+	generationConfig map[string]any
 }
 
-// geminiResult is the steps of a model turn and the state it leaves the
-// execution in.
+// geminiResult is a model turn.
 type geminiResult struct {
-	state v1alpha1.ExecutionState
-	steps []*v1alpha1.Step
+	// steps are the steps the model added, as the API returned them.
+	steps []map[string]any
+	// incomplete reports that the model stopped at its output token limit.
+	incomplete bool
+	usage      *v1alpha1.Usage
 }
 
 type geminiInteraction struct {
 	Status string           `json:"status"`
 	Steps  []map[string]any `json:"steps"`
+	Usage  *struct {
+		TotalInputTokens  int64 `json:"total_input_tokens"`
+		TotalOutputTokens int64 `json:"total_output_tokens"`
+		TotalCachedTokens int64 `json:"total_cached_tokens"`
+		TotalTokens       int64 `json:"total_tokens"`
+	} `json:"usage"`
 }
 
 type geminiError struct {
 	Error struct {
 		Message string `json:"message"`
 	} `json:"error"`
+}
+
+// userInput returns the user_input step holding text.
+func userInput(text string) map[string]any {
+	return map[string]any{"type": "user_input", "content": []any{map[string]any{"type": "text", "text": text}}}
+}
+
+// stepText returns the text of the content parts in the step's key field:
+// "content" of a model_output step, or "summary" of a thought step.
+func stepText(step map[string]any, key string) string {
+	var b strings.Builder
+	parts, _ := step[key].([]any)
+	for _, p := range parts {
+		if part, ok := p.(map[string]any); ok && part["type"] == "text" {
+			text, _ := part["text"].(string)
+			b.WriteString(text)
+		}
+	}
+	return b.String()
 }
 
 // create runs one model turn. Errors are gRPC status errors.
@@ -104,24 +131,21 @@ func (c *geminiClient) create(ctx context.Context, req *geminiRequest) (*geminiR
 	if err := json.NewDecoder(resp.Body).Decode(&gi); err != nil {
 		return nil, status.Errorf(codes.Internal, "decoding the Gemini response: %v", err)
 	}
-	res := &geminiResult{}
+	res := &geminiResult{steps: gi.Steps}
 	switch gi.Status {
 	case "completed":
-		res.state = v1alpha1.ExecutionState_EXECUTION_STATE_COMPLETED
-	case "requires_action":
-		res.state = v1alpha1.ExecutionState_EXECUTION_STATE_REQUIRES_ACTION
 	case "incomplete":
-		res.state = v1alpha1.ExecutionState_EXECUTION_STATE_INCOMPLETE
+		res.incomplete = true
 	default:
 		return nil, status.Errorf(codes.Internal, "gemini interaction stopped with status %q", gi.Status)
 	}
-	for _, obj := range gi.Steps {
-		s := &v1alpha1.Step{}
-		if err := decode(obj, s); err != nil {
-			// A step type AX does not serve, such as a built-in tool step.
-			continue
+	if u := gi.Usage; u != nil {
+		res.usage = &v1alpha1.Usage{
+			InputTokens:  u.TotalInputTokens,
+			OutputTokens: u.TotalOutputTokens,
+			CachedTokens: u.TotalCachedTokens,
+			TotalTokens:  u.TotalTokens,
 		}
-		res.steps = append(res.steps, s)
 	}
 	return res, nil
 }
@@ -149,33 +173,13 @@ func httpCode(code int) codes.Code {
 }
 
 func (req *geminiRequest) body() ([]byte, error) {
-	input := make([]any, 0, len(req.steps))
-	for _, s := range req.steps {
-		obj, err := encode(s)
-		if err != nil {
-			return nil, err
-		}
-		input = append(input, obj)
-	}
 	body := map[string]any{
 		"model": req.model,
-		"input": input,
+		"input": req.input,
 		"store": false,
 	}
 	if req.systemInstruction != "" {
 		body["system_instruction"] = req.systemInstruction
-	}
-	if len(req.functions) > 0 {
-		tools := make([]any, 0, len(req.functions))
-		for _, f := range req.functions {
-			obj, err := encode(f)
-			if err != nil {
-				return nil, err
-			}
-			obj[typeKey] = "function"
-			tools = append(tools, obj)
-		}
-		body["tools"] = tools
 	}
 	if len(req.generationConfig) > 0 {
 		body["generation_config"] = req.generationConfig
