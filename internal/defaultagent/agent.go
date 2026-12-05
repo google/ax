@@ -30,7 +30,7 @@ import (
 
 // Agent is what the default agent needs to know about an agent to run it.
 type Agent struct {
-	// Model is the Gemini model, for example "gemini-3.8-flash".
+	// Model is the Gemini model, for example "gemini-4-hydrogen".
 	Model string
 	// APIKey authenticates to the Gemini API.
 	APIKey string

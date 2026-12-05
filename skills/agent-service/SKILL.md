@@ -153,7 +153,7 @@ Gemini Interactions API (`POST /v1beta/interactions`):
     on. Set `thinkingSummaries: auto` in `spec.model.parameters` of the
     Agent.
   - The empty name is the **default agent**. It needs no Agent resource:
-    it uses `gemini-3.8-flash`, with the key in Secret `gemini-api-secret`.
+    it uses `gemini-4-hydrogen`, with the key in Secret `gemini-api-secret`.
 - **No tools yet:** the agent runs no tools, so parts of the protocol have
   nothing to do:
   - it never publishes `tool_use`, `tool_result` or permission events, and

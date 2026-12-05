@@ -78,7 +78,7 @@ spec:
   description: Answers questions in one sentence.
   model:
     provider: google
-    model: gemini-3.8-flash
+    model: gemini-4-hydrogen
     secretKey:
       name: gemini-api-secret
       key: GEMINI_API_KEY

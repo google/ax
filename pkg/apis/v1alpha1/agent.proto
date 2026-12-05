@@ -71,7 +71,7 @@ message AgentSpec {
 // AgentRef refers to an Agent.
 message AgentRef {
   // Name of the Agent (its metadata.name). Empty means the default agent,
-  // which uses gemini-3.8-flash with the API key in Secret gemini-api-secret.
+  // which uses gemini-4-hydrogen with the API key in Secret gemini-api-secret.
   string name = 1;
   // Atespace of the Agent. Defaults to "default".
   string atespace = 2;

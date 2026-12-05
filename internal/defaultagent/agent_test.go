@@ -111,9 +111,9 @@ func TestStoreResolver_DefaultAgent(t *testing.T) {
 		want     *Agent
 	}{
 		// Ignores any default-model resource in the atespace.
-		{"team", &Agent{Model: "gemini-3.8-flash", APIKey: "team/gemini-api-secret/GEMINI_API_KEY"}},
+		{"team", &Agent{Model: "gemini-4-hydrogen", APIKey: "team/gemini-api-secret/GEMINI_API_KEY"}},
 		// Uses the default model and Secret.
-		{"default", &Agent{Model: "gemini-3.8-flash", APIKey: "default/gemini-api-secret/GEMINI_API_KEY"}},
+		{"default", &Agent{Model: "gemini-4-hydrogen", APIKey: "default/gemini-api-secret/GEMINI_API_KEY"}},
 	}
 	for _, tt := range tests {
 		got, err := r.ResolveAgent(ctx, tt.atespace, "")
