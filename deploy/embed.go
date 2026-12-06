@@ -41,6 +41,10 @@ type ServerConfig struct {
 	// RunnerVolumeImage is the digest-pinned runner volume image ax-server
 	// mounts into task containers.
 	RunnerVolumeImage string
+	// DefaultAgentImage is the optional digest-pinned default agent image
+	// (Dockerfile.default-agent) ax-server uses to run AgentService sessions
+	// in per-session Tasks.
+	DefaultAgentImage string
 }
 
 // ValidateNamespace checks that ns is a valid Kubernetes namespace name.
@@ -87,10 +91,17 @@ func RenderServer(cfg ServerConfig) ([]byte, error) {
 	if _, err := name.NewDigest(runnerImg); err != nil {
 		return nil, fmt.Errorf("runner volume image %q must be digest-pinned (@sha256:...): %w", cfg.RunnerVolumeImage, err)
 	}
+	defaultAgentImg := strings.TrimSpace(cfg.DefaultAgentImage)
+	if defaultAgentImg != "" {
+		if _, err := name.NewDigest(defaultAgentImg); err != nil {
+			return nil, fmt.Errorf("default agent image %q must be digest-pinned (@sha256:...): %w", cfg.DefaultAgentImage, err)
+		}
+	}
 
 	rendered := rawServerYAML
 	rendered = strings.ReplaceAll(rendered, "${AX_SERVER_IMAGE}", srvImg)
 	rendered = strings.ReplaceAll(rendered, "${AX_RUNNER_VOLUME_IMAGE}", runnerImg)
+	rendered = strings.ReplaceAll(rendered, "${AX_DEFAULT_AGENT_IMAGE}", defaultAgentImg)
 	rendered = rewriteNamespace(rendered, ns)
 
 	if ns != v1alpha1.DefaultSystemNamespace {

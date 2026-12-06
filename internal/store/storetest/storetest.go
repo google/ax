@@ -103,19 +103,33 @@ func TestSessions(t *testing.T, s store.Store) {
 		t.Errorf("session after save = %+v, want %+v", updated, got)
 	}
 
-	running, err := s.ListSessions(ctx, v1alpha1.Status_STATUS_RUNNING)
+	running, err := s.ListSessions(ctx, "", "", v1alpha1.Status_STATUS_RUNNING)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(running) != 1 || running[0].Session.GetAgent().GetAtespace() != "other" || running[0].Session.GetId() != "s1" {
 		t.Errorf("ListSessions(RUNNING) = %v, want other/s1", running)
 	}
-	idle, err := s.ListSessions(ctx, v1alpha1.Status_STATUS_IDLE)
+	idle, err := s.ListSessions(ctx, "", "", v1alpha1.Status_STATUS_IDLE)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(idle) != 2 {
 		t.Errorf("ListSessions(IDLE) has %d sessions, want 2", len(idle))
+	}
+	byAgent, err := s.ListSessions(ctx, "default", "bot", v1alpha1.Status_STATUS_UNSPECIFIED)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(byAgent) != 2 || byAgent[0].Session.GetId() != "s1" || byAgent[1].Session.GetId() != "s2" {
+		t.Errorf("ListSessions(default, bot) = %v, want [s1, s2]", byAgent)
+	}
+	noneByAgent, err := s.ListSessions(ctx, "default", "other-bot", v1alpha1.Status_STATUS_UNSPECIFIED)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(noneByAgent) != 0 {
+		t.Errorf("ListSessions(default, other-bot) = %v, want empty", noneByAgent)
 	}
 
 	if err := s.DeleteSession(ctx, "default", "s1"); err != nil {

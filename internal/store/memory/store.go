@@ -586,14 +586,27 @@ func (s *MemoryStore) SaveSession(ctx context.Context, rec *store.SessionRecord)
 }
 
 // ListSessions implements store.Store.
-func (s *MemoryStore) ListSessions(ctx context.Context, status v1alpha1.Status) ([]*store.SessionRecord, error) {
+func (s *MemoryStore) ListSessions(ctx context.Context, atespace, agentName string, status v1alpha1.Status) ([]*store.SessionRecord, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var out []*store.SessionRecord
 	for _, rec := range s.sessions {
-		if rec.Session.GetStatus() == status {
-			out = append(out, cloneSession(rec))
+		if atespace != "" {
+			recAtespace := rec.Session.GetAgent().GetAtespace()
+			if recAtespace == "" {
+				recAtespace = v1alpha1.DefaultAtespace
+			}
+			if recAtespace != atespace {
+				continue
+			}
 		}
+		if agentName != "" && rec.Session.GetAgent().GetName() != agentName {
+			continue
+		}
+		if status != v1alpha1.Status_STATUS_UNSPECIFIED && rec.Session.GetStatus() != status {
+			continue
+		}
+		out = append(out, cloneSession(rec))
 	}
 	sort.Slice(out, func(i, j int) bool { return recordKey(out[i]) < recordKey(out[j]) })
 	return out, nil

@@ -62,8 +62,15 @@ type Server struct {
 	workspaces  *controller.WorkspaceManager
 	// substrate is the taskManager's client. It is read for the parts of a
 	// task's status owned by its actor, which the store never holds.
-	substrate  *substrate.Client
-	grpcServer *grpc.Server
+	substrate     *substrate.Client
+	grpcServer    *grpc.Server
+	onDeleteAgent func(ctx context.Context, atespace, name string) error
+}
+
+// SetOnDeleteAgent registers a hook called by DeleteAgent before the Agent is
+// removed from the store (for example, to delete the Agent's sessions and Tasks).
+func (s *Server) SetOnDeleteAgent(fn func(ctx context.Context, atespace, name string) error) {
+	s.onDeleteAgent = fn
 }
 
 // NewServer creates a new AX API server.

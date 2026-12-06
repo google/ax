@@ -92,8 +92,9 @@ type Store interface {
 	SaveSession(ctx context.Context, rec *SessionRecord) error
 	// DeleteSession returns ErrNotFound if the session does not exist.
 	DeleteSession(ctx context.Context, atespace, id string) error
-	// ListSessions returns the sessions in status, across all atespaces.
-	ListSessions(ctx context.Context, status v1alpha1.Status) ([]*SessionRecord, error)
+	// ListSessions returns sessions matching the non-empty atespace, agentName,
+	// and non-unspecified status filters, ordered by atespace and id.
+	ListSessions(ctx context.Context, atespace, agentName string, status v1alpha1.Status) ([]*SessionRecord, error)
 
 	Close() error
 }

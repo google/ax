@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/ax/internal/lock"
@@ -630,8 +631,27 @@ func (s *Store) DeleteSession(ctx context.Context, atespace, id string) error {
 }
 
 // ListSessions implements store.Store.
-func (s *Store) ListSessions(ctx context.Context, status v1alpha1.Status) ([]*store.SessionRecord, error) {
-	rows, err := s.pool.Query(ctx, `SELECT data, history, events, version FROM sessions WHERE status = $1 ORDER BY atespace, id`, status.String())
+func (s *Store) ListSessions(ctx context.Context, atespace, agentName string, status v1alpha1.Status) ([]*store.SessionRecord, error) {
+	var conds []string
+	var args []any
+	if atespace != "" {
+		args = append(args, atespace)
+		conds = append(conds, fmt.Sprintf("atespace = $%d", len(args)))
+	}
+	if agentName != "" {
+		args = append(args, agentName)
+		conds = append(conds, fmt.Sprintf("COALESCE(data->'agent'->>'name', '') = $%d", len(args)))
+	}
+	if status != v1alpha1.Status_STATUS_UNSPECIFIED {
+		args = append(args, status.String())
+		conds = append(conds, fmt.Sprintf("status = $%d", len(args)))
+	}
+	query := `SELECT data, history, events, version FROM sessions`
+	if len(conds) > 0 {
+		query += ` WHERE ` + strings.Join(conds, ` AND `)
+	}
+	query += ` ORDER BY atespace, id`
+	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing sessions: %w", err)
 	}

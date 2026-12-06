@@ -98,8 +98,15 @@ status RUNNING → input → agent events (thinking, output, …) → status COM
   `Events`, the `History` (the conversation the model sees) and a version.
   They are kept in the `sessions` table, or in memory. The shared store
   tests are in `internal/store/storetest`.
-- **Execution:** each input runs as one turn, in a goroutine of the
-  ax-server that accepted it.
+- **Execution:** when `ax-server` is configured with `--default-agent-image`
+  (`AX_DEFAULT_AGENT_IMAGE`), `defaultagent.TaskServer` runs each session in its
+  own AX `Task` (`session-<uuid>`) running `cmd/ax-default-agent`
+  (`Dockerfile.default-agent`) and proxies `AgentService` RPCs through
+  `atenet-router` → `ax-runner` port 80 → `127.0.0.1:8081`. `DeleteSession`
+  deletes the session's `Task`, and `DeleteAgent` deletes all sessions and
+  `Task`s belonging to that `Agent`. When `--default-agent-image` is unset,
+  `ax-server` falls back to running `defaultagent.Server` in-process (each input
+  in a goroutine).
 - **Versioned updates:** every update is conditional on the version it read
   (`SaveSession` returns `ErrConflict` otherwise).
   - A turn that finishes after `Cancel` is discarded.

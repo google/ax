@@ -133,6 +133,11 @@ func (s *Server) DeleteAgent(ctx context.Context, req *v1alpha1.DeleteAgentReque
 		}
 		return nil, status.Errorf(codes.Internal, "getting agent: %v", err)
 	}
+	if s.onDeleteAgent != nil {
+		if err := s.onDeleteAgent(ctx, atespace, agentName); err != nil {
+			return nil, status.Errorf(codes.Internal, "cleaning up agent %s/%s sessions: %v", atespace, agentName, err)
+		}
+	}
 	if err := s.store.DeleteAgent(ctx, atespace, agentName); err != nil {
 		return nil, status.Errorf(codes.Internal, "deleting agent: %v", err)
 	}

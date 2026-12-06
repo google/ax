@@ -106,11 +106,13 @@ func (m *TaskManager) Client() *substrate.Client {
 	return m.client
 }
 
-func newProbeHTTPClient() *http.Client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+// RouterTLSConfig returns the mTLS configuration for dialing atenet-router
+// over HTTPS/gRPC from inside ax-server.
+func RouterTLSConfig() *tls.Config {
 	tlsCfg := &tls.Config{
 		MinVersion: tls.VersionTLS12,
 		ServerName: defaultRouterServerName,
+		NextProtos: []string{"h2", "http/1.1"},
 		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
 			cert, err := tls.LoadX509KeyPair(defaultPodIdentityBundleFile, defaultPodIdentityBundleFile)
 			if err != nil {
@@ -125,7 +127,12 @@ func newProbeHTTPClient() *http.Client {
 			tlsCfg.RootCAs = pool
 		}
 	}
-	transport.TLSClientConfig = tlsCfg
+	return tlsCfg
+}
+
+func newProbeHTTPClient() *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = RouterTLSConfig()
 	return &http.Client{
 		Timeout:   2 * time.Second,
 		Transport: transport,

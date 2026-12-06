@@ -76,6 +76,8 @@ type InstallOptions struct {
 	// RunnerVolumeImage is the runner volume image; see
 	// DefaultRunnerVolumeImage.
 	RunnerVolumeImage string
+	// DefaultAgentImage is the optional default agent image (Dockerfile.default-agent).
+	DefaultAgentImage string
 	RolloutTimeout    time.Duration
 	Runner            executil.Runner
 	ToolURLs          executil.ToolURLs
@@ -123,6 +125,13 @@ func Install(ctx context.Context, opts InstallOptions) error {
 	if err != nil {
 		return err
 	}
+	var defaultAgentImg string
+	if raw := firstNonEmpty(opts.DefaultAgentImage, os.Getenv("AX_DEFAULT_AGENT_IMAGE")); raw != "" {
+		defaultAgentImg, err = EnsureDigestPinned(ctx, raw, opts.HTTPClient)
+		if err != nil {
+			return err
+		}
+	}
 
 	kubectlBin, err := executil.EnsureKubectl(ctx, r, opts.ToolURLs, out)
 	if err != nil {
@@ -157,12 +166,16 @@ func Install(ctx context.Context, opts InstallOptions) error {
 		Namespace:         ns,
 		ServerImage:       srvImg,
 		RunnerVolumeImage: runnerImg,
+		DefaultAgentImage: defaultAgentImg,
 	})
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "==> Deploying ax-server (%s)...\n", srvImg)
 	fmt.Fprintf(out, "    runner volume image: %s\n", runnerImg)
+	if defaultAgentImg != "" {
+		fmt.Fprintf(out, "    default agent image: %s\n", defaultAgentImg)
+	}
 	if _, err := k.run(ctx, bytes.NewReader(srvManifest), "apply", "-f", "-"); err != nil {
 		return fmt.Errorf("applying ax-server: %w", err)
 	}
