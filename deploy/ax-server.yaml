@@ -102,8 +102,6 @@ spec:
                   key: password
             - name: AX_RUNNER_VOLUME_IMAGE
               value: "${AX_RUNNER_VOLUME_IMAGE}"
-            - name: AX_DEFAULT_AGENT_IMAGE
-              value: "${AX_DEFAULT_AGENT_IMAGE}"
           ports:
             - containerPort: 8080
               name: http

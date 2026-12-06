@@ -25,6 +25,8 @@
 // stopped ax-server is resumed by Resume. Every update to a session is
 // conditional on the version it read, so an input that is canceled, or
 // processed twice by two replicas, leaves a single consistent session.
+//
+// TODO: Run the default agent in a Task instead of in-process inside ax-server.
 package defaultagent
 
 import (
@@ -136,7 +138,7 @@ func NewServer(agents AgentResolver, sessions store.Store, opts ...Option) *Serv
 // such as sessions left behind by a stopped ax-server. Call it once the
 // server starts.
 func (s *Server) Resume(ctx context.Context) error {
-	recs, err := s.sessions.ListSessions(ctx, "", "", v1alpha1.Status_STATUS_RUNNING)
+	recs, err := s.sessions.ListSessions(ctx, v1alpha1.Status_STATUS_RUNNING)
 	if err != nil {
 		return fmt.Errorf("listing running sessions: %w", err)
 	}

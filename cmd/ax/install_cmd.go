@@ -98,7 +98,6 @@ Flags:
 type imageFlags struct {
 	serverImage       string
 	runnerVolumeImage string
-	defaultAgentImage string
 }
 
 func (f *imageFlags) register(fs *flag.FlagSet) {
@@ -106,7 +105,6 @@ func (f *imageFlags) register(fs *flag.FlagSet) {
 	// and $AX_RUNNER_VOLUME_IMAGE before falling back to release defaults.
 	fs.StringVar(&f.serverImage, "server-image", "", "ax-server container image reference (repo:tag or repo@sha256:...)")
 	fs.StringVar(&f.runnerVolumeImage, "runner-volume-image", "", "runner volume image ax-server mounts into task containers (repo:tag or repo@sha256:...)")
-	fs.StringVar(&f.defaultAgentImage, "default-agent-image", "", "optional default agent image ax-server runs AgentService sessions in (repo:tag or repo@sha256:...)")
 }
 
 type localFlags struct {
@@ -208,7 +206,6 @@ func runLocal(axNamespace string, args []string) error {
 			Namespace:         axNamespace,
 			ServerImage:       srvImg,
 			RunnerVolumeImage: runnerImg,
-			DefaultAgentImage: parsed.defaultAgentImage,
 			Out:               os.Stdout,
 		}); err != nil {
 			return err
@@ -304,7 +301,6 @@ func runInstall(kubeContext, axNamespace string, args []string) error {
 		Namespace:         axNamespace,
 		ServerImage:       parsed.serverImage,
 		RunnerVolumeImage: parsed.runnerVolumeImage,
-		DefaultAgentImage: parsed.defaultAgentImage,
 		Out:               os.Stdout,
 	})
 }
