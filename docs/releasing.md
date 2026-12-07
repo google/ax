@@ -29,7 +29,9 @@ This workflow is the release-on-tag stage of the build and release epic
 2. Wait for postsubmit **Go** and **E2E** workflows to finish green on
    `release-X.Y`. (If the final commit on `release-X.Y` only touched docs or
    metadata skipped by `.github/workflows/e2e.yml`'s `paths-ignore`, dispatch
-   E2E manually with `gh workflow run e2e.yml --repo google/ax --ref release-X.Y`.)
+   E2E manually with `gh workflow run e2e.yml --repo google/ax --ref release-X.Y`;
+   on `release-*` branches this skips the `Release install` job against the
+   previous published release unless `ax_version` is explicitly set.)
 3. Vet the branch and push the annotated tag with
    [`hack/release/cut-release.sh`](../hack/release/cut-release.sh) (requires
    repo admin rights under `protect-tags`):
@@ -43,7 +45,9 @@ This workflow is the release-on-tag stage of the build and release epic
    or GitHub releases, and confirms that the latest **Go** (`build-and-test`)
    and **E2E** (`E2E (Kind / Substrate go.mod)`, `Local install (ax local start)`)
    suites on `release-X.Y` HEAD passed with no pending runs before creating and
-   pushing the annotated tag.
+   pushing the annotated tag. If `Release install` ran in an `E2E` suite and
+   failed while both branch-head E2E jobs passed, `cut-release.sh` notes and
+   ignores it.
 
 4. Watch the **Release** workflow in the Actions tab. When it finishes, the
    release is published.

@@ -477,6 +477,107 @@ cat >"${FIXTURE_DIR}/check-runs.json" <<'EOF'
 EOF
 expect_pass "newer passing suite wins across pages" "all 2 required suites passed" --dry-run v0.4.0-rc.1 release-0.4
 
+# Failing advisory "Release install" job does not block E2E when branch-head jobs pass.
+reset_fixtures
+cat >"${FIXTURE_DIR}/check-suites.json" <<'EOF'
+{
+  "total_count": 2,
+  "check_suites": [
+    {"id": 100, "app": {"slug": "github-actions"}, "head_branch": "release-0.4", "status": "completed", "conclusion": "success"},
+    {"id": 200, "app": {"slug": "github-actions"}, "head_branch": "release-0.4", "status": "completed", "conclusion": "failure"}
+  ]
+}
+EOF
+cat >"${FIXTURE_DIR}/check-runs.json" <<'EOF'
+{
+  "total_count": 4,
+  "check_runs": [
+    {"id": 10, "name": "build-and-test", "status": "completed", "conclusion": "success", "check_suite": {"id": 100}},
+    {"id": 11, "name": "E2E (Kind / Substrate go.mod)", "status": "completed", "conclusion": "success", "check_suite": {"id": 200}},
+    {"id": 12, "name": "Local install (ax local start)", "status": "completed", "conclusion": "success", "check_suite": {"id": 200}},
+    {"id": 13, "name": "Release install", "status": "completed", "conclusion": "failure", "check_suite": {"id": 200}}
+  ]
+}
+EOF
+expect_pass "failing Release install ignored when branch-head E2E jobs pass" \
+  "CI note:    E2E ignored advisory check(s): Release install (failure)" \
+  --dry-run v0.4.0-rc.1 release-0.4
+
+# Failing required E2E job still blocks even when Release install also failed.
+cat >"${FIXTURE_DIR}/check-runs.json" <<'EOF'
+{
+  "total_count": 4,
+  "check_runs": [
+    {"id": 10, "name": "build-and-test", "status": "completed", "conclusion": "success", "check_suite": {"id": 100}},
+    {"id": 11, "name": "E2E (Kind / Substrate go.mod)", "status": "completed", "conclusion": "failure", "check_suite": {"id": 200}},
+    {"id": 12, "name": "Local install (ax local start)", "status": "completed", "conclusion": "success", "check_suite": {"id": 200}},
+    {"id": 13, "name": "Release install", "status": "completed", "conclusion": "failure", "check_suite": {"id": 200}}
+  ]
+}
+EOF
+expect_fail "failing required E2E job blocks alongside Release install failure" \
+  "- E2E: E2E (Kind / Substrate go.mod): failure" \
+  --dry-run v0.4.0-rc.1 release-0.4
+
+# Failing non-ignored extra job in E2E still blocks alongside Release install failure.
+cat >"${FIXTURE_DIR}/check-runs.json" <<'EOF'
+{
+  "total_count": 5,
+  "check_runs": [
+    {"id": 10, "name": "build-and-test", "status": "completed", "conclusion": "success", "check_suite": {"id": 100}},
+    {"id": 11, "name": "E2E (Kind / Substrate go.mod)", "status": "completed", "conclusion": "success", "check_suite": {"id": 200}},
+    {"id": 12, "name": "Local install (ax local start)", "status": "completed", "conclusion": "success", "check_suite": {"id": 200}},
+    {"id": 13, "name": "Release install", "status": "completed", "conclusion": "failure", "check_suite": {"id": 200}},
+    {"id": 14, "name": "Extra E2E check", "status": "completed", "conclusion": "failure", "check_suite": {"id": 200}}
+  ]
+}
+EOF
+expect_fail "failing unignored job in E2E still blocks" \
+  "- E2E: Extra E2E check: failure" \
+  --dry-run v0.4.0-rc.1 release-0.4
+
+# Passing rerun of an extra job inside the same suite does not block when only Release install failed.
+cat >"${FIXTURE_DIR}/check-runs.json" <<'EOF'
+{
+  "total_count": 6,
+  "check_runs": [
+    {"id": 10, "name": "build-and-test", "status": "completed", "conclusion": "success", "check_suite": {"id": 100}},
+    {"id": 11, "name": "E2E (Kind / Substrate go.mod)", "status": "completed", "conclusion": "success", "check_suite": {"id": 200}},
+    {"id": 12, "name": "Local install (ax local start)", "status": "completed", "conclusion": "success", "check_suite": {"id": 200}},
+    {"id": 13, "name": "Release install", "status": "completed", "conclusion": "failure", "check_suite": {"id": 200}},
+    {"id": 14, "name": "Extra E2E check", "status": "completed", "conclusion": "failure", "check_suite": {"id": 200}},
+    {"id": 24, "name": "Extra E2E check", "status": "completed", "conclusion": "success", "check_suite": {"id": 200}}
+  ]
+}
+EOF
+expect_pass "passing rerun of extra job leaves only ignored Release install failure" \
+  "CI note:    E2E ignored advisory check(s): Release install (failure)" \
+  --dry-run v0.4.0-rc.1 release-0.4
+
+# Failing extra job in Go (which has no ignored advisory checks) still blocks.
+reset_fixtures
+cat >"${FIXTURE_DIR}/check-suites.json" <<'EOF'
+{
+  "total_count": 2,
+  "check_suites": [
+    {"id": 100, "app": {"slug": "github-actions"}, "head_branch": "release-0.4", "status": "completed", "conclusion": "failure"},
+    {"id": 200, "app": {"slug": "github-actions"}, "head_branch": "release-0.4", "status": "completed", "conclusion": "success"}
+  ]
+}
+EOF
+cat >"${FIXTURE_DIR}/check-runs.json" <<'EOF'
+{
+  "total_count": 4,
+  "check_runs": [
+    {"id": 10, "name": "build-and-test", "status": "completed", "conclusion": "success", "check_suite": {"id": 100}},
+    {"id": 14, "name": "lint", "status": "completed", "conclusion": "failure", "check_suite": {"id": 100}},
+    {"id": 11, "name": "E2E (Kind / Substrate go.mod)", "status": "completed", "conclusion": "success", "check_suite": {"id": 200}},
+    {"id": 12, "name": "Local install (ax local start)", "status": "completed", "conclusion": "success", "check_suite": {"id": 200}}
+  ]
+}
+EOF
+expect_fail "failing extra job in Go still blocks" "- Go: lint: failure" --dry-run v0.4.0-rc.1 release-0.4
+
 # 8. Non-interactive stdin requires --yes; --dry-run creates no tags; CRLF stripped.
 reset_fixtures
 expect_fail "non-interactive without --yes" "pass --yes" v0.4.0-rc.1 release-0.4 </dev/null

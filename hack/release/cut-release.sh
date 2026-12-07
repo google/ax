@@ -34,13 +34,16 @@ SEMVER_FINAL='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 SEMVER_RC='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.([1-9][0-9]*)$'
 
 # Required GitHub Actions suites on the release branch head commit:
-#   <label>|<comma-separated check-run names that identify and must pass in the suite>
+#   <label>|<comma-separated required check-run names>|<comma-separated ignored advisory check-run names>
 # Inspecting check suites on head_branch (joined with their check runs) reads
 # directly from GitHub's primary store without Actions search-index lag, and
 # prevents an older green check from masking an in-progress rerun.
+# Advisory checks (such as E2E's "Release install", which tests a previously
+# published release on manual workflow_dispatch) may fail without blocking the
+# suite as long as every required check passed and no other check failed.
 REQUIRED_SUITES=(
-  "Go|build-and-test"
-  "E2E|E2E (Kind / Substrate go.mod),Local install (ax local start)"
+  "Go|build-and-test|"
+  "E2E|E2E (Kind / Substrate go.mod),Local install (ax local start)|Release install"
 )
 
 usage() {
@@ -410,27 +413,27 @@ api "reading check runs for ${head_sha}" \
   >"${runs_file}"
 
 failed_checks=()
+ignored_notes=()
 reported_pending_ids=()
 e2e_missing=false
 for entry in "${REQUIRED_SUITES[@]}"; do
-  IFS='|' read -r label check_csv <<<"${entry}"
+  IFS='|' read -r label check_csv ignore_csv <<<"${entry}"
   suite_summary="$(
-    jq -r --slurpfile runs_wrap "${runs_file}" --arg csv "${check_csv}" \
+    jq -r --slurpfile runs_wrap "${runs_file}" --arg csv "${check_csv}" --arg ignore_csv "${ignore_csv}" \
       '($runs_wrap[0]) as $runs
        | ($csv | split(",")) as $want
+       | ($ignore_csv | split(",") | map(select(length > 0))) as $ignore
        | [ .[] as $s
            | ($runs | map(select(.suite_id == $s.id))) as $sruns
            | select($sruns | any(.name as $n | $want | index($n) != null))
            | {suite: $s, runs: $sruns}
          ]
        | if length == 0 then
-           "missing|none|"
+           "missing|none||"
          else
            (max_by(.suite.id) as $latest
             | if $latest.suite.status != "completed" then
-                ($latest.suite.status // "none") + "|none|" + ($latest.suite.id | tostring)
-              elif $latest.suite.conclusion != "success" then
-                "completed|" + ($latest.suite.conclusion // "none") + "|"
+                ($latest.suite.status // "none") + "|none|" + ($latest.suite.id | tostring) + "|"
               else
                 ([ $want[] as $w
                    | ($latest.runs | map(select(.name == $w))) as $m
@@ -445,14 +448,29 @@ for entry in "${REQUIRED_SUITES[@]}"; do
                      end
                  ]) as $bad
                 | if ($bad | length) > 0 then
-                    "bad_runs|" + ($bad | join("; ")) + "|"
+                    "bad_runs|" + ($bad | join("; ")) + "||"
+                  elif $latest.suite.conclusion == "success" then
+                    "completed|success||"
                   else
-                    "completed|success|"
+                    ([ $latest.runs | group_by(.name)[] | max_by(.id)
+                       | select(.status != "completed" or ((.conclusion == "success" or .conclusion == "skipped" or .conclusion == "neutral") | not))
+                     ]) as $non_passing
+                    | ([ $non_passing[]
+                         | select(.status != "completed" or (.name as $n | $ignore | index($n) == null))
+                         | .name + ": " + (if .status != "completed" then (.status // "none") else (.conclusion // "none") end)
+                       ]) as $unignored_bad
+                    | if ($unignored_bad | length) > 0 then
+                        "bad_runs|" + ($unignored_bad | join("; ")) + "||"
+                      elif ($non_passing | length) > 0 then
+                        "completed|success||" + ($non_passing | map(.name + " (" + (.conclusion // "none") + ")") | join(", "))
+                      else
+                        "completed|" + ($latest.suite.conclusion // "none") + "||"
+                      end
                   end
               end)
          end' <<<"${suites_json}"
   )"
-  IFS='|' read -r status detail suite_id <<<"${suite_summary}"
+  IFS='|' read -r status detail suite_id ignored_note <<<"${suite_summary}"
   if [[ "${status}" == "missing" ]]; then
     failed_checks+=("  - ${label}: missing (no GitHub Actions suite on ${branch} for ${head_sha:0:12})")
     if [[ "${label}" == "E2E" ]]; then
@@ -467,6 +485,8 @@ for entry in "${REQUIRED_SUITES[@]}"; do
     fi
   elif [[ "${detail}" != "success" ]]; then
     failed_checks+=("  - ${label}: ${detail}")
+  elif [[ -n "${ignored_note}" ]]; then
+    ignored_notes+=("${label} ignored advisory check(s): ${ignored_note}")
   fi
 done
 
@@ -513,6 +533,11 @@ echo "  Author:     ${commit_author} (${commit_date})"
 echo "  Tag:        ${version} (${kind_label})"
 echo "  Remote:     ${remote} (${remote_push_url})"
 echo "  CI suites:  all ${#REQUIRED_SUITES[@]} required suites passed"
+if (( ${#ignored_notes[@]} > 0 )); then
+  for note in "${ignored_notes[@]}"; do
+    echo "  CI note:    ${note}"
+  done
+fi
 
 if [[ "${dry_run}" == true ]]; then
   echo

@@ -48,7 +48,7 @@ on:
         default: ''
         type: string
       ax_version:
-        description: 'Published AX release tag to test via install.sh, e.g. v0.4.0 (default: latest release)'
+        description: 'Published AX release tag to test via install.sh, e.g. v0.4.0 (default: latest release; skipped on release-* unless set)'
         required: false
         default: ''
         type: string
@@ -120,9 +120,11 @@ jobs:
 
   # Nightly and manual check of install.sh, ax local start, ax install, and
   # examples/simple.yaml against published GitHub release assets and GHCR images.
+  # Skipped by default on manual dispatches against release-* branches (used to
+  # vet docs-only commits before tagging) unless ax_version is explicitly set.
   release-install:
     name: Release install
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (!startsWith(github.ref, 'refs/heads/release-') || inputs.ax_version != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
