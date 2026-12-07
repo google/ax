@@ -27,7 +27,7 @@ metadata:
   atespace: default
 spec:
   profile:
-    image: "ghcr.io/google/ax/ax-runner@sha256:0937ebe5ad2d8db6bb25e88ded44d2d65de1b1bd8f0a9a97c6bb3787407d9947"
+    image: "ghcr.io/google/ax/ax-runner@sha256:a01acd89df60235eae7675ab9fa7883c6f2e19488745d4c74aa3e6974aadab25"
   commands: ["sh", "-c", "echo $ENVIRONMENT"]
   env:
     - name: ENVIRONMENT

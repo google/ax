@@ -60,7 +60,7 @@ stable tag, so a patch to an older line does not take Latest from a newer one.
 |---|---|
 | `ax_<os>_<arch>.tar.gz` | The `ax` CLI for linux and darwin, amd64 and arm64. Static, and `ax version` prints the tag. |
 | `checksums.txt` | SHA-256 of every archive, in `sha256sum` format. |
-| `install.sh` | The CLI installer from the repository root, when the tag has one, so `releases/latest/download/install.sh` always matches the latest archives. The documented install command uses `install.sh` from `main` with `AX_VERSION`, so `install.sh` must keep working with older releases' assets. |
+| `install.sh` | The CLI installer from the repository root, when the tag has one, so `releases/latest/download/install.sh` always matches the latest archives. |
 | `ax-server.yaml` | [`deploy/ax-server.yaml`](../deploy/ax-server.yaml) with `ax-server` and the runner volume pinned by digest. |
 | `postgres.yaml` | [`deploy/postgres.yaml`](../deploy/postgres.yaml), unchanged. |
 | `images.env` | The digest-pinned image references (`AX_SERVER_IMAGE`, `AX_RUNNER_IMAGE`, `AX_RUNNER_VOLUME_REF`). `install.sh` prints them after installing `ax`. |
@@ -147,13 +147,6 @@ but publishes nothing.
 
 A dry run never moves `:latest` (pull requests use a prerelease version), and
 it cannot exercise the ghcr.io "denied" case.
-
-## Before the first release
-
-- A tag ruleset (#546) and, ideally, a `release` environment with required
-  reviewers, so only release managers can trigger a publish. Until then, any
-  writer can push a `v*` tag on `main`.
-- Cut `vX.Y.Z-rc.1` first and validate it against #610.
 
 ## Building release artifacts by hand
 
