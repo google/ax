@@ -5,7 +5,7 @@ Install the `ax` CLI, run AX on a local Kind cluster, run a task, and move it to
 ## 1. Install `ax`
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/google/ax/main/install.sh | AX_VERSION=v0.4.0-rc.2 sh
+curl -fsSL https://github.com/google/ax/releases/latest/download/install.sh | sh
 export PATH="$HOME/.ax/bin:$PATH"
 ax version
 ```

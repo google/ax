@@ -84,10 +84,10 @@ There are three levels of customization. Pick the shallowest one that solves you
 
 If the runner behavior is fine and you only need different tools in the sandbox, build on top of the default image:
 
-Use the `ax-runner` digest from the release notes of the AX version you run; the one below is from v0.4.0-rc.2.
+Use the `ax-runner` digest from the release notes of the AX version you run; the one below is from v0.4.0.
 
 ```dockerfile
-FROM ghcr.io/google/ax/ax-runner@sha256:0937ebe5ad2d8db6bb25e88ded44d2d65de1b1bd8f0a9a97c6bb3787407d9947
+FROM ghcr.io/google/ax/ax-runner@sha256:a01acd89df60235eae7675ab9fa7883c6f2e19488745d4c74aa3e6974aadab25
 
 RUN apt-get update && apt-get install -y --no-install-recommends nodejs npm \
     && rm -rf /var/lib/apt/lists/*

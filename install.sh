@@ -16,7 +16,7 @@
 # AX CLI one-line installer for macOS and Linux.
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/google/ax/main/install.sh | AX_VERSION=v0.4.0-rc.2 sh
+#   curl -fsSL https://github.com/google/ax/releases/latest/download/install.sh | sh
 #
 # Environment overrides:
 #   AX_INSTALL_DIR          Target directory for `ax` (default: ~/.ax/bin)
