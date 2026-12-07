@@ -1,0 +1,56 @@
+apiVersion: ax.io/v1alpha1
+kind: Workspace
+metadata:
+  name: wordcount
+  atespace: default
+spec:
+  # Same profile as the tasks, so they start from the prepared snapshot.
+  profile:
+    image: "ghcr.io/agentexecutor/agy-cli@sha256:d7b489d9ba103d74316b4138ac7ce6637b3b2208e7e43f86d9a41075a8a00948"
+    resources:
+      limits:
+        cpu: "2"
+        memory: "4Gi"
+  setup:
+    files:
+      - path: "wordcount.py"
+        content: |
+          def word_count(text):
+              """Return the number of words in text."""
+              return len(text.split(" "))
+      - path: "test_wordcount.py"
+        content: |
+          import unittest
+
+          from wordcount import word_count
+
+
+          class WordCountTest(unittest.TestCase):
+
+              def test_single_spaces(self):
+                  self.assertEqual(word_count("the quick brown fox"), 4)
+
+              def test_any_whitespace(self):
+                  self.assertEqual(word_count("  the quick\tbrown\n\nfox  "), 4)
+
+
+          if __name__ == "__main__":
+              unittest.main()
+      - path: "AGENTS.md"
+        content: |
+          # Rules for agents
+
+          - Do not change the tests. Fix the code they test.
+          - Run the tests with `python3 -m unittest -v`.
+          - Use only the Python standard library. The sandbox cannot install packages.
+      - path: ".gitignore"
+        content: |
+          .ax/
+          __pycache__/
+    # Commit and tag the starting point, so the agent's change shows as a diff
+    # even if the agent commits it.
+    commands:
+      - "git init -q -b main"
+      - "git add -A"
+      - "git -c user.name=ax -c user.email=ax@example.com commit -q -m 'Starting point'"
+      - "git tag start"

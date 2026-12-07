@@ -1,0 +1,16 @@
+apiVersion: ax.io/v1alpha1
+kind: Gateway
+metadata:
+  name: gemini
+  atespace: default
+spec:
+  egress:
+    # The Gemini API. The sandbox sends a placeholder key, and the Gateway
+    # replaces the header with the real key from the Secret gemini-api.
+    - https:
+        hostnames: ["generativelanguage.googleapis.com"]
+        effects:
+          replaceHeaders:
+            - header: x-goog-api-key
+              # ate-secret://k8s.io/default/<namespace>/<secret>/<key>
+              credentialUri: "ate-secret://k8s.io/default/default/gemini-api/api-key"
