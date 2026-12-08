@@ -29,9 +29,6 @@ import (
 )
 
 const (
-	// workspaceCheckPath reports whether the runner has finished the work
-	// pushed to it (see v1alpha1.RunnerSetupPath).
-	workspaceCheckPath = "/readyz?check=workspace"
 	// maxRunnerReplyBytes caps how much of a runner reply is read.
 	maxRunnerReplyBytes = 64 << 10
 )
@@ -69,17 +66,21 @@ func actorRequest(ctx context.Context, client *http.Client, routerURL, atespace,
 	return resp.StatusCode, strings.TrimSpace(string(reply)), nil
 }
 
-// pushToRunner posts body to path on the actor's runner, retrying every
-// interval until the runner accepts it or ctx is done, or fails at once with
-// errNoRouter when the router's address is unset. A runner rejects a push
-// for good (4xx) only when it already holds different work or cannot decode
-// the body, so those replies are returned without retrying.
+// pushToRunner posts body to path on the actor's runner and waits for the
+// runner to complete the pushed work. It retries transient errors (network
+// failures, 502/503/504) every interval until the runner replies or ctx is
+// done, or fails at once with errNoRouter when the router's address is unset.
+// A 4xx reply (bad body, different work, or concurrent push in progress) and a
+// 500 reply (runner-reported setup or start failure, returned wrapping
+// errSetupFailed) are returned without retrying.
 func pushToRunner(ctx context.Context, client *http.Client, routerURL, atespace, actor, path string, body []byte, interval time.Duration) error {
 	for {
 		code, reply, err := actorRequest(ctx, client, routerURL, atespace, actor, http.MethodPost, path, body)
 		switch {
 		case err == nil && code >= 200 && code < 300:
 			return nil
+		case err == nil && code == http.StatusInternalServerError:
+			return fmt.Errorf("%w: %s", errSetupFailed, reply)
 		case err == nil && code >= 400 && code < 500:
 			return fmt.Errorf("runner rejected %s: HTTP %d: %s", path, code, reply)
 		case errors.Is(err, errNoRouter):
@@ -87,35 +88,12 @@ func pushToRunner(ctx context.Context, client *http.Client, routerURL, atespace,
 		case err == nil:
 			err = fmt.Errorf("HTTP %d: %s", code, reply)
 		}
+		if ctx.Err() != nil {
+			return fmt.Errorf("pushing %s to actor %s/%s: %w (last error: %v)", path, atespace, actor, ctx.Err(), err)
+		}
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("pushing %s to actor %s/%s: %w (last error: %v)", path, atespace, actor, ctx.Err(), err)
-		case <-time.After(interval):
-		}
-	}
-}
-
-// waitWorkspaceReady polls the runner's workspace check every interval until
-// it reports the workspace ready (nil) or setup failed (an error wrapping
-// errSetupFailed with the runner's reason), or until ctx is done. It fails at
-// once with errNoRouter when the router's address is unset.
-func waitWorkspaceReady(ctx context.Context, client *http.Client, routerURL, atespace, actor string, interval time.Duration) error {
-	for {
-		code, reply, err := actorRequest(ctx, client, routerURL, atespace, actor, http.MethodGet, workspaceCheckPath, nil)
-		if errors.Is(err, errNoRouter) {
-			return err
-		}
-		if err == nil {
-			switch code {
-			case http.StatusOK:
-				return nil
-			case http.StatusInternalServerError:
-				return fmt.Errorf("%w: %s", errSetupFailed, reply)
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
 		case <-time.After(interval):
 		}
 	}

@@ -43,9 +43,9 @@ const (
 	// per-task ActorTemplate name.
 	templateDigestBytes = 4
 	// defaultWorkspaceReadyTimeout is how long Resume waits for a freshly
-	// resumed actor's runner to accept the task, finish workspace setup, and
-	// start the task.
-	defaultWorkspaceReadyTimeout = 15 * time.Second
+	// resumed actor's runner to finish workspace setup and start the task.
+	// Matches atenet-router's 5m default route timeout.
+	defaultWorkspaceReadyTimeout = 5 * time.Minute
 	workspaceReadyPollInterval   = 500 * time.Millisecond
 
 	defaultServiceDNSCAFile      = "/run/servicedns-ca/trust-bundle.pem"
@@ -68,9 +68,9 @@ type TaskManager struct {
 	httpClient *http.Client
 
 	// WorkspaceReadyTimeout bounds how long Resume waits for the actor's runner
-	// to accept the task, set up its workspace, and start it. A runner that
-	// has not accepted the task by then fails the resume; a workspace that is
-	// not ready by then is recorded as still initializing.
+	// to set up its workspace and start the task. Exceeding this deadline fails
+	// the resume with a transient DeadlineExceeded error so retrying Resume can
+	// reconnect to the in-progress setup.
 	WorkspaceReadyTimeout time.Duration
 
 	// RunnerVolumeImage is a digest-pinned runner volume image
@@ -126,8 +126,10 @@ func newProbeHTTPClient() *http.Client {
 		}
 	}
 	transport.TLSClientConfig = tlsCfg
+	// No fixed client Timeout: blocking push requests are bounded by their
+	// request context (e.g. WorkspaceReadyTimeout), while dial and TLS
+	// handshake timeouts remain on the cloned DefaultTransport.
 	return &http.Client{
-		Timeout:   2 * time.Second,
 		Transport: transport,
 	}
 }
@@ -306,13 +308,12 @@ func (m *TaskManager) recoverActor(ctx context.Context, atespace, actorName stri
 }
 
 // Resume reverts a crashed actor to its last snapshot, resumes the task's
-// actor, pushes the task to its runner (v1alpha1.RunnerTaskPath), and waits up
-// to WorkspaceReadyTimeout for the runner to set up the task's workspace and
+// actor, and pushes the task to its runner (v1alpha1.RunnerTaskPath), blocking
+// up to WorkspaceReadyTimeout for the runner to set up the task's workspace and
 // start the task, recording the result in the WorkspaceReady condition. A
-// runner that does not accept the task in time is a transient error
-// (substrate.IsTransientError): the task is not running, and resuming again
-// repeats the push. A runner that accepted the task and is still working when
-// the wait ends is not an error.
+// runner that does not finish in time fails with a transient DeadlineExceeded
+// error (substrate.IsTransientError): resuming again reconnects to any
+// in-progress setup or repeats the push.
 func (m *TaskManager) Resume(ctx context.Context, task *v1alpha1.Task, ws *v1alpha1.Workspace) error {
 	atespace, actorName := task.Metadata.Atespace, task.Metadata.Name
 	if err := m.recoverActor(ctx, atespace, actorName); err != nil {
@@ -328,46 +329,39 @@ func (m *TaskManager) Resume(ctx context.Context, task *v1alpha1.Task, ws *v1alp
 
 	// The actor runs from a template shared by every task with its profile, so
 	// the runner learns which task it runs from this push. A runner restored
-	// from a memory snapshot already holds the task and accepts it again.
+	// from a memory snapshot already holds the task and replies immediately.
 	// Workspace setup happens once per task: after it has completed,
-	// WorkspaceReady stays True across suspend/resume cycles. The task starts
-	// on every resume, so the runner is polled every time.
+	// WorkspaceReady stays True across suspend/resume cycles.
 	workspaceReady := conditionTrue(task, v1alpha1.ConditionWorkspaceReady)
-	pollCtx, cancel := context.WithTimeout(ctx, m.WorkspaceReadyTimeout)
+	pushCtx, cancel := context.WithTimeout(ctx, m.WorkspaceReadyTimeout)
 	defer cancel()
 	var notReadyMsg string
 	body, err := taskPushBody(task, ws)
 	if err == nil {
-		err = pushToRunner(pollCtx, m.httpClient, m.RouterURL, atespace, actorName, v1alpha1.RunnerTaskPath, body, workspaceReadyPollInterval)
+		err = pushToRunner(pushCtx, m.httpClient, m.RouterURL, atespace, actorName, v1alpha1.RunnerTaskPath, body, workspaceReadyPollInterval)
 	}
 	switch {
+	case err == nil:
+		workspaceReady = true
 	case errors.Is(err, errNoRouter):
 		slog.Warn("cannot push the task to the runner", "actor", actorName, "error", err)
 		notReadyMsg = err.Error()
-	case err != nil && pollCtx.Err() == nil:
-		// The runner refused the task, so it never runs it.
-		return fmt.Errorf("pushing task to runner: %w", err)
-	case err != nil:
-		// The task reaches the runner only through this push, so without it
-		// nothing runs. err wraps the context's error, which makes a timeout
-		// transient: resuming again repeats the push.
-		return fmt.Errorf("runner at %s did not accept the task within %s: %w", workerIP, m.WorkspaceReadyTimeout, err)
+	case errors.Is(err, errSetupFailed) && workspaceReady:
+		// The workspace was set up on an earlier resume, so what failed
+		// is starting the task: nothing runs in the resumed actor. The
+		// runner's reason is reported without errSetupFailed's text.
+		reason := strings.TrimPrefix(err.Error(), errSetupFailed.Error()+": ")
+		return errors.New(reason)
+	case errors.Is(err, errSetupFailed):
+		notReadyMsg = err.Error()
+	case pushCtx.Err() != nil:
+		// The push timed out or was cancelled before the runner finished.
+		// err wraps the context's error, which makes a timeout transient:
+		// resuming again reconnects to any in-progress setup or repeats the push.
+		return fmt.Errorf("runner at %s did not finish task setup within %s: %w", workerIP, m.WorkspaceReadyTimeout, err)
 	default:
-		err = waitWorkspaceReady(pollCtx, m.httpClient, m.RouterURL, atespace, actorName, workspaceReadyPollInterval)
-		switch {
-		case err == nil:
-			workspaceReady = true
-		case errors.Is(err, errSetupFailed) && workspaceReady:
-			// The workspace was set up on an earlier resume, so what failed
-			// is starting the task: nothing runs in the resumed actor. The
-			// runner's reason is reported without errSetupFailed's text.
-			reason := strings.TrimPrefix(err.Error(), errSetupFailed.Error()+": ")
-			return errors.New(reason)
-		case errors.Is(err, errSetupFailed):
-			notReadyMsg = err.Error()
-		default:
-			notReadyMsg = fmt.Sprintf("Workspace is initializing at %s", workerIP)
-		}
+		// The runner refused the task (4xx), so it never runs it.
+		return fmt.Errorf("pushing task to runner: %w", err)
 	}
 
 	// The server derives Ready from the actor's state and WorkspaceReady.
