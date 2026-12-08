@@ -354,10 +354,12 @@ func (m *TaskManager) Resume(ctx context.Context, task *v1alpha1.Task, ws *v1alp
 		return errors.New(reason)
 	case errors.Is(err, errSetupFailed):
 		notReadyMsg = err.Error()
+	case errors.Is(pushCtx.Err(), context.Canceled):
+		return fmt.Errorf("pushing task to runner at %s canceled: %w", workerIP, err)
 	case pushCtx.Err() != nil:
-		// The push timed out or was cancelled before the runner finished.
-		// err wraps the context's error, which makes a timeout transient:
-		// resuming again reconnects to any in-progress setup or repeats the push.
+		// The push timed out before the runner finished. err wraps
+		// context.DeadlineExceeded, which makes a timeout transient: resuming
+		// again reconnects to any in-progress setup or repeats the push.
 		return fmt.Errorf("runner at %s did not finish task setup within %s: %w", workerIP, m.WorkspaceReadyTimeout, err)
 	default:
 		// The runner refused the task (4xx), so it never runs it.

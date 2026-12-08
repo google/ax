@@ -178,8 +178,8 @@ Once the image is built, the fastest end-to-end check is a task with `debug: tru
 ## Checklist
 
 - Started as the command of your template
-- Reads `AX_TASK_YAML` and `AX_WORKSPACE_YAML`
-- Serves `/healthz` and `/readyz` on port 80, with `/readyz` returning `503` until the workspace is ready
+- Accepts synchronous `POST /runner/v1alpha1/task` (and `/runner/v1alpha1/setup`) pushes, blocking until workspace setup completes and the task command has started
+- Serves `/healthz` and `/readyz` on port 80, with `/readyz` returning `200` once ready to take a push (or, for a static task, once the workspace is ready)
 - Serves the metadata endpoints on loopback only, at `AX_METADATA_URL`
 - Prepares the workspace exactly once across restarts and resumes, at its path
 - Starts `spec.commands` in the workspace with `AX_METADATA_URL`, `AX_WORKSPACE` and `spec.env`
