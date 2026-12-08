@@ -100,7 +100,9 @@ Every command below needs `~/.ax/bin` on the `PATH`. If each command runs in a n
    kubectl --context ax-local delete secret gemini-api -n default
    ```
 
-   Then ask the user whether to delete the local cluster with `ax local delete`. In both cases, remind the user to unset `GEMINI_API_KEY` in their shell, and to revoke the key in Google AI Studio if they created it for this example.
+   Then ask the user whether to delete the local cluster with `ax local delete`.
+
+   Whether or not you cleaned up, end your report by reminding the user to unset `GEMINI_API_KEY` in their shell when they are done with the example, and to revoke the key in Google AI Studio if they created it for this example.
 
 ## Report to the user
 
