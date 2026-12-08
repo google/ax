@@ -16,9 +16,7 @@ to `AX` on the same gRPC port (`cmd/ax-server/main.go`).
 
 ## The protocol
 
-The service is the proto version of the openh HTTP API
-(<https://github.com/rakyll/openh>, `SPEC.md`). A **session** is a
-conversation with one agent. Clients send **inputs** to it; the agent
+A **session** is a conversation with one agent. Clients send **inputs** to it; the agent
 processes one input at a time, the server keeps the conversation, and the
 agent's activity is published as **events**.
 
