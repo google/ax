@@ -138,3 +138,30 @@ func TestHTTPSetupRunner_NoRouter(t *testing.T) {
 		t.Errorf("RunSetup took %v; without a router URL it must fail at once", time.Since(start))
 	}
 }
+
+func TestHTTPSetupRunner_RetriesInProgressConflictAfterTransientError(t *testing.T) {
+	var attempts atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST "+v1alpha1.RunnerSetupPath, func(w http.ResponseWriter, r *http.Request) {
+		switch attempts.Add(1) {
+		case 1:
+			w.WriteHeader(http.StatusGatewayTimeout)
+		case 2:
+			http.Error(w, "push already in progress", http.StatusConflict)
+		default:
+			w.WriteHeader(http.StatusOK)
+		}
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	runner := newTestSetupRunner(srv.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := runner.RunSetup(ctx, "default", "setup-1", setupWorkspace()); err != nil {
+		t.Fatalf("RunSetup = %v, want nil after retrying 409 in-progress following 504", err)
+	}
+	if got := attempts.Load(); got != 3 {
+		t.Errorf("attempts = %d, want 3", got)
+	}
+}

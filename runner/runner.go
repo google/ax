@@ -180,6 +180,8 @@ func runPushed(ctx context.Context, cfg Config, port, metadataPort int) error {
 	drop = drop && os.Geteuid() == 0
 
 	var superviseWG sync.WaitGroup
+	var superviseMu sync.Mutex
+	var stopping bool
 	var metaServer *metadata.Server
 	metaServer = metadata.NewServer(port, nil, nil, metadata.ServerOptions{
 		WorkspacePath: DefaultWorkspacePath,
@@ -211,7 +213,15 @@ func runPushed(ctx context.Context, cfg Config, port, metadataPort int) error {
 				return err
 			}
 			if supervise != nil {
+				superviseMu.Lock()
+				if stopping {
+					superviseMu.Unlock()
+					// Shutdown already began; stop the newly started command inline.
+					supervise()
+					return ctx.Err()
+				}
 				superviseWG.Go(supervise)
+				superviseMu.Unlock()
 			}
 			return nil
 		},
@@ -222,12 +232,19 @@ func runPushed(ctx context.Context, cfg Config, port, metadataPort int) error {
 	if err := metaServer.Start(); err != nil {
 		return fmt.Errorf("starting metadata server: %w", err)
 	}
-	defer func() {
-		slog.Info("shutting down metadata server")
-		_ = metaServer.Stop(context.Background())
-	}()
 
 	<-ctx.Done()
+	// Stop the metadata server and wait for in-flight push callbacks before
+	// waiting on superviseWG so no callback can call superviseWG.Go concurrently
+	// with superviseWG.Wait.
+	slog.Info("shutting down metadata server")
+	stopCtx, cancel := context.WithTimeout(context.Background(), stopGracePeriod)
+	_ = metaServer.Stop(stopCtx)
+	cancel()
+
+	superviseMu.Lock()
+	stopping = true
+	superviseMu.Unlock()
 	superviseWG.Wait()
 	return nil
 }
@@ -301,6 +318,9 @@ func startTask(ctx context.Context, cfg Config, metaServer *metadata.Server, tas
 		}
 	}
 
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("starting task command %v: %w", cmdArgs, err)
 	}

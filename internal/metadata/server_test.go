@@ -400,31 +400,39 @@ func TestMetadataServer_PushRejectsConcurrentAndReconnectsAfterDisconnect(t *tes
 	cancel1()
 	<-req1Done
 
-	// 4. Reconnect with a new push for the same task; retry briefly until the
-	// server observes req1's disconnect and clears active.
-	req3Done := make(chan int, 1)
-	go func() {
+	waitActive := func(want bool) {
+		t.Helper()
 		deadline := time.Now().Add(5 * time.Second)
 		for time.Now().Before(deadline) {
-			resp, err := http.Post(url, "application/yaml", strings.NewReader(taskYAML))
-			if err != nil {
-				t.Errorf("reconnect POST: %v", err)
-				req3Done <- 0
+			srv.mu.RLock()
+			active := srv.taskJob != nil && srv.taskJob.active
+			srv.mu.RUnlock()
+			if active == want {
 				return
 			}
-			resp.Body.Close()
-			if resp.StatusCode == http.StatusConflict {
-				time.Sleep(10 * time.Millisecond)
-				continue
-			}
-			req3Done <- resp.StatusCode
+			time.Sleep(5 * time.Millisecond)
+		}
+		t.Fatalf("taskJob.active did not become %v", want)
+	}
+
+	// Wait for the server to observe req1's disconnect and release active.
+	waitActive(false)
+
+	// 4. Reconnect with a new push for the same task and confirm it is actively
+	// attached before releasing the in-progress job.
+	req3Done := make(chan int, 1)
+	go func() {
+		resp, err := http.Post(url, "application/yaml", strings.NewReader(taskYAML))
+		if err != nil {
+			t.Errorf("reconnect POST: %v", err)
+			req3Done <- 0
 			return
 		}
-		req3Done <- 0
+		resp.Body.Close()
+		req3Done <- resp.StatusCode
 	}()
 
-	// Give req3 a moment to attach, then let the in-progress job finish.
-	time.Sleep(50 * time.Millisecond)
+	waitActive(true)
 	close(release)
 
 	if code := <-req3Done; code != http.StatusOK {

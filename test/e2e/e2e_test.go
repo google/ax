@@ -915,7 +915,7 @@ spec:
     image: {{taskImage}}
   setup:
     commands:
-    - 'echo run >> "$AX_WORKSPACE/setup-runs.txt"; if [ "$AX_WORKSPACE" = "/workspace/slow" ]; then sleep 10; fi; echo done > "$AX_WORKSPACE/ready.txt"'
+    - 'echo run >> "$AX_WORKSPACE/setup-runs.txt"; if [ "$AX_WORKSPACE" = "/workspace/slow" ]; then sleep 15; fi; echo done > "$AX_WORKSPACE/ready.txt"'
 ---
 apiVersion: ax.io/v1alpha1
 kind: Task
@@ -1019,15 +1019,40 @@ func TestE2E_TaskPushEdgeCases(t *testing.T) {
 			"Workspace": ws, "Task": task, "Atespace": ns,
 		}))
 
-		// 1. First ResumeTask times out while the runner is still in sleep 10.
-		ctx1, cancel1 := context.WithTimeout(context.Background(), 4*time.Second)
+		// 1. Start the first ResumeTask in the background, wait until the setup
+		// command has actually started inside the runner (setup-runs.txt exists
+		// while sleep 15 is still running), then cancel the caller's context.
+		ctx1, cancel1 := context.WithCancel(context.Background())
 		defer cancel1()
-		_, err := env.AXClient.ResumeTask(ctx1, &v1alpha1.ResumeTaskRequest{Atespace: ns, Name: task})
-		if err == nil {
-			t.Fatalf("expected first ResumeTask to time out during slow setup")
+		resume1Err := make(chan error, 1)
+		go func() {
+			_, err := env.AXClient.ResumeTask(ctx1, &v1alpha1.ResumeTaskRequest{Atespace: ns, Name: task})
+			resume1Err <- err
+		}()
+
+		if err := poll(30*time.Second, 250*time.Millisecond, func() error {
+			select {
+			case rErr := <-resume1Err:
+				resume1Err <- rErr
+				t.Fatalf("first ResumeTask finished before setup-runs.txt was observed: %v", rErr)
+			default:
+			}
+			out, err := env.runAX(ns, "ssh", task, "--", "test", "-s", "/workspace/slow/setup-runs.txt")
+			if err != nil {
+				return fmt.Errorf("%w: %s", err, out)
+			}
+			return nil
+		}); err != nil {
+			t.Fatalf("setup command did not start in time: %v", err)
 		}
-		if code := status.Code(err); code != codes.DeadlineExceeded {
-			t.Fatalf("first ResumeTask error code = %v (%v), want DeadlineExceeded", code, err)
+
+		cancel1()
+		err := <-resume1Err
+		if err == nil {
+			t.Fatalf("expected first ResumeTask to fail after cancellation during slow setup")
+		}
+		if code := status.Code(err); code != codes.Canceled {
+			t.Fatalf("first ResumeTask error code = %v (%v), want Canceled", code, err)
 		}
 
 		// 2. Second ResumeTask reconnects to the in-progress setup and succeeds

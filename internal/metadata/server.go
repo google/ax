@@ -56,6 +56,8 @@ type Server struct {
 	onTask         func(*v1alpha1.Task, *v1alpha1.Workspace) error
 	setupJob       *pushJob
 	taskJob        *pushJob
+	stopped        bool
+	pushWG         sync.WaitGroup
 }
 
 // pushJob tracks an in-flight or completed push so concurrent requests for the
@@ -214,9 +216,11 @@ func (s *Server) Start() error {
 	return nil
 }
 
-// Stop gracefully stops the probe, guest, and metadata servers.
+// Stop gracefully stops the probe, guest, and metadata servers and waits for
+// any in-flight push callbacks to finish (bounded by ctx).
 func (s *Server) Stop(ctx context.Context) error {
 	s.mu.Lock()
+	s.stopped = true
 	cleanup := s.grpcCleanup
 	s.grpcCleanup = nil
 	s.mu.Unlock()
@@ -230,6 +234,18 @@ func (s *Server) Stop(ctx context.Context) error {
 	wg.Go(func() { probeErr = s.server.Shutdown(ctx) })
 	wg.Go(func() { metadataErr = s.metadataServer.Shutdown(ctx) })
 	wg.Wait()
+
+	// Wait for any detached push goroutines (e.g. whose HTTP caller dropped
+	// before Stop) so callers can safely tear down resources afterwards.
+	pushDone := make(chan struct{})
+	go func() {
+		s.pushWG.Wait()
+		close(pushDone)
+	}()
+	select {
+	case <-pushDone:
+	case <-ctx.Done():
+	}
 	return errors.Join(probeErr, metadataErr)
 }
 
@@ -362,6 +378,11 @@ func (s *Server) runOrAttachPush(
 	run func() error,
 ) {
 	s.mu.Lock()
+	if s.stopped {
+		s.mu.Unlock()
+		http.Error(w, "server is shutting down", http.StatusServiceUnavailable)
+		return
+	}
 	job, conflict := lookup()
 	if conflict != "" {
 		s.mu.Unlock()
@@ -389,8 +410,10 @@ func (s *Server) runOrAttachPush(
 			active: true,
 		}
 		store(job)
+		s.pushWG.Add(1)
 		s.mu.Unlock()
 		go func() {
+			defer s.pushWG.Done()
 			job.err = run()
 			close(job.done)
 		}()
@@ -433,9 +456,12 @@ func decodePush(r *http.Request, objs ...proto.Message) (int, error) {
 	// Go's HTTP/1.1 server only starts its background disconnect-detection read
 	// once the request body reaches EOF, and yaml.NewDecoder can stop before EOF.
 	// Without this, r.Context().Done() would not fire when a waiting caller drops.
-	data, err := io.ReadAll(io.LimitReader(r.Body, maxPushBytes))
+	data, err := io.ReadAll(io.LimitReader(r.Body, maxPushBytes+1))
 	if err != nil {
 		return 0, fmt.Errorf("reading push: %w", err)
+	}
+	if len(data) > maxPushBytes {
+		return 0, fmt.Errorf("push body exceeds %d bytes", maxPushBytes)
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	for i, obj := range objs {
