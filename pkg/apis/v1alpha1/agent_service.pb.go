@@ -1410,8 +1410,7 @@ type StreamEventsRequest struct {
 	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
 	// +k8s:required
 	SessionId string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	// Stream only the events with a greater seq. Sessions retain their most
-	// recent 10,000 events.
+	// Stream only the events with a greater seq.
 	SinceSeq      int64 `protobuf:"varint,3,opt,name=since_seq,json=sinceSeq,proto3" json:"since_seq,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

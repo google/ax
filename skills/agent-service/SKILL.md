@@ -40,7 +40,7 @@ agent's activity is published as **events**.
   - The stream does not end when the session is idle. It ends after the
     `STATUS_CLOSED` event, which is sent when the session is deleted.
   - To resume after a disconnect, pass the last `seq` received.
-  - A session retains its most recent 10,000 events.
+  - A session retains all its events.
   - A server is notified of the updates it makes itself, and reads the
     store every second for sessions another replica processes.
 - **`Cancel`:** interrupts the input the session is processing. The input
@@ -102,10 +102,8 @@ status RUNNING → input → agent events (thinking, output, …) → status COM
   (`SaveSession` returns `ErrConflict` otherwise).
   - A turn that finishes after `Cancel` is discarded.
   - So is the second of two replicas that ran the same turn.
-- **Turns:** a turn retries a model call that fails with `Unavailable`
-  (overloaded or 5xx) up to 5 times, with doubling backoff. The turn,
-  including its retries, is bounded by `DefaultTurnTimeout` (5 minutes);
-  past it, the input fails with `DeadlineExceeded`.
+- **Turns:** a turn makes one model call, with no retries and no timeout
+  of its own. A failed call fails the input; send it again to retry.
 - **Resume:** `Server.Resume`, called when ax-server starts, continues the
   sessions left `RUNNING`. The running input is in `last_result.input`, so
   the turn starts again from the history and that input.

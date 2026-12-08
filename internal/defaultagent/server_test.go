@@ -108,7 +108,6 @@ func newTestServerWithStore(t *testing.T, respond func(map[string]any) (int, str
 		GenerationConfig:  map[string]any{"max_output_tokens": 100.0},
 	}}
 	s := NewServer(agents, st, WithBaseURL("https://gemini.test"), WithHTTPClient(&http.Client{Transport: g}))
-	s.retryBackoff = time.Millisecond
 	t.Cleanup(s.wg.Wait)
 	return s, g, st
 }
@@ -340,7 +339,7 @@ func TestSend_GeminiErrors(t *testing.T) {
 	}{
 		{"quota", http.StatusTooManyRequests, `{"error": {"code": 429, "message": "Quota exceeded.", "status": "RESOURCE_EXHAUSTED"}}`, "ResourceExhausted: gemini: Quota exceeded."},
 		{"bad key", http.StatusForbidden, `{"error": {"message": "API key not valid."}}`, "PermissionDenied: gemini: API key not valid."},
-		{"server error after retries", http.StatusInternalServerError, `oops`, "Unavailable: gemini: oops"},
+		{"server error", http.StatusInternalServerError, `oops`, "Unavailable: gemini: oops"},
 		{"failed status", http.StatusOK, `{"status": "failed"}`, `Internal: gemini interaction stopped with status "failed"`},
 		{"requires action", http.StatusOK, `{"status": "requires_action"}`, `Internal: gemini interaction stopped with status "requires_action"`},
 	}
@@ -403,37 +402,6 @@ func TestCancel(t *testing.T) {
 	}
 	if got := g.requests()[0]["input"].([]any); len(got) != 1 {
 		t.Errorf("Gemini input after a canceled input = %v, want only the new input", got)
-	}
-}
-
-func TestSend_RetriesUnavailable(t *testing.T) {
-	var calls int
-	s, g := newTestServer(t, func(map[string]any) (int, string) {
-		calls++
-		if calls < 3 {
-			return http.StatusServiceUnavailable, `{"error": {"message": "High demand."}}`
-		}
-		return http.StatusOK, `{"status": "completed", "steps": []}`
-	})
-	sess := sendToEnd(t, s, send("Hi."))
-	if sess.GetLastResult().GetStatus() != v1alpha1.Status_STATUS_COMPLETED || len(g.requests()) != 3 {
-		t.Errorf("session = %v after %d calls, want COMPLETED after 3", sess, len(g.requests()))
-	}
-	// Errors other than Unavailable are not retried.
-	s, g = newTestServer(t, reply(http.StatusTooManyRequests, `{"error": {"message": "Quota exceeded."}}`))
-	sendToEnd(t, s, send("Hi."))
-	if len(g.requests()) != 1 {
-		t.Errorf("ResourceExhausted was called %d times, want 1", len(g.requests()))
-	}
-}
-
-func TestSend_TurnTimeout(t *testing.T) {
-	g := &fakeGemini{t: t, respond: reply(http.StatusOK, `{"status": "completed"}`), block: make(chan struct{})}
-	agents := staticResolver{"default/bot": {Model: "gemini-test", APIKey: "key-1"}}
-	s := NewServer(agents, memory.NewStore(), WithBaseURL("https://gemini.test"), WithHTTPClient(&http.Client{Transport: g}), WithTurnTimeout(10*time.Millisecond))
-	sess := sendToEnd(t, s, send("Hi."))
-	if res := sess.GetLastResult(); res.GetStatus() != v1alpha1.Status_STATUS_FAILED || !strings.HasPrefix(res.GetError(), "DeadlineExceeded") {
-		t.Errorf("session = %v, want a FAILED result with DeadlineExceeded", sess)
 	}
 }
 
@@ -699,16 +667,6 @@ func TestStreamEvents_Errors(t *testing.T) {
 		if err := s.StreamEvents(tt.req, stream); status.Code(err) != tt.want {
 			t.Errorf("%s: error = %v, want %v", tt.name, err, tt.want)
 		}
-	}
-}
-
-func TestRetainedEvents(t *testing.T) {
-	rec := &store.SessionRecord{Session: &v1alpha1.Session{}}
-	for range maxEvents + 5 {
-		publish(rec, nil, &v1alpha1.Event{Type: &v1alpha1.Event_Output{Output: &v1alpha1.OutputEvent{}}})
-	}
-	if n, first, last := len(rec.Events), rec.Events[0].GetSeq(), rec.Events[len(rec.Events)-1].GetSeq(); n != maxEvents || first != 6 || last != maxEvents+5 {
-		t.Errorf("retained %d events with seq %d to %d, want %d with seq 6 to %d", n, first, last, maxEvents, maxEvents+5)
 	}
 }
 

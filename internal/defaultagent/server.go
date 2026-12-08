@@ -58,14 +58,10 @@ import (
 type Server struct {
 	v1alpha1.UnimplementedAgentServiceServer
 
-	agents      AgentResolver
-	sessions    store.Store
-	gemini      *geminiClient
-	now         func() time.Time
-	turnTimeout time.Duration
-	// retryBackoff is the wait before the first retry of a model call that
-	// failed with Unavailable; it doubles with every retry.
-	retryBackoff time.Duration
+	agents   AgentResolver
+	sessions store.Store
+	gemini   *geminiClient
+	now      func() time.Time
 
 	// pollInterval is how often StreamEvents reads a session it was not
 	// notified about, which another replica may be processing.
@@ -80,28 +76,11 @@ type Server struct {
 	wg       sync.WaitGroup
 }
 
-// DefaultTurnTimeout bounds a model turn, including its retries, so that an
-// input whose model call never returns fails instead of staying RUNNING.
-const DefaultTurnTimeout = 5 * time.Minute
-
-const (
-	// maxAttempts is how many times a turn calls the model when it is
-	// Unavailable, for example overloaded.
-	maxAttempts = 5
-	// maxInputBytes bounds the text of SendRequest.input.
-	maxInputBytes = 1 << 20
-	// maxEvents is how many of its most recent events a session retains.
-	maxEvents = 10000
-)
+// maxInputBytes bounds the text of SendRequest.input.
+const maxInputBytes = 1 << 20
 
 // Option configures a Server.
 type Option func(*Server)
-
-// WithTurnTimeout sets how long a model turn may take before its input
-// fails. The default is DefaultTurnTimeout.
-func WithTurnTimeout(d time.Duration) Option {
-	return func(s *Server) { s.turnTimeout = d }
-}
 
 // WithBaseURL sets the Gemini API endpoint. The default is DefaultBaseURL.
 func WithBaseURL(url string) Option {
@@ -122,8 +101,6 @@ func NewServer(agents AgentResolver, sessions store.Store, opts ...Option) *Serv
 		sessions:     sessions,
 		gemini:       &geminiClient{baseURL: DefaultBaseURL, http: http.DefaultClient},
 		now:          time.Now,
-		turnTimeout:  DefaultTurnTimeout,
-		retryBackoff: 2 * time.Second,
 		pollInterval: time.Second,
 		watchers:     map[string]map[chan struct{}]bool{},
 		running:      map[string]context.CancelFunc{},
@@ -271,8 +248,7 @@ func finish(rec *store.SessionRecord, now *timestamppb.Timestamp, ev *v1alpha1.S
 	publish(rec, now, &v1alpha1.Event{Type: &v1alpha1.Event_Status{Status: &v1alpha1.StatusEvent{Status: v1alpha1.Status_STATUS_IDLE}}})
 }
 
-// publish adds ev to the session's events with the next seq, and drops the
-// oldest events beyond maxEvents.
+// publish adds ev to the session's events with the next seq.
 func publish(rec *store.SessionRecord, now *timestamppb.Timestamp, ev *v1alpha1.Event) {
 	ev.Seq = 1
 	if n := len(rec.Events); n > 0 {
@@ -280,9 +256,6 @@ func publish(rec *store.SessionRecord, now *timestamppb.Timestamp, ev *v1alpha1.
 	}
 	ev.Time = now
 	rec.Events = append(rec.Events, ev)
-	if n := len(rec.Events); n > maxEvents {
-		rec.Events = rec.Events[n-maxEvents:]
-	}
 	rec.Session.UpdateTime = now
 }
 
@@ -525,9 +498,7 @@ func (s *Server) process(ctx context.Context, atespace, id string) {
 	if rec.Session.GetStatus() != v1alpha1.Status_STATUS_RUNNING {
 		return
 	}
-	turnCtx, cancel := context.WithTimeout(ctx, s.turnTimeout)
-	res, err := s.turn(turnCtx, rec)
-	cancel()
+	res, err := s.turn(ctx, rec)
 	if ctx.Err() != nil {
 		return // canceled; Cancel recorded it
 	}
@@ -599,8 +570,7 @@ func record(rec *store.SessionRecord, now *timestamppb.Timestamp, res *geminiRes
 	return nil
 }
 
-// turn calls the model on the session's conversation followed by its input,
-// retrying with backoff while the model is Unavailable.
+// turn calls the model on the session's conversation followed by its input.
 func (s *Server) turn(ctx context.Context, rec *store.SessionRecord) (*geminiResult, error) {
 	agent, err := s.agents.ResolveAgent(ctx, rec.Session.GetAgent().GetAtespace(), rec.Session.GetAgent().GetName())
 	if err != nil {
@@ -613,17 +583,5 @@ func (s *Server) turn(ctx context.Context, rec *store.SessionRecord) (*geminiRes
 		input:             append(rec.History.AsSlice(), userInput(rec.Session.GetLastResult().GetInput())),
 		generationConfig:  agent.GenerationConfig,
 	}
-	backoff := s.retryBackoff
-	for attempt := 1; ; attempt++ {
-		res, err := s.gemini.create(ctx, req)
-		if status.Code(err) != codes.Unavailable || attempt == maxAttempts {
-			return res, err
-		}
-		select {
-		case <-ctx.Done():
-			return nil, err
-		case <-time.After(backoff):
-		}
-		backoff *= 2
-	}
+	return s.gemini.create(ctx, req)
 }

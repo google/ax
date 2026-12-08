@@ -288,8 +288,7 @@ message StreamEventsRequest {
   string atespace = 1;
   // +k8s:required
   string session_id = 2;
-  // Stream only the events with a greater seq. Sessions retain their most
-  // recent 10,000 events.
+  // Stream only the events with a greater seq.
   int64 since_seq = 3;
 }
 
