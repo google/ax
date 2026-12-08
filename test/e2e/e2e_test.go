@@ -904,3 +904,168 @@ func TestE2E_LauncherDoneAcrossSuspendResume(t *testing.T) {
 		})
 	}
 }
+
+const slowPushManifest = `apiVersion: ax.io/v1alpha1
+kind: Workspace
+metadata:
+  name: {{.Workspace}}
+  atespace: {{.Atespace}}
+spec:
+  profile:
+    image: {{taskImage}}
+  setup:
+    commands:
+    - 'echo run >> "$AX_WORKSPACE/setup-runs.txt"; if [ "$AX_WORKSPACE" = "/workspace/slow" ]; then sleep 10; fi; echo done > "$AX_WORKSPACE/ready.txt"'
+---
+apiVersion: ax.io/v1alpha1
+kind: Task
+metadata:
+  name: {{.Task}}
+  atespace: {{.Atespace}}
+spec:
+  profile:
+    image: {{taskImage}}
+  debug: true
+  workspace:
+    name: {{.Workspace}}
+    path: /workspace/slow
+`
+
+const failingSetupWorkspaceManifest = `apiVersion: ax.io/v1alpha1
+kind: Workspace
+metadata:
+  name: {{.Workspace}}
+  atespace: {{.Atespace}}
+spec:
+  profile:
+    image: {{taskImage}}
+  setup:
+    commands:
+    - 'echo e2e-setup-boom >&2; exit 7'
+`
+
+const badCommandTaskManifest = `apiVersion: ax.io/v1alpha1
+kind: Task
+metadata:
+  name: {{.Task}}
+  atespace: {{.Atespace}}
+spec:
+  profile:
+    image: {{taskImage}}
+  commands: ["ax-no-such-command"]
+`
+
+// TestE2E_TaskPushEdgeCases verifies edge cases of the synchronous runner push
+// protocol end-to-end through ax-server, atenet-router, and ax-runner:
+//   - A failing Workspace setup returns HTTP 500 directly from the setup push
+//     and marks the Workspace Failed with the runner's reason.
+//   - A Task whose command cannot be started fails ResumeTask directly with
+//     the runner's reason.
+//   - A ResumeTask that times out mid-setup disconnects cleanly while the
+//     runner finishes setup in the background; a second ResumeTask reconnects
+//     to the in-progress setup without re-running it, and a third returns the
+//     completed outcome immediately.
+func TestE2E_TaskPushEdgeCases(t *testing.T) {
+	ns := defaultAtespace
+
+	t.Run("setup failure", func(t *testing.T) {
+		ws := uniqueName("ws-fail")
+		env.deleteOnCleanup(t, ns, "workspace", ws)
+
+		manifest := renderYAML(t, failingSetupWorkspaceManifest, map[string]string{
+			"Workspace": ws, "Atespace": ns,
+		})
+		out, err := env.runAX(ns, "apply", "-f", writeManifest(t, manifest))
+		if err == nil {
+			t.Fatalf("expected apply of failing workspace to fail, got success:\n%s", out)
+		}
+		assertContains(t, "failed workspace apply output", out, "e2e-setup-boom")
+
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		got, err := env.AXClient.GetWorkspace(ctx, &v1alpha1.GetWorkspaceRequest{Atespace: ns, Name: ws})
+		if err != nil {
+			t.Fatalf("GetWorkspace(%s): %v", ws, err)
+		}
+		if got.GetStatus().GetPhase() != v1alpha1.WorkspacePhaseFailed {
+			t.Fatalf("Workspace phase = %q, want %q", got.GetStatus().GetPhase(), v1alpha1.WorkspacePhaseFailed)
+		}
+	})
+
+	t.Run("command start failure", func(t *testing.T) {
+		task := uniqueName("task-bad-cmd")
+		env.deleteOnCleanup(t, ns, "task", task)
+
+		env.apply(t, ns, renderYAML(t, badCommandTaskManifest, map[string]string{
+			"Task": task, "Atespace": ns,
+		}))
+
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		_, err := env.AXClient.ResumeTask(ctx, &v1alpha1.ResumeTaskRequest{Atespace: ns, Name: task})
+		if err == nil {
+			t.Fatalf("expected ResumeTask with nonexistent command to fail")
+		}
+		assertContains(t, "ResumeTask error", err.Error(), "ax-no-such-command")
+	})
+
+	t.Run("disconnect and reconnect to in-progress setup", func(t *testing.T) {
+		ws := uniqueName("ws-slow")
+		task := uniqueName("task-slow")
+		env.deleteOnCleanup(t, ns, "workspace", ws)
+		env.deleteOnCleanup(t, ns, "task", task)
+
+		env.apply(t, ns, renderYAML(t, slowPushManifest, map[string]string{
+			"Workspace": ws, "Task": task, "Atespace": ns,
+		}))
+
+		// 1. First ResumeTask times out while the runner is still in sleep 10.
+		ctx1, cancel1 := context.WithTimeout(context.Background(), 4*time.Second)
+		defer cancel1()
+		_, err := env.AXClient.ResumeTask(ctx1, &v1alpha1.ResumeTaskRequest{Atespace: ns, Name: task})
+		if err == nil {
+			t.Fatalf("expected first ResumeTask to time out during slow setup")
+		}
+		if code := status.Code(err); code != codes.DeadlineExceeded {
+			t.Fatalf("first ResumeTask error code = %v (%v), want DeadlineExceeded", code, err)
+		}
+
+		// 2. Second ResumeTask reconnects to the in-progress setup and succeeds
+		// once it finishes. Retry briefly if the runner is still draining the
+		// previous connection's FIN.
+		var resumed *v1alpha1.Task
+		if err := poll(60*time.Second, 250*time.Millisecond, func() error {
+			ctx2, cancel2 := context.WithTimeout(context.Background(), 45*time.Second)
+			defer cancel2()
+			tOut, rErr := env.AXClient.ResumeTask(ctx2, &v1alpha1.ResumeTaskRequest{Atespace: ns, Name: task})
+			if rErr != nil {
+				if strings.Contains(rErr.Error(), "push already in progress") {
+					return rErr
+				}
+				t.Fatalf("second ResumeTask failed unexpectedly: %v", rErr)
+			}
+			resumed = tOut
+			return nil
+		}); err != nil {
+			t.Fatalf("second ResumeTask did not reconnect: %v", err)
+		}
+		assertCondition(t, resumed, "WorkspaceReady", "True", v1alpha1.ReasonSetupComplete)
+
+		// 3. Third ResumeTask returns immediately with the cached outcome.
+		ctx3, cancel3 := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel3()
+		resumedAgain, err := env.AXClient.ResumeTask(ctx3, &v1alpha1.ResumeTaskRequest{Atespace: ns, Name: task})
+		if err != nil {
+			t.Fatalf("third ResumeTask failed: %v", err)
+		}
+		assertCondition(t, resumedAgain, "WorkspaceReady", "True", v1alpha1.ReasonSetupComplete)
+
+		// 4. Verify the setup ran exactly once and finished cleanly.
+		out := env.ssh(t, ns, task, "cat /workspace/slow/ready.txt && wc -l < /workspace/slow/setup-runs.txt")
+		assertContains(t, "slow setup verification", out, "done")
+		runs := strings.Count(env.ssh(t, ns, task, "cat /workspace/slow/setup-runs.txt"), "run")
+		if runs != 1 {
+			t.Fatalf("setup ran %d times across timeout/reconnect, want 1", runs)
+		}
+	})
+}
