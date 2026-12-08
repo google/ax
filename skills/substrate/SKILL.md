@@ -135,14 +135,18 @@ instead. No mocking library is in `go.mod`.
 - Actors come from shared profile templates, so the runner learns its work
   by push: after `ResumeActor`, ax-server POSTs the Task (and its Workspace)
   to `v1alpha1.RunnerTaskPath`, or a Workspace to a setup actor at
-  `v1alpha1.RunnerSetupPath`, on port 80, then polls
-  `/readyz?check=workspace` (`internal/controller/actorhttp.go`), for a task
-  on every resume. The requests go through `atenet-router`, the only way into
-  an actor (`--router-url`, `ate-target-actor` header). The runner never
-  calls ax-server. `Resume` fails with a transient error when the runner does
-  not accept the push within `WorkspaceReadyTimeout`, and with a permanent
-  one when the runner refuses the task or reports a failure
-  for a task whose workspace is already set up.
+  `v1alpha1.RunnerSetupPath`, on port 80 (`internal/controller/actorhttp.go`),
+  for a task on every resume. The push blocks until workspace setup finishes
+  and (for a task) its command has started, replying `200` on success, `500`
+  with the reason on failure, `409` on conflict or a concurrent active push,
+  and `400` on a bad body; if a client disconnects mid-setup, a later push
+  for the same object reconnects to the in-progress work. The requests go
+  through `atenet-router`, the only way into an actor (`--router-url`,
+  `ate-target-actor` header). The runner never calls ax-server. `Resume`
+  fails with a transient `DeadlineExceeded` error when the push does not
+  finish within `WorkspaceReadyTimeout` (5m default), and with a permanent
+  one when the runner refuses the task or reports a `500` failure for a task
+  whose workspace is already set up.
 - `status.actorUid` is read live by `setActorStatus` in
   `internal/server/server.go` and cleared by `storedStatus` (same file) before writes.
   It changes when Substrate recreates the actor and is empty when the actor
@@ -167,9 +171,10 @@ instead. No mocking library is in `go.mod`.
   name (`runner/env.go`). It sets no API key variable, because tools choose a
   provider by which key is set: a task sets its own placeholders in
   `spec.env`. A Gateway's spec is never passed into the sandbox.
-- Readiness: Substrate and the task manager probe the runner on port 80
-  (`/healthz`, `/readyz?check=workspace`, served by `internal/metadata`);
-  `/readyz` is 503 until all workspaces are materialized (`docs/sandbox.md`).
+- Readiness: Substrate probes the runner on port 80 (`/healthz`, `/readyz`,
+  served by `internal/metadata`); `/readyz` is 503 until a static runner's
+  workspace is materialized, or 200 immediately when waiting for a push
+  (`docs/sandbox.md`, `docs/runner.md`).
 - Workspace snapshot tags: `SuspendActor` defaults to asynchronous snapshot
   upload, whereas `CreateTag` requires the source actor's snapshot to be
   recorded, so `WorkspaceManager` suspends setup actors with
