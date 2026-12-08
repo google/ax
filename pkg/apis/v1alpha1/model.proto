@@ -48,6 +48,8 @@ message ModelRef {
   // +k8s:required
   // +k8s:format=k8s-short-name
   string name = 1;
+  // Held for atespace. https://github.com/google/ax/issues/598
+  reserved 2;
 }
 
 // --- RPC Request & Response Messages ---

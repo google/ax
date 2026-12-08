@@ -565,9 +565,9 @@ const file_pkg_apis_v1alpha1_model_proto_rawDesc = "" +
 	"parameters\"4\n" +
 	"\fSecretKeyRef\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
-	"\x03key\x18\x02 \x01(\tR\x03key\"\x1e\n" +
+	"\x03key\x18\x02 \x01(\tR\x03key\"$\n" +
 	"\bModelRef\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\"A\n" +
+	"\x04name\x18\x01 \x01(\tR\x04nameJ\x04\b\x02\x10\x03\"A\n" +
 	"\x0fGetModelRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"k\n" +
