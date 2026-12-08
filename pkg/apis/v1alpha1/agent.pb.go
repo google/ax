@@ -40,9 +40,10 @@ const (
 // through. metadata.name is the agent's slug, unique
 // within its atespace.
 //
+// Agents are immutable once created.
+//
 // Agents are served by ax-server and stored in its store; AX does not create
-// any Kubernetes object for them. An Agent is only stored for now; it does not
-// start Tasks yet.
+// any Kubernetes object for them.
 type Agent struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	ApiVersion string                 `protobuf:"bytes,1,opt,name=api_version,json=apiVersion,proto3" json:"api_version,omitempty"`
@@ -124,12 +125,11 @@ type AgentSpec struct {
 	//
 	// +k8s:optional
 	Workspace *WorkspaceRef `protobuf:"bytes,3,opt,name=workspace,proto3" json:"workspace,omitempty"`
-	// Model the agent uses, configured inline with the same fields as a Model's
-	// spec.
+	// Model the agent uses: a Model in the agent's atespace. It need not exist
+	// when the Agent is created; it is read each time the agent runs.
 	//
 	// +k8s:required
-	// +k8s:customValidation # provider and model are set
-	Model *ModelSpec `protobuf:"bytes,4,opt,name=model,proto3" json:"model,omitempty"`
+	Model *ModelRef `protobuf:"bytes,4,opt,name=model,proto3" json:"model,omitempty"`
 	// Gateway whose rules allow the agent's external network traffic, in the
 	// agent's atespace. An agent without a gateway has no external network
 	// access.
@@ -195,7 +195,7 @@ func (x *AgentSpec) GetWorkspace() *WorkspaceRef {
 	return nil
 }
 
-func (x *AgentSpec) GetModel() *ModelSpec {
+func (x *AgentSpec) GetModel() *ModelRef {
 	if x != nil {
 		return x.Model
 	}
@@ -548,12 +548,12 @@ const file_pkg_apis_v1alpha1_agent_proto_rawDesc = "" +
 	"apiVersion\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x123\n" +
 	"\bmetadata\x18\x03 \x01(\v2\x17.ax.v1alpha1.ObjectMetaR\bmetadata\x12*\n" +
-	"\x04spec\x18\x04 \x01(\v2\x16.ax.v1alpha1.AgentSpecR\x04spec\"\x86\x02\n" +
+	"\x04spec\x18\x04 \x01(\v2\x16.ax.v1alpha1.AgentSpecR\x04spec\"\x85\x02\n" +
 	"\tAgentSpec\x12!\n" +
 	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x127\n" +
-	"\tworkspace\x18\x03 \x01(\v2\x19.ax.v1alpha1.WorkspaceRefR\tworkspace\x12,\n" +
-	"\x05model\x18\x04 \x01(\v2\x16.ax.v1alpha1.ModelSpecR\x05model\x121\n" +
+	"\tworkspace\x18\x03 \x01(\v2\x19.ax.v1alpha1.WorkspaceRefR\tworkspace\x12+\n" +
+	"\x05model\x18\x04 \x01(\v2\x15.ax.v1alpha1.ModelRefR\x05model\x121\n" +
 	"\agateway\x18\x05 \x01(\v2\x17.ax.v1alpha1.GatewayRefR\agateway\x12\x1a\n" +
 	"\bprotocol\x18\x06 \x01(\tR\bprotocol\":\n" +
 	"\bAgentRef\x12\x12\n" +
@@ -600,14 +600,14 @@ var file_pkg_apis_v1alpha1_agent_proto_goTypes = []any{
 	(*DeleteAgentRequest)(nil), // 7: ax.v1alpha1.DeleteAgentRequest
 	(*ObjectMeta)(nil),         // 8: ax.v1alpha1.ObjectMeta
 	(*WorkspaceRef)(nil),       // 9: ax.v1alpha1.WorkspaceRef
-	(*ModelSpec)(nil),          // 10: ax.v1alpha1.ModelSpec
+	(*ModelRef)(nil),           // 10: ax.v1alpha1.ModelRef
 	(*GatewayRef)(nil),         // 11: ax.v1alpha1.GatewayRef
 }
 var file_pkg_apis_v1alpha1_agent_proto_depIdxs = []int32{
 	8,  // 0: ax.v1alpha1.Agent.metadata:type_name -> ax.v1alpha1.ObjectMeta
 	1,  // 1: ax.v1alpha1.Agent.spec:type_name -> ax.v1alpha1.AgentSpec
 	9,  // 2: ax.v1alpha1.AgentSpec.workspace:type_name -> ax.v1alpha1.WorkspaceRef
-	10, // 3: ax.v1alpha1.AgentSpec.model:type_name -> ax.v1alpha1.ModelSpec
+	10, // 3: ax.v1alpha1.AgentSpec.model:type_name -> ax.v1alpha1.ModelRef
 	11, // 4: ax.v1alpha1.AgentSpec.gateway:type_name -> ax.v1alpha1.GatewayRef
 	0,  // 5: ax.v1alpha1.ListAgentsResponse.agents:type_name -> ax.v1alpha1.Agent
 	0,  // 6: ax.v1alpha1.CreateAgentRequest.agent:type_name -> ax.v1alpha1.Agent

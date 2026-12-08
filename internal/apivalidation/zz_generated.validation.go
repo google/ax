@@ -148,7 +148,7 @@ func Validate_AgentSpec(
 	{ // field v1alpha1.AgentSpec.Model
 		fn := func(
 			fldPath *field.Path,
-			obj, oldObj *v1alpha1.ModelSpec,
+			obj, oldObj *v1alpha1.ModelRef,
 			oldValueCorrelated bool) (errs field.ErrorList) {
 			// don't revalidate unchanged data
 			if oldValueCorrelated && op.Type == operation.Update {
@@ -165,14 +165,12 @@ func Validate_AgentSpec(
 			if earlyReturn {
 				return // do not proceed
 			}
-			// custom validation
-			if e := ValidateCustom_AgentSpec_Model(ctx, op, fldPath, obj, oldObj); len(e) != 0 {
-				errs = append(errs, e...)
-			}
+			// call the type's validation function
+			errs = append(errs, Validate_ModelRef(ctx, op, fldPath, obj, oldObj)...)
 			return
 		}
 		oldVal := safe.Field(oldObj,
-			func(oldObj *v1alpha1.AgentSpec) *v1alpha1.ModelSpec {
+			func(oldObj *v1alpha1.AgentSpec) *v1alpha1.ModelRef {
 				return oldObj.Model
 			})
 		errs = append(errs, fn(fldPath.Child("model"), obj.Model, oldVal, oldObj != nil)...)
@@ -1226,6 +1224,47 @@ func Validate_Model(
 	}
 
 	// field v1alpha1.Model.Spec has no validation
+	return errs
+}
+
+// Validate_ModelRef validates an instance of ModelRef according
+// to declarative validation rules in the API schema.
+func Validate_ModelRef(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.ModelRef) (errs field.ErrorList) {
+
+	{ // field v1alpha1.ModelRef.Name
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			if e := validate.ShortName(ctx, op, fldPath, obj, oldObj); len(e) != 0 {
+				errs = append(errs, e...)
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.ModelRef) *string {
+				return &oldObj.Name
+			})
+		errs = append(errs, fn(fldPath.Child("name"), &obj.Name, oldVal, oldObj != nil)...)
+	}
+
 	return errs
 }
 

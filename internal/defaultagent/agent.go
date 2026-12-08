@@ -72,13 +72,26 @@ func (r *StoreResolver) ResolveAgent(ctx context.Context, atespace, name string)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "getting agent %q: %v", name, err)
 	}
-	return r.fromModelSpec(ctx, atespace, fmt.Sprintf("agent %q", name), a.GetSpec().GetModel())
+	who := fmt.Sprintf("agent %q", name)
+	modelName := a.GetSpec().GetModel().GetName()
+	m, err := r.Store.GetModel(ctx, atespace, modelName)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, status.Errorf(codes.FailedPrecondition, "%s: model %q not found in atespace %q", who, modelName, atespace)
+	}
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "%s: getting model %q: %v", who, modelName, err)
+	}
+	if m.GetSpec().GetModel() == "" {
+		return nil, status.Errorf(codes.FailedPrecondition, "%s: model %q does not name a model", who, modelName)
+	}
+	return r.fromModelSpec(ctx, atespace, who, m.GetSpec())
 }
 
 // fromModelSpec builds the agent that spec configures; who names it in
 // errors.
 func (r *StoreResolver) fromModelSpec(ctx context.Context, atespace, who string, spec *v1alpha1.ModelSpec) (*Agent, error) {
-	if p := spec.GetProvider(); p != model.ProviderGoogle {
+	// An empty provider is Google, as everywhere else in AX.
+	if p := spec.GetProvider(); p != "" && p != model.ProviderGoogle {
 		return nil, status.Errorf(codes.FailedPrecondition, "%s: model provider %q is not supported, only %q", who, p, model.ProviderGoogle)
 	}
 	secretName, secretKey := model.DefaultSecretName, model.DefaultSecretKey

@@ -31,7 +31,7 @@ func validAgent() *v1alpha1.Agent {
 			DisplayName: "Review Bot",
 			Description: "Reviews pull requests.",
 			Workspace:   &v1alpha1.WorkspaceRef{Name: "repo"},
-			Model:       &v1alpha1.ModelSpec{Provider: "google", Model: "gemini-3.8-flash"},
+			Model:       &v1alpha1.ModelRef{Name: "gemini-flash"},
 			Gateway:     &v1alpha1.GatewayRef{Name: "review-bot-gw"},
 		},
 	}
@@ -73,8 +73,9 @@ func TestValidateAgent(t *testing.T) {
 		{name: "no workspace", mutate: func(s *v1alpha1.AgentSpec) { s.Workspace = nil }},
 		{name: "empty workspace name", mutate: func(s *v1alpha1.AgentSpec) { s.Workspace.Name = "" }, wantErr: "spec.workspace.name"},
 		{name: "relative workspace path", mutate: func(s *v1alpha1.AgentSpec) { s.Workspace.Path = "src" }, wantErr: "spec.workspace.path"},
-		{name: "missing model provider", mutate: func(s *v1alpha1.AgentSpec) { s.Model.Provider = "" }, wantErr: "spec.model.provider"},
-		{name: "missing model name", mutate: func(s *v1alpha1.AgentSpec) { s.Model.Model = "" }, wantErr: "spec.model.model"},
+		{name: "missing model", mutate: func(s *v1alpha1.AgentSpec) { s.Model = nil }, wantErr: "spec.model"},
+		{name: "empty model name", mutate: func(s *v1alpha1.AgentSpec) { s.Model.Name = "" }, wantErr: "spec.model.name"},
+		{name: "invalid model name", mutate: func(s *v1alpha1.AgentSpec) { s.Model.Name = "Not_Valid" }, wantErr: "spec.model.name"},
 		{name: "invalid gateway name", mutate: func(s *v1alpha1.AgentSpec) { s.Gateway.Name = "" }, wantErr: "spec.gateway.name"},
 	}
 	for _, tt := range tests {

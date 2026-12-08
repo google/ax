@@ -13,9 +13,9 @@
 # limitations under the License.
 
 # An Agent served by ax-server's built-in default agent over AgentService,
-# with the Gateway its traffic goes through.
+# with the Model it uses and the Gateway its traffic goes through.
 #
-# Create the Secret with the Gemini API key first; the Agent and the Gateway
+# Create the Secret with the Gemini API key first; the Model and the Gateway
 # read it:
 #
 #   kubectl create secret generic gemini-api-secret \
@@ -69,6 +69,22 @@ spec:
               credentialUri: "ate-secret://k8s.io/default/default/gemini-api-secret/GEMINI_API_KEY"
 ---
 apiVersion: ax.io/v1alpha1
+kind: Model
+metadata:
+  name: test-agent-model
+  atespace: default
+spec:
+  provider: google
+  model: gemini-4-hydrogen
+  secretKey:
+    name: gemini-api-secret
+    key: GEMINI_API_KEY
+  parameters:
+    systemInstruction: You are a terse assistant. Answer in one sentence.
+    # Return readable summaries of the model's thoughts as thinking events.
+    thinkingSummaries: auto
+---
+apiVersion: ax.io/v1alpha1
 kind: Agent
 metadata:
   name: test-agent
@@ -77,14 +93,6 @@ spec:
   displayName: Test Agent
   description: Answers questions in one sentence.
   model:
-    provider: google
-    model: gemini-4-hydrogen
-    secretKey:
-      name: gemini-api-secret
-      key: GEMINI_API_KEY
-    parameters:
-      systemInstruction: You are a terse assistant. Answer in one sentence.
-      # Return readable summaries of the model's thoughts as thinking events.
-      thinkingSummaries: auto
+    name: test-agent-model
   gateway:
     name: test-agent-gw

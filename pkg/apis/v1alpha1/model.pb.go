@@ -227,6 +227,53 @@ func (x *SecretKeyRef) GetKey() string {
 	return ""
 }
 
+// ModelRef refers to a Model in the referrer's atespace.
+type ModelRef struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// +k8s:required
+	// +k8s:format=k8s-short-name
+	Name          string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ModelRef) Reset() {
+	*x = ModelRef{}
+	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ModelRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ModelRef) ProtoMessage() {}
+
+func (x *ModelRef) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ModelRef.ProtoReflect.Descriptor instead.
+func (*ModelRef) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_model_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ModelRef) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 // Models
 type GetModelRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -238,7 +285,7 @@ type GetModelRequest struct {
 
 func (x *GetModelRequest) Reset() {
 	*x = GetModelRequest{}
-	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[3]
+	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -250,7 +297,7 @@ func (x *GetModelRequest) String() string {
 func (*GetModelRequest) ProtoMessage() {}
 
 func (x *GetModelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[3]
+	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -263,7 +310,7 @@ func (x *GetModelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetModelRequest.ProtoReflect.Descriptor instead.
 func (*GetModelRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_model_proto_rawDescGZIP(), []int{3}
+	return file_pkg_apis_v1alpha1_model_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetModelRequest) GetAtespace() string {
@@ -298,7 +345,7 @@ type ListModelsRequest struct {
 
 func (x *ListModelsRequest) Reset() {
 	*x = ListModelsRequest{}
-	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[4]
+	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -310,7 +357,7 @@ func (x *ListModelsRequest) String() string {
 func (*ListModelsRequest) ProtoMessage() {}
 
 func (x *ListModelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[4]
+	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -323,7 +370,7 @@ func (x *ListModelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListModelsRequest.ProtoReflect.Descriptor instead.
 func (*ListModelsRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_model_proto_rawDescGZIP(), []int{4}
+	return file_pkg_apis_v1alpha1_model_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListModelsRequest) GetAtespace() string {
@@ -358,7 +405,7 @@ type ListModelsResponse struct {
 
 func (x *ListModelsResponse) Reset() {
 	*x = ListModelsResponse{}
-	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[5]
+	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -370,7 +417,7 @@ func (x *ListModelsResponse) String() string {
 func (*ListModelsResponse) ProtoMessage() {}
 
 func (x *ListModelsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[5]
+	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -383,7 +430,7 @@ func (x *ListModelsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListModelsResponse.ProtoReflect.Descriptor instead.
 func (*ListModelsResponse) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_model_proto_rawDescGZIP(), []int{5}
+	return file_pkg_apis_v1alpha1_model_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListModelsResponse) GetModels() []*Model {
@@ -410,7 +457,7 @@ type UpdateModelRequest struct {
 
 func (x *UpdateModelRequest) Reset() {
 	*x = UpdateModelRequest{}
-	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[6]
+	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -422,7 +469,7 @@ func (x *UpdateModelRequest) String() string {
 func (*UpdateModelRequest) ProtoMessage() {}
 
 func (x *UpdateModelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[6]
+	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -435,7 +482,7 @@ func (x *UpdateModelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateModelRequest.ProtoReflect.Descriptor instead.
 func (*UpdateModelRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_model_proto_rawDescGZIP(), []int{6}
+	return file_pkg_apis_v1alpha1_model_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *UpdateModelRequest) GetModel() *Model {
@@ -455,7 +502,7 @@ type DeleteModelRequest struct {
 
 func (x *DeleteModelRequest) Reset() {
 	*x = DeleteModelRequest{}
-	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[7]
+	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -467,7 +514,7 @@ func (x *DeleteModelRequest) String() string {
 func (*DeleteModelRequest) ProtoMessage() {}
 
 func (x *DeleteModelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[7]
+	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -480,7 +527,7 @@ func (x *DeleteModelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteModelRequest.ProtoReflect.Descriptor instead.
 func (*DeleteModelRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_model_proto_rawDescGZIP(), []int{7}
+	return file_pkg_apis_v1alpha1_model_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *DeleteModelRequest) GetAtespace() string {
@@ -518,7 +565,9 @@ const file_pkg_apis_v1alpha1_model_proto_rawDesc = "" +
 	"parameters\"4\n" +
 	"\fSecretKeyRef\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
-	"\x03key\x18\x02 \x01(\tR\x03key\"A\n" +
+	"\x03key\x18\x02 \x01(\tR\x03key\"\x1e\n" +
+	"\bModelRef\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\"A\n" +
 	"\x0fGetModelRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"k\n" +
@@ -548,31 +597,32 @@ func file_pkg_apis_v1alpha1_model_proto_rawDescGZIP() []byte {
 	return file_pkg_apis_v1alpha1_model_proto_rawDescData
 }
 
-var file_pkg_apis_v1alpha1_model_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_pkg_apis_v1alpha1_model_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_pkg_apis_v1alpha1_model_proto_goTypes = []any{
 	(*Model)(nil),              // 0: ax.v1alpha1.Model
 	(*ModelSpec)(nil),          // 1: ax.v1alpha1.ModelSpec
 	(*SecretKeyRef)(nil),       // 2: ax.v1alpha1.SecretKeyRef
-	(*GetModelRequest)(nil),    // 3: ax.v1alpha1.GetModelRequest
-	(*ListModelsRequest)(nil),  // 4: ax.v1alpha1.ListModelsRequest
-	(*ListModelsResponse)(nil), // 5: ax.v1alpha1.ListModelsResponse
-	(*UpdateModelRequest)(nil), // 6: ax.v1alpha1.UpdateModelRequest
-	(*DeleteModelRequest)(nil), // 7: ax.v1alpha1.DeleteModelRequest
-	(*ObjectMeta)(nil),         // 8: ax.v1alpha1.ObjectMeta
-	(*structpb.Struct)(nil),    // 9: google.protobuf.Struct
+	(*ModelRef)(nil),           // 3: ax.v1alpha1.ModelRef
+	(*GetModelRequest)(nil),    // 4: ax.v1alpha1.GetModelRequest
+	(*ListModelsRequest)(nil),  // 5: ax.v1alpha1.ListModelsRequest
+	(*ListModelsResponse)(nil), // 6: ax.v1alpha1.ListModelsResponse
+	(*UpdateModelRequest)(nil), // 7: ax.v1alpha1.UpdateModelRequest
+	(*DeleteModelRequest)(nil), // 8: ax.v1alpha1.DeleteModelRequest
+	(*ObjectMeta)(nil),         // 9: ax.v1alpha1.ObjectMeta
+	(*structpb.Struct)(nil),    // 10: google.protobuf.Struct
 }
 var file_pkg_apis_v1alpha1_model_proto_depIdxs = []int32{
-	8, // 0: ax.v1alpha1.Model.metadata:type_name -> ax.v1alpha1.ObjectMeta
-	1, // 1: ax.v1alpha1.Model.spec:type_name -> ax.v1alpha1.ModelSpec
-	2, // 2: ax.v1alpha1.ModelSpec.secret_key:type_name -> ax.v1alpha1.SecretKeyRef
-	9, // 3: ax.v1alpha1.ModelSpec.parameters:type_name -> google.protobuf.Struct
-	0, // 4: ax.v1alpha1.ListModelsResponse.models:type_name -> ax.v1alpha1.Model
-	0, // 5: ax.v1alpha1.UpdateModelRequest.model:type_name -> ax.v1alpha1.Model
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	9,  // 0: ax.v1alpha1.Model.metadata:type_name -> ax.v1alpha1.ObjectMeta
+	1,  // 1: ax.v1alpha1.Model.spec:type_name -> ax.v1alpha1.ModelSpec
+	2,  // 2: ax.v1alpha1.ModelSpec.secret_key:type_name -> ax.v1alpha1.SecretKeyRef
+	10, // 3: ax.v1alpha1.ModelSpec.parameters:type_name -> google.protobuf.Struct
+	0,  // 4: ax.v1alpha1.ListModelsResponse.models:type_name -> ax.v1alpha1.Model
+	0,  // 5: ax.v1alpha1.UpdateModelRequest.model:type_name -> ax.v1alpha1.Model
+	6,  // [6:6] is the sub-list for method output_type
+	6,  // [6:6] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_pkg_apis_v1alpha1_model_proto_init() }
@@ -587,7 +637,7 @@ func file_pkg_apis_v1alpha1_model_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_apis_v1alpha1_model_proto_rawDesc), len(file_pkg_apis_v1alpha1_model_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

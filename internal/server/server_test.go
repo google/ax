@@ -1802,7 +1802,7 @@ func TestServer_AgentCRUD(t *testing.T) {
 				DisplayName: "Review Bot",
 				Description: description,
 				Workspace:   &v1alpha1.WorkspaceRef{Name: "repo"},
-				Model:       &v1alpha1.ModelSpec{Provider: "google", Model: "gemini-3.8-flash"},
+				Model:       &v1alpha1.ModelRef{Name: "gemini-flash"},
 			},
 		}
 	}

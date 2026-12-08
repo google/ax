@@ -753,13 +753,7 @@ spec:
   workspace:
     name: repo
   model:
-    provider: google
-    model: gemini-3.8-flash
-    secretKey:
-      name: gemini-api-secret
-      key: GEMINI_API_KEY
-    parameters:
-      temperature: 0.2
+    name: gemini-flash
   gateway:
     name: review-bot-gw
 `
@@ -768,7 +762,7 @@ spec:
 		t.Fatalf("unmarshaling agent: %v", err)
 	}
 	spec := a.GetSpec()
-	if spec.GetDisplayName() != "Review Bot" || spec.GetProtocol() != "axp" || spec.GetWorkspace().GetName() != "repo" || spec.GetModel().GetModel() != "gemini-3.8-flash" || spec.GetModel().GetSecretKey().GetKey() != "GEMINI_API_KEY" || spec.GetModel().GetParameters().AsMap()["temperature"] != 0.2 || spec.GetGateway().GetName() != "review-bot-gw" {
+	if spec.GetDisplayName() != "Review Bot" || spec.GetProtocol() != "axp" || spec.GetWorkspace().GetName() != "repo" || spec.GetModel().GetName() != "gemini-flash" || spec.GetGateway().GetName() != "review-bot-gw" {
 		t.Errorf("unexpected spec: %v", spec)
 	}
 

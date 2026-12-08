@@ -28,9 +28,10 @@ option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
 // through. metadata.name is the agent's slug, unique
 // within its atespace.
 //
+// Agents are immutable once created.
+//
 // Agents are served by ax-server and stored in its store; AX does not create
-// any Kubernetes object for them. An Agent is only stored for now; it does not
-// start Tasks yet.
+// any Kubernetes object for them.
 message Agent {
   string api_version = 1;
   string kind = 2;
@@ -50,12 +51,11 @@ message AgentSpec {
   //
   // +k8s:optional
   WorkspaceRef workspace = 3;
-  // Model the agent uses, configured inline with the same fields as a Model's
-  // spec.
+  // Model the agent uses: a Model in the agent's atespace. It need not exist
+  // when the Agent is created; it is read each time the agent runs.
   //
   // +k8s:required
-  // +k8s:customValidation # provider and model are set
-  ModelSpec model = 4;
+  ModelRef model = 4;
   // Gateway whose rules allow the agent's external network traffic, in the
   // agent's atespace. An agent without a gateway has no external network
   // access.

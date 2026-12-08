@@ -34,28 +34,44 @@ func TestStoreResolver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, a := range []*v1alpha1.Agent{
+	for _, m := range []*v1alpha1.Model{
 		{
-			Metadata: &v1alpha1.ObjectMeta{Name: "bot", Atespace: "team"},
-			Spec: &v1alpha1.AgentSpec{
-				Model: &v1alpha1.ModelSpec{
-					Provider:   "google",
-					Model:      "gemini-3.8-pro",
-					SecretKey:  &v1alpha1.SecretKeyRef{Name: "keys", Key: "gemini"},
-					Parameters: params,
-				},
+			Metadata: &v1alpha1.ObjectMeta{Name: "pro", Atespace: "team"},
+			Spec: &v1alpha1.ModelSpec{
+				Provider:   "google",
+				Model:      "gemini-3.8-pro",
+				SecretKey:  &v1alpha1.SecretKeyRef{Name: "keys", Key: "gemini"},
+				Parameters: params,
 			},
 		},
 		{
-			Metadata: &v1alpha1.ObjectMeta{Name: "other", Atespace: "team"},
-			Spec:     &v1alpha1.AgentSpec{Model: &v1alpha1.ModelSpec{Provider: "openai", Model: "x"}},
+			Metadata: &v1alpha1.ObjectMeta{Name: "openai", Atespace: "team"},
+			Spec:     &v1alpha1.ModelSpec{Provider: "openai", Model: "x"},
 		},
 		{
 			Metadata: &v1alpha1.ObjectMeta{Name: "nokey", Atespace: "team"},
-			Spec:     &v1alpha1.AgentSpec{Model: &v1alpha1.ModelSpec{Provider: "google"}},
+			Spec:     &v1alpha1.ModelSpec{Model: "gemini-3.8-pro"},
+		},
+		{
+			Metadata: &v1alpha1.ObjectMeta{Name: "unnamed", Atespace: "team"},
+			Spec:     &v1alpha1.ModelSpec{Provider: "google"},
 		},
 	} {
-		if err := st.SaveAgent(ctx, a); err != nil {
+		if err := st.SaveModel(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, model := range map[string]string{
+		"bot":     "pro",
+		"other":   "openai",
+		"nokey":   "nokey",
+		"unnamed": "unnamed",
+		"nomodel": "missing",
+	} {
+		if err := st.SaveAgent(ctx, &v1alpha1.Agent{
+			Metadata: &v1alpha1.ObjectMeta{Name: name, Atespace: "team"},
+			Spec:     &v1alpha1.AgentSpec{Model: &v1alpha1.ModelRef{Name: model}},
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -87,6 +103,8 @@ func TestStoreResolver(t *testing.T) {
 		{"missing", codes.NotFound},
 		{"other", codes.FailedPrecondition},
 		{"nokey", codes.FailedPrecondition},
+		{"unnamed", codes.FailedPrecondition},
+		{"nomodel", codes.FailedPrecondition},
 	} {
 		if _, err := r.ResolveAgent(ctx, "team", tt.name); status.Code(err) != tt.want {
 			t.Errorf("ResolveAgent(%q): error = %v, want %v", tt.name, err, tt.want)

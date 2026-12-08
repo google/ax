@@ -138,15 +138,18 @@ Gemini Interactions API (`POST /v1beta/interactions`):
   `total_cached_tokens` and `total_tokens` are the `Usage`.
 - **Agent:** an `AgentResolver` supplies the model, API key, system
   instruction and generation config. `StoreResolver` reads them from the
-  `Agent` resource:
-  - `spec.model.parameters` are converted to snake_case and sent as
+  `Model` that the `Agent`'s `spec.model` names, in the agent's atespace,
+  on every turn:
+  - The Model's `spec.parameters` are converted to snake_case and sent as
     `generation_config`. A `systemInstruction` entry is the system
     instruction instead.
-  - The API key comes from the `spec.model.secretKey` Secret in the
-    atespace.
+  - The API key comes from the Model's `spec.secretKey` Secret in the
+    atespace (default `gemini-api-secret`/`GEMINI_API_KEY`). An empty
+    provider is `google`.
+  - A missing Model, or one without `spec.model`, fails the input with
+    `FailedPrecondition`.
   - **Thought summaries:** Gemini returns them only when they are turned
-    on. Set `thinkingSummaries: auto` in `spec.model.parameters` of the
-    Agent.
+    on. Set `thinkingSummaries: auto` in the Model's `spec.parameters`.
   - The empty name is the **default agent**. It needs no Agent resource:
     it uses `gemini-4-hydrogen`, with the key in Secret `gemini-api-secret`.
 - **No tools yet:** the agent runs no tools, so parts of the protocol have

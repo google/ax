@@ -43,6 +43,13 @@ message SecretKeyRef {
   string key = 2;
 }
 
+// ModelRef refers to a Model in the referrer's atespace.
+message ModelRef {
+  // +k8s:required
+  // +k8s:format=k8s-short-name
+  string name = 1;
+}
+
 // --- RPC Request & Response Messages ---
 
 // Models

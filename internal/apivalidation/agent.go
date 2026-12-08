@@ -27,17 +27,3 @@ func ValidateCreateAgentRequest(ctx context.Context, req *v1alpha1.CreateAgentRe
 	op := operation.Operation{Type: operation.Create}
 	return Validate_CreateAgentRequest(ctx, op, nil, req, nil)
 }
-
-// ValidateCustom_AgentSpec_Model requires the provider and model of an
-// agent's inline model. ModelSpec leaves them untagged because a Model
-// resource does not require them.
-func ValidateCustom_AgentSpec_Model(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ *v1alpha1.ModelSpec) field.ErrorList {
-	var errs field.ErrorList
-	if value.GetProvider() == "" {
-		errs = append(errs, field.Required(fldPath.Child("provider"), ""))
-	}
-	if value.GetModel() == "" {
-		errs = append(errs, field.Required(fldPath.Child("model"), ""))
-	}
-	return errs
-}

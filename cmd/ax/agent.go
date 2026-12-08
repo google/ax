@@ -36,7 +36,7 @@ func printAgentRow(w io.Writer, a *v1alpha1.Agent) {
 		a.GetMetadata().GetAtespace(),
 		spec.GetDisplayName(),
 		workspace,
-		spec.GetModel().GetModel(),
+		spec.GetModel().GetName(),
 		gateway,
 	)
 }
@@ -66,11 +66,8 @@ func describeAgent(out io.Writer, a *v1alpha1.Agent) {
 		}
 		fmt.Fprintf(out, "Workspace:    %s  path=%s\n", ref.GetName(), path)
 	}
-	if m := spec.GetModel(); m != nil {
-		fmt.Fprintf(out, "Model:        %s/%s\n", m.GetProvider(), m.GetModel())
-		if ref := m.GetSecretKey(); ref != nil {
-			fmt.Fprintf(out, "Secret Key:   %s (key: %s)\n", ref.GetName(), ref.GetKey())
-		}
+	if ref := spec.GetModel(); ref != nil {
+		fmt.Fprintf(out, "Model:        %s\n", ref.GetName())
 	}
 	if gw := spec.GetGateway().GetName(); gw != "" {
 		fmt.Fprintf(out, "Gateway:      %s\n", gw)

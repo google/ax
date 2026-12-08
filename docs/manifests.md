@@ -306,22 +306,19 @@ spec:
   workspace:
     name: repo
   model:
-    provider: google
-    model: gemini-3.8-flash
-    secretKey:
-      name: gemini-api-secret
-      key: GEMINI_API_KEY
+    name: default-model
   gateway:
     name: review-bot-gw
 ```
 
 - `protocol` is optional and defaults to `axp`.
-- `model` is required. `workspace` and `gateway` are optional and name a Workspace and a Gateway in the agent's atespace; they need not exist when the Agent is applied. `workspace.path` works as it does on a Task.
-- `model` is configured inline with the same fields as a [Model](#model)'s `spec`; `provider` and `model` are required.
+- `model` is required and names a [Model](#model) in the agent's atespace. The Model is read each time the agent runs, so updating it changes the model of the agents that use it, and its `spec.model` must be set by then.
+- `workspace` and `gateway` are optional and name a Workspace and a Gateway in the agent's atespace. `workspace.path` works as it does on a Task.
+- The Model, Workspace, and Gateway need not exist when the Agent is applied.
 - `gateway` is optional. An agent without one has no external network access.
 
 Agents are immutable. Re-applying an identical spec is a no-op; to change an Agent, delete it and apply it again, or apply it under a new name.
 
-Agents are served by ax-server and kept in its store, like the other kinds; AX does not create any Kubernetes object for them. An Agent is only stored for now: applying one does not start Tasks.
+Agents are served by ax-server and kept in its store, like the other kinds; AX does not create any Kubernetes object for them.
 
 [`examples/agent`](../examples/agent) has an Agent you can talk to through `AgentService` (`pkg/apis/v1alpha1/agent_service.proto`) and a Go client that chats with it.
