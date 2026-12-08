@@ -37,6 +37,7 @@ type Errors struct {
 	CreateTemplate     error
 	CreateActor        error
 	CreateEgressPolicy error
+	UpdateEgressPolicy error
 	SuspendActor       error
 	ResumeActor        error
 	DeleteActor        error
@@ -406,8 +407,48 @@ func (s *Server) CreateActorEgressPolicy(_ context.Context, req *ateapipb.Create
 		return nil, status.Errorf(codes.AlreadyExists, "actor %s already has an egress policy", k)
 	}
 	policy := proto.Clone(req.GetEgressPolicy()).(*ateapipb.EgressPolicy)
+	if policy.Metadata == nil {
+		policy.Metadata = &ateapipb.ResourceMetadata{Atespace: ref.GetAtespace(), Name: "default"}
+	}
+	if policy.Metadata.Uid == "" {
+		policy.Metadata.Uid = "egress-uid-" + k
+	}
+	policy.Metadata.Version = 1
 	s.egressPolicies[k] = policy
 	return proto.Clone(policy).(*ateapipb.EgressPolicy), nil
+}
+
+func (s *Server) UpdateActorEgressPolicy(_ context.Context, req *ateapipb.UpdateActorEgressPolicyRequest) (*ateapipb.EgressPolicy, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.errs.UpdateEgressPolicy != nil {
+		return nil, s.errs.UpdateEgressPolicy
+	}
+	ref := req.GetActor()
+	if _, err := s.lookupActor(ref); err != nil {
+		return nil, err
+	}
+	k := key(ref.GetAtespace(), ref.GetName())
+	existing, ok := s.egressPolicies[k]
+	if !ok {
+		return nil, status.Errorf(codes.NotFound, "actor %s has no egress policy", k)
+	}
+	in := req.GetEgressPolicy()
+	meta := in.GetMetadata()
+	if meta.GetUid() == "" || meta.GetVersion() == 0 {
+		return nil, status.Error(codes.InvalidArgument, "EgressPolicy UID and version are required")
+	}
+	if meta.GetUid() != existing.GetMetadata().GetUid() {
+		return nil, status.Error(codes.Aborted, "EgressPolicy UID conflict")
+	}
+	if meta.GetVersion() != existing.GetMetadata().GetVersion() {
+		return nil, status.Error(codes.Aborted, "EgressPolicy version conflict")
+	}
+	updated := proto.Clone(in).(*ateapipb.EgressPolicy)
+	updated.Metadata = proto.Clone(existing.GetMetadata()).(*ateapipb.ResourceMetadata)
+	updated.Metadata.Version = existing.GetMetadata().GetVersion() + 1
+	s.egressPolicies[k] = updated
+	return proto.Clone(updated).(*ateapipb.EgressPolicy), nil
 }
 
 func (s *Server) GetActor(_ context.Context, req *ateapipb.GetActorRequest) (*ateapipb.Actor, error) {

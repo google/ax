@@ -16,7 +16,9 @@ package apivalidation
 
 import (
 	"context"
+	"path"
 	"reflect"
+	"strings"
 
 	"github.com/google/ax/internal/resources"
 	"github.com/google/ax/pkg/apis/v1alpha1"
@@ -72,13 +74,54 @@ func ValidateCustom_ResourceList_Memory(_ context.Context, _ operation.Operation
 	return nil
 }
 
-// A profile that sets resources must name the image they apply to, because
-// there is no server-wide default image.
+// A profile that sets resources, security, or image_volumes must name the image
+// they apply to, because there is no server-wide default image and user-supplied
+// ate_templates cannot be mutated.
 func ValidateCustom_Profile(_ context.Context, _ operation.Operation, fldPath *field.Path, p, _ *v1alpha1.Profile) field.ErrorList {
-	if p.GetResources() != nil && p.GetImage() == "" && p.GetAteTemplate() == nil {
-		return field.ErrorList{field.Required(fldPath.Child("image"), "must be set when resources is set")}
+	var errs field.ErrorList
+	if p.GetAteTemplate() != nil {
+		if p.GetSecurity() != nil {
+			errs = append(errs, field.Forbidden(fldPath.Child("security"), "may not be set when ate_template is set"))
+		}
+		if len(p.GetImageVolumes()) > 0 {
+			errs = append(errs, field.Forbidden(fldPath.Child("image_volumes"), "may not be set when ate_template is set"))
+		}
+		return errs
 	}
-	return nil
+	if p.GetImage() == "" {
+		if p.GetResources() != nil {
+			errs = append(errs, field.Required(fldPath.Child("image"), "must be set when resources is set"))
+		} else if p.GetSecurity() != nil {
+			errs = append(errs, field.Required(fldPath.Child("image"), "must be set when security is set"))
+		} else if len(p.GetImageVolumes()) > 0 {
+			errs = append(errs, field.Required(fldPath.Child("image"), "must be set when image_volumes is set"))
+		}
+	}
+	seenNames := map[string]bool{
+		"workspace":           true,
+		"egress-trust-bundle": true,
+		"ax-runner":           true,
+	}
+	seenPaths := map[string]bool{}
+	for i, iv := range p.GetImageVolumes() {
+		ivPath := fldPath.Child("image_volumes").Index(i)
+		if name := iv.GetName(); name != "" {
+			if seenNames[name] {
+				errs = append(errs, field.Invalid(ivPath.Child("name"), name, "reserved or duplicate volume name"))
+			}
+			seenNames[name] = true
+		}
+		mp := iv.GetMountPath()
+		if mp != "" {
+			if !strings.HasPrefix(mp, "/") || mp == "/" || path.Clean(mp) != mp || strings.Contains(mp, ":") {
+				errs = append(errs, field.Invalid(ivPath.Child("mount_path"), mp, "must be a clean absolute path"))
+			} else if seenPaths[mp] {
+				errs = append(errs, field.Duplicate(ivPath.Child("mount_path"), mp))
+			}
+			seenPaths[mp] = true
+		}
+	}
+	return errs
 }
 
 // ProfileNamesImage reports whether p names the container image to run, either

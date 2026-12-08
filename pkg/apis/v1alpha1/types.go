@@ -361,6 +361,9 @@ const (
 	// RunnerTaskPath takes a Task as YAML, followed by its bound Workspace as a
 	// second YAML document when it binds one, and runs the task.
 	RunnerTaskPath = "/runner/v1alpha1/task"
+	// RunnerExecPath executes a one-shot turn command inside a running task
+	// container, streaming NDJSON chunks back to ax-server.
+	RunnerExecPath = "/runner/v1alpha1/exec"
 )
 
 // WorkspacePath returns the task command's working directory: the bound

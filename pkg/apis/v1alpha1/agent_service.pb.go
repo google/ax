@@ -233,7 +233,9 @@ type Session struct {
 	PendingPermissions []*PermissionRequest   `protobuf:"bytes,6,rep,name=pending_permissions,json=pendingPermissions,proto3" json:"pending_permissions,omitempty"`
 	CreateTime         *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When the session last published an event.
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// Name of the backing AX Task when this session runs inside a sandbox.
+	TaskName      string `protobuf:"bytes,9,opt,name=task_name,json=taskName,proto3" json:"task_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -322,6 +324,13 @@ func (x *Session) GetUpdateTime() *timestamppb.Timestamp {
 		return x.UpdateTime
 	}
 	return nil
+}
+
+func (x *Session) GetTaskName() string {
+	if x != nil {
+		return x.TaskName
+	}
+	return ""
 }
 
 // Result is the outcome of one input.
@@ -1290,8 +1299,10 @@ type SendRequest struct {
 	// Permission mode of a new session. In later inputs it is unspecified or
 	// the session's mode.
 	PermissionMode PermissionMode `protobuf:"varint,4,opt,name=permission_mode,json=permissionMode,proto3,enum=ax.v1alpha1.PermissionMode" json:"permission_mode,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// If true, suspend the backing sandbox Task after this turn finishes.
+	SuspendAfterTurn bool `protobuf:"varint,5,opt,name=suspend_after_turn,json=suspendAfterTurn,proto3" json:"suspend_after_turn,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *SendRequest) Reset() {
@@ -1350,6 +1361,13 @@ func (x *SendRequest) GetPermissionMode() PermissionMode {
 		return x.PermissionMode
 	}
 	return PermissionMode_PERMISSION_MODE_UNSPECIFIED
+}
+
+func (x *SendRequest) GetSuspendAfterTurn() bool {
+	if x != nil {
+		return x.SuspendAfterTurn
+	}
+	return false
 }
 
 type GetSessionRequest struct {
@@ -1786,11 +1804,64 @@ func (x *DeleteSessionRequest) GetSessionId() string {
 	return ""
 }
 
+type SuspendSessionRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
+	// +k8s:required
+	SessionId     string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SuspendSessionRequest) Reset() {
+	*x = SuspendSessionRequest{}
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SuspendSessionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SuspendSessionRequest) ProtoMessage() {}
+
+func (x *SuspendSessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SuspendSessionRequest.ProtoReflect.Descriptor instead.
+func (*SuspendSessionRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *SuspendSessionRequest) GetAtespace() string {
+	if x != nil {
+		return x.Atespace
+	}
+	return ""
+}
+
+func (x *SuspendSessionRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
 var File_pkg_apis_v1alpha1_agent_service_proto protoreflect.FileDescriptor
 
 const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\n" +
-	"%pkg/apis/v1alpha1/agent_service.proto\x12\vax.v1alpha1\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dpkg/apis/v1alpha1/agent.proto\"\xba\x03\n" +
+	"%pkg/apis/v1alpha1/agent_service.proto\x12\vax.v1alpha1\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dpkg/apis/v1alpha1/agent.proto\"\xd7\x03\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12+\n" +
 	"\x05agent\x18\x02 \x01(\v2\x15.ax.v1alpha1.AgentRefR\x05agent\x12+\n" +
@@ -1802,7 +1873,8 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\vcreate_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\"\x9b\x02\n" +
+	"updateTime\x12\x1b\n" +
+	"\ttask_name\x18\t \x01(\tR\btaskName\"\x9b\x02\n" +
 	"\x06Result\x12+\n" +
 	"\x06status\x18\x01 \x01(\x0e2\x13.ax.v1alpha1.StatusR\x06status\x12\x14\n" +
 	"\x05input\x18\x02 \x01(\tR\x05input\x12\x16\n" +
@@ -1868,13 +1940,14 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04tool\x18\x02 \x01(\tR\x04tool\x12;\n" +
 	"\bdecision\x18\x03 \x01(\x0e2\x1f.ax.v1alpha1.PermissionDecisionR\bdecision\x12\x18\n" +
-	"\amessage\x18\x04 \x01(\tR\amessage\"\xce\x01\n" +
+	"\amessage\x18\x04 \x01(\tR\amessage\"\xfc\x01\n" +
 	"\vSendRequest\x12+\n" +
 	"\x05agent\x18\x01 \x01(\v2\x15.ax.v1alpha1.AgentRefR\x05agent\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x02 \x01(\tR\tsessionId\x12-\n" +
 	"\x05input\x18\x03 \x01(\v2\x17.ax.v1alpha1.InputEventR\x05input\x12D\n" +
-	"\x0fpermission_mode\x18\x04 \x01(\x0e2\x1b.ax.v1alpha1.PermissionModeR\x0epermissionMode\"N\n" +
+	"\x0fpermission_mode\x18\x04 \x01(\x0e2\x1b.ax.v1alpha1.PermissionModeR\x0epermissionMode\x12,\n" +
+	"\x12suspend_after_turn\x18\x05 \x01(\bR\x10suspendAfterTurn\"N\n" +
 	"\x11GetSessionRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x1d\n" +
 	"\n" +
@@ -1910,6 +1983,10 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x14DeleteSessionRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x1d\n" +
 	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\"R\n" +
+	"\x15SuspendSessionRequest\x12\x1a\n" +
+	"\batespace\x18\x01 \x01(\tR\batespace\x12\x1d\n" +
+	"\n" +
 	"session_id\x18\x02 \x01(\tR\tsessionId*\x96\x01\n" +
 	"\x06Status\x12\x16\n" +
 	"\x12STATUS_UNSPECIFIED\x10\x00\x12\x0f\n" +
@@ -1927,7 +2004,7 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x12PermissionDecision\x12#\n" +
 	"\x1fPERMISSION_DECISION_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19PERMISSION_DECISION_ALLOW\x10\x01\x12\x1c\n" +
-	"\x18PERMISSION_DECISION_DENY\x10\x022\x85\x04\n" +
+	"\x18PERMISSION_DECISION_DENY\x10\x022\xd3\x04\n" +
 	"\fAgentService\x126\n" +
 	"\x04Send\x12\x18.ax.v1alpha1.SendRequest\x1a\x14.ax.v1alpha1.Session\x12B\n" +
 	"\n" +
@@ -1936,7 +2013,8 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x06Cancel\x12\x1a.ax.v1alpha1.CancelRequest\x1a\x16.google.protobuf.Empty\x12P\n" +
 	"\x10AnswerPermission\x12$.ax.v1alpha1.AnswerPermissionRequest\x1a\x16.google.protobuf.Empty\x12U\n" +
 	"\x0eCompactSession\x12\".ax.v1alpha1.CompactSessionRequest\x1a\x1f.ax.v1alpha1.CompactionResponse\x12J\n" +
-	"\rDeleteSession\x12!.ax.v1alpha1.DeleteSessionRequest\x1a\x16.google.protobuf.EmptyB(Z&github.com/google/ax/pkg/apis/v1alpha1b\x06proto3"
+	"\rDeleteSession\x12!.ax.v1alpha1.DeleteSessionRequest\x1a\x16.google.protobuf.Empty\x12L\n" +
+	"\x0eSuspendSession\x12\".ax.v1alpha1.SuspendSessionRequest\x1a\x16.google.protobuf.EmptyB(Z&github.com/google/ax/pkg/apis/v1alpha1b\x06proto3"
 
 var (
 	file_pkg_apis_v1alpha1_agent_service_proto_rawDescOnce sync.Once
@@ -1951,7 +2029,7 @@ func file_pkg_apis_v1alpha1_agent_service_proto_rawDescGZIP() []byte {
 }
 
 var file_pkg_apis_v1alpha1_agent_service_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_pkg_apis_v1alpha1_agent_service_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_pkg_apis_v1alpha1_agent_service_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_pkg_apis_v1alpha1_agent_service_proto_goTypes = []any{
 	(Status)(0),                     // 0: ax.v1alpha1.Status
 	(PermissionMode)(0),             // 1: ax.v1alpha1.PermissionMode
@@ -1978,26 +2056,27 @@ var file_pkg_apis_v1alpha1_agent_service_proto_goTypes = []any{
 	(*CompactSessionRequest)(nil),   // 22: ax.v1alpha1.CompactSessionRequest
 	(*CompactionResponse)(nil),      // 23: ax.v1alpha1.CompactionResponse
 	(*DeleteSessionRequest)(nil),    // 24: ax.v1alpha1.DeleteSessionRequest
-	(*AgentRef)(nil),                // 25: ax.v1alpha1.AgentRef
-	(*timestamppb.Timestamp)(nil),   // 26: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),         // 27: google.protobuf.Struct
-	(*emptypb.Empty)(nil),           // 28: google.protobuf.Empty
+	(*SuspendSessionRequest)(nil),   // 25: ax.v1alpha1.SuspendSessionRequest
+	(*AgentRef)(nil),                // 26: ax.v1alpha1.AgentRef
+	(*timestamppb.Timestamp)(nil),   // 27: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),         // 28: google.protobuf.Struct
+	(*emptypb.Empty)(nil),           // 29: google.protobuf.Empty
 }
 var file_pkg_apis_v1alpha1_agent_service_proto_depIdxs = []int32{
-	25, // 0: ax.v1alpha1.Session.agent:type_name -> ax.v1alpha1.AgentRef
+	26, // 0: ax.v1alpha1.Session.agent:type_name -> ax.v1alpha1.AgentRef
 	0,  // 1: ax.v1alpha1.Session.status:type_name -> ax.v1alpha1.Status
 	1,  // 2: ax.v1alpha1.Session.permission_mode:type_name -> ax.v1alpha1.PermissionMode
 	4,  // 3: ax.v1alpha1.Session.last_result:type_name -> ax.v1alpha1.Result
 	6,  // 4: ax.v1alpha1.Session.pending_permissions:type_name -> ax.v1alpha1.PermissionRequest
-	26, // 5: ax.v1alpha1.Session.create_time:type_name -> google.protobuf.Timestamp
-	26, // 6: ax.v1alpha1.Session.update_time:type_name -> google.protobuf.Timestamp
+	27, // 5: ax.v1alpha1.Session.create_time:type_name -> google.protobuf.Timestamp
+	27, // 6: ax.v1alpha1.Session.update_time:type_name -> google.protobuf.Timestamp
 	0,  // 7: ax.v1alpha1.Result.status:type_name -> ax.v1alpha1.Status
 	5,  // 8: ax.v1alpha1.Result.usage:type_name -> ax.v1alpha1.Usage
-	26, // 9: ax.v1alpha1.Result.start_time:type_name -> google.protobuf.Timestamp
-	26, // 10: ax.v1alpha1.Result.finish_time:type_name -> google.protobuf.Timestamp
-	27, // 11: ax.v1alpha1.PermissionRequest.input:type_name -> google.protobuf.Struct
-	26, // 12: ax.v1alpha1.PermissionRequest.create_time:type_name -> google.protobuf.Timestamp
-	26, // 13: ax.v1alpha1.Event.time:type_name -> google.protobuf.Timestamp
+	27, // 9: ax.v1alpha1.Result.start_time:type_name -> google.protobuf.Timestamp
+	27, // 10: ax.v1alpha1.Result.finish_time:type_name -> google.protobuf.Timestamp
+	28, // 11: ax.v1alpha1.PermissionRequest.input:type_name -> google.protobuf.Struct
+	27, // 12: ax.v1alpha1.PermissionRequest.create_time:type_name -> google.protobuf.Timestamp
+	27, // 13: ax.v1alpha1.Event.time:type_name -> google.protobuf.Timestamp
 	8,  // 14: ax.v1alpha1.Event.status:type_name -> ax.v1alpha1.StatusEvent
 	9,  // 15: ax.v1alpha1.Event.input:type_name -> ax.v1alpha1.InputEvent
 	10, // 16: ax.v1alpha1.Event.output:type_name -> ax.v1alpha1.OutputEvent
@@ -2008,18 +2087,18 @@ var file_pkg_apis_v1alpha1_agent_service_proto_depIdxs = []int32{
 	15, // 21: ax.v1alpha1.Event.permission_request:type_name -> ax.v1alpha1.PermissionRequestEvent
 	16, // 22: ax.v1alpha1.Event.permission_response:type_name -> ax.v1alpha1.PermissionResponseEvent
 	0,  // 23: ax.v1alpha1.StatusEvent.status:type_name -> ax.v1alpha1.Status
-	25, // 24: ax.v1alpha1.StatusEvent.agent:type_name -> ax.v1alpha1.AgentRef
+	26, // 24: ax.v1alpha1.StatusEvent.agent:type_name -> ax.v1alpha1.AgentRef
 	5,  // 25: ax.v1alpha1.StatusEvent.usage:type_name -> ax.v1alpha1.Usage
 	6,  // 26: ax.v1alpha1.PermissionRequestEvent.request:type_name -> ax.v1alpha1.PermissionRequest
 	2,  // 27: ax.v1alpha1.PermissionResponseEvent.decision:type_name -> ax.v1alpha1.PermissionDecision
-	25, // 28: ax.v1alpha1.SendRequest.agent:type_name -> ax.v1alpha1.AgentRef
+	26, // 28: ax.v1alpha1.SendRequest.agent:type_name -> ax.v1alpha1.AgentRef
 	9,  // 29: ax.v1alpha1.SendRequest.input:type_name -> ax.v1alpha1.InputEvent
 	1,  // 30: ax.v1alpha1.SendRequest.permission_mode:type_name -> ax.v1alpha1.PermissionMode
 	2,  // 31: ax.v1alpha1.AnswerPermissionRequest.decision:type_name -> ax.v1alpha1.PermissionDecision
 	0,  // 32: ax.v1alpha1.CompactionResponse.status:type_name -> ax.v1alpha1.Status
 	5,  // 33: ax.v1alpha1.CompactionResponse.usage:type_name -> ax.v1alpha1.Usage
-	26, // 34: ax.v1alpha1.CompactionResponse.start_time:type_name -> google.protobuf.Timestamp
-	26, // 35: ax.v1alpha1.CompactionResponse.finish_time:type_name -> google.protobuf.Timestamp
+	27, // 34: ax.v1alpha1.CompactionResponse.start_time:type_name -> google.protobuf.Timestamp
+	27, // 35: ax.v1alpha1.CompactionResponse.finish_time:type_name -> google.protobuf.Timestamp
 	17, // 36: ax.v1alpha1.AgentService.Send:input_type -> ax.v1alpha1.SendRequest
 	18, // 37: ax.v1alpha1.AgentService.GetSession:input_type -> ax.v1alpha1.GetSessionRequest
 	19, // 38: ax.v1alpha1.AgentService.StreamEvents:input_type -> ax.v1alpha1.StreamEventsRequest
@@ -2027,15 +2106,17 @@ var file_pkg_apis_v1alpha1_agent_service_proto_depIdxs = []int32{
 	21, // 40: ax.v1alpha1.AgentService.AnswerPermission:input_type -> ax.v1alpha1.AnswerPermissionRequest
 	22, // 41: ax.v1alpha1.AgentService.CompactSession:input_type -> ax.v1alpha1.CompactSessionRequest
 	24, // 42: ax.v1alpha1.AgentService.DeleteSession:input_type -> ax.v1alpha1.DeleteSessionRequest
-	3,  // 43: ax.v1alpha1.AgentService.Send:output_type -> ax.v1alpha1.Session
-	3,  // 44: ax.v1alpha1.AgentService.GetSession:output_type -> ax.v1alpha1.Session
-	7,  // 45: ax.v1alpha1.AgentService.StreamEvents:output_type -> ax.v1alpha1.Event
-	28, // 46: ax.v1alpha1.AgentService.Cancel:output_type -> google.protobuf.Empty
-	28, // 47: ax.v1alpha1.AgentService.AnswerPermission:output_type -> google.protobuf.Empty
-	23, // 48: ax.v1alpha1.AgentService.CompactSession:output_type -> ax.v1alpha1.CompactionResponse
-	28, // 49: ax.v1alpha1.AgentService.DeleteSession:output_type -> google.protobuf.Empty
-	43, // [43:50] is the sub-list for method output_type
-	36, // [36:43] is the sub-list for method input_type
+	25, // 43: ax.v1alpha1.AgentService.SuspendSession:input_type -> ax.v1alpha1.SuspendSessionRequest
+	3,  // 44: ax.v1alpha1.AgentService.Send:output_type -> ax.v1alpha1.Session
+	3,  // 45: ax.v1alpha1.AgentService.GetSession:output_type -> ax.v1alpha1.Session
+	7,  // 46: ax.v1alpha1.AgentService.StreamEvents:output_type -> ax.v1alpha1.Event
+	29, // 47: ax.v1alpha1.AgentService.Cancel:output_type -> google.protobuf.Empty
+	29, // 48: ax.v1alpha1.AgentService.AnswerPermission:output_type -> google.protobuf.Empty
+	23, // 49: ax.v1alpha1.AgentService.CompactSession:output_type -> ax.v1alpha1.CompactionResponse
+	29, // 50: ax.v1alpha1.AgentService.DeleteSession:output_type -> google.protobuf.Empty
+	29, // 51: ax.v1alpha1.AgentService.SuspendSession:output_type -> google.protobuf.Empty
+	44, // [44:52] is the sub-list for method output_type
+	36, // [36:44] is the sub-list for method input_type
 	36, // [36:36] is the sub-list for extension type_name
 	36, // [36:36] is the sub-list for extension extendee
 	0,  // [0:36] is the sub-list for field type_name
@@ -2064,7 +2145,7 @@ func file_pkg_apis_v1alpha1_agent_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_apis_v1alpha1_agent_service_proto_rawDesc), len(file_pkg_apis_v1alpha1_agent_service_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   22,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

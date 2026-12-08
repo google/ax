@@ -49,6 +49,8 @@ type geminiRequest struct {
 	// input is the conversation: Interactions API steps, oldest first.
 	input            []any
 	generationConfig map[string]any
+	// tools holds optional Interactions API tool declarations.
+	tools []any
 }
 
 // geminiResult is a model turn.
@@ -57,7 +59,9 @@ type geminiResult struct {
 	steps []map[string]any
 	// incomplete reports that the model stopped at its output token limit.
 	incomplete bool
-	usage      *v1alpha1.Usage
+	// requiresAction reports that the model emitted function_call steps waiting for function_result.
+	requiresAction bool
+	usage          *v1alpha1.Usage
 }
 
 type geminiInteraction struct {
@@ -136,6 +140,11 @@ func (c *geminiClient) create(ctx context.Context, req *geminiRequest) (*geminiR
 	case "completed":
 	case "incomplete":
 		res.incomplete = true
+	case "requires_action":
+		if len(req.tools) == 0 {
+			return nil, status.Errorf(codes.Internal, "gemini interaction stopped with status %q", gi.Status)
+		}
+		res.requiresAction = true
 	default:
 		return nil, status.Errorf(codes.Internal, "gemini interaction stopped with status %q", gi.Status)
 	}
@@ -183,6 +192,9 @@ func (req *geminiRequest) body() ([]byte, error) {
 	}
 	if len(req.generationConfig) > 0 {
 		body["generation_config"] = req.generationConfig
+	}
+	if len(req.tools) > 0 {
+		body["tools"] = req.tools
 	}
 	return json.Marshal(body)
 }

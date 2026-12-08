@@ -16,17 +16,19 @@ syntax = "proto3";
 
 package ax.v1alpha1;
 
+import "google/protobuf/struct.proto";
 import "pkg/apis/v1alpha1/common.proto";
 import "pkg/apis/v1alpha1/gateway.proto";
 import "pkg/apis/v1alpha1/model.proto";
+import "pkg/apis/v1alpha1/task.proto";
 import "pkg/apis/v1alpha1/workspace.proto";
 
 option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
 
 // Agent is a named, reusable definition of an agent: what it works on
-// (workspace), the model it thinks with, and the gateway its traffic goes
-// through. metadata.name is the agent's slug, unique
-// within its atespace.
+// (workspace), the model it thinks with, the gateway its traffic goes through,
+// and optionally the sandbox profile and harness commands it executes in.
+// metadata.name is the agent's slug, unique within its atespace.
 //
 // Agents are immutable once created.
 //
@@ -39,6 +41,20 @@ message Agent {
   ObjectMeta metadata = 3;
   // +k8s:required
   AgentSpec spec = 4;
+}
+
+// AgentLimits bounds a single Send turn.
+message AgentLimits {
+  // Maximum number of model turns per Send call (0 means server/harness default).
+  //
+  // +k8s:optional
+  // +k8s:minimum=0
+  int32 max_turns = 1;
+  // Maximum wall-clock duration in seconds for a single Send turn (0 means server default).
+  //
+  // +k8s:optional
+  // +k8s:minimum=0
+  int32 active_deadline_seconds = 2;
 }
 
 message AgentSpec {
@@ -66,6 +82,34 @@ message AgentSpec {
   //
   // +k8s:optional
   string protocol = 6;
+  // Compute profile for running this agent inside an isolated AX Task sandbox.
+  // When unset, the agent runs in-process on ax-server.
+  //
+  // +k8s:optional
+  Profile profile = 7;
+  // Command argv executed per turn inside the sandbox (for example
+  // core-agent-harness). Only used when profile is set.
+  repeated string commands = 8;
+  // Non-secret environment variables passed to the sandboxed agent.
+  repeated EnvVar env = 9;
+  // Per-turn execution limits (max turns and active deadline).
+  //
+  // +k8s:optional
+  AgentLimits limits = 10;
+  // Authorized child agents this agent may invoke via the call_agent tool.
+  //
+  // +k8s:optional
+  repeated AgentRef sub_agents = 11;
+  // Optional free-form configuration (for example harness policy, instructions,
+  // or bootstrapCommands for the backing sandbox Task).
+  //
+  // +k8s:optional
+  google.protobuf.Struct config = 12;
+  // Automatically suspend the backing sandbox Task after each turn finishes so
+  // idle compute is zero.
+  bool auto_suspend = 13;
+  // Enables debug guest services (ax ssh) on the backing sandbox Task.
+  bool debug = 14;
 }
 
 // AgentRef refers to an Agent.

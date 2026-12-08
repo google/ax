@@ -53,6 +53,7 @@ func main() {
 		substratePlaintext   bool
 		routerURL            string
 		runnerVolumeImage    string
+		capabilitiesMode     string
 	)
 
 	flag.StringVar(&listenAddr, "addr", ":8080", "HTTP listen address")
@@ -66,6 +67,7 @@ func main() {
 	flag.BoolVar(&substratePlaintext, "substrate-plaintext", false, "Use insecure plaintext gRPC connection to Substrate")
 	flag.StringVar(&routerURL, "router-url", "https://atenet-router.ate-system.svc.cluster.local:443", "Agent Substrate router (atenet-router) base URL, no trailing slash")
 	flag.StringVar(&runnerVolumeImage, "runner-volume-image", "", "Digest-pinned runner volume image (Dockerfile.runner-volume) to mount read-only into task containers and run the runner from (env: AX_RUNNER_VOLUME_IMAGE)")
+	flag.StringVar(&capabilitiesMode, "capabilities-mode", "", "Container capabilities mode for AX-managed ActorTemplates: default, drop-all, or drop-all-net-bind (env: AX_CAPABILITIES_MODE)")
 	flag.Parse()
 
 	if envAddr := os.Getenv("ADDR"); envAddr != "" {
@@ -80,9 +82,18 @@ func main() {
 	if envImage := os.Getenv("AX_RUNNER_VOLUME_IMAGE"); envImage != "" {
 		runnerVolumeImage = envImage
 	}
+	if capabilitiesMode != "" {
+		_ = os.Setenv(substrate.CapabilitiesModeEnv, capabilitiesMode)
+	}
+	capabilitiesMode = substrate.ActiveCapabilitiesMode()
 
 	logger := slog.New(telemetry.NewLogHandler(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})))
 	slog.SetDefault(logger)
+
+	if err := substrate.ValidateCapabilitiesMode(capabilitiesMode); err != nil {
+		slog.Error("invalid capabilities mode", "error", err)
+		os.Exit(1)
+	}
 
 	if err := validateRunnerVolumeImage(runnerVolumeImage); err != nil {
 		slog.Error("invalid runner volume image", "error", err)
@@ -112,6 +123,7 @@ func main() {
 		"store", describeStore(storeURL),
 		"substrateEndpoint", substrateEndpoint,
 		"runnerVolumeImage", runnerVolumeImage,
+		"capabilitiesMode", capabilitiesMode,
 	)
 
 	openCtx, openCancel := context.WithTimeout(context.Background(), time.Minute)
@@ -152,8 +164,14 @@ func main() {
 		Locker:           backend,
 		WorkspaceManager: workspaces,
 	})
-	// TODO: Run the default agent in a Task instead of in-process inside ax-server.
-	agents := defaultagent.NewServer(&defaultagent.StoreResolver{Store: backend}, backend)
+	// Agents with spec.profile run inside isolated AX Tasks via AgentTaskLifecycle;
+	// agents without spec.profile run in-process on ax-server (and can delegate
+	// to sandboxed sub-agents via call_agent).
+	agents := defaultagent.NewServer(
+		&defaultagent.StoreResolver{Store: backend},
+		backend,
+		defaultagent.WithTaskLifecycle(srv.AgentTaskLifecycle()),
+	)
 	v1alpha1.RegisterAgentServiceServer(srv.GRPCServer(), agents)
 	resumeCtx, resumeCancel := context.WithTimeout(context.Background(), time.Minute)
 	if err := agents.Resume(resumeCtx); err != nil {

@@ -60,6 +60,7 @@ type Server struct {
 	pushes              chan Push
 	assignmentCh        chan struct{}
 	assignmentOnce      sync.Once
+	execHandler         http.HandlerFunc
 }
 
 // Push is work ax-server pushed to the runner (see v1alpha1.RunnerSetupPath and
@@ -129,6 +130,7 @@ func NewServer(port int, task *v1alpha1.Task, ws *v1alpha1.Workspace, opts ...Se
 	probeMux := http.NewServeMux()
 	probeMux.HandleFunc("/healthz", s.handleHealthz)
 	probeMux.HandleFunc("/readyz", s.handleReadyz)
+	probeMux.HandleFunc("POST "+v1alpha1.RunnerExecPath, s.handleExec)
 	if opt.AcceptPushes {
 		probeMux.HandleFunc("POST "+v1alpha1.RunnerSetupPath, s.handleSetupPush)
 		probeMux.HandleFunc("POST "+v1alpha1.RunnerTaskPath, s.handleTaskPush)
@@ -311,6 +313,25 @@ func (s *Server) SetSetupFailed(err error) {
 // and one task push. Only a server with ServerOptions.AcceptPushes gets any.
 func (s *Server) Pushes() <-chan Push {
 	return s.pushes
+}
+
+// SetExecHandler registers the handler for POST /runner/v1alpha1/exec once the
+// task workspace is ready.
+func (s *Server) SetExecHandler(h http.HandlerFunc) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.execHandler = h
+}
+
+func (s *Server) handleExec(w http.ResponseWriter, r *http.Request) {
+	s.mu.RLock()
+	h := s.execHandler
+	s.mu.RUnlock()
+	if h == nil {
+		http.Error(w, "runner not ready for exec", http.StatusServiceUnavailable)
+		return
+	}
+	h(w, r)
 }
 
 func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {

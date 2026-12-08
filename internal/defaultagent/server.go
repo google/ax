@@ -60,6 +60,7 @@ type Server struct {
 
 	agents   AgentResolver
 	sessions store.Store
+	tasks    TaskLifecycle
 	gemini   *geminiClient
 	now      func() time.Time
 
@@ -70,6 +71,8 @@ type Server struct {
 	mu sync.Mutex
 	// running cancels the turns this server is running, by session key.
 	running map[string]context.CancelFunc
+	// suspendAfter tracks per-turn suspend_after_turn requests by session key.
+	suspendAfter map[string]bool
 	// watchers are the StreamEvents calls following each session, by session
 	// key; notify wakes them when this server updates the session.
 	watchers map[string]map[chan struct{}]bool
@@ -104,6 +107,7 @@ func NewServer(agents AgentResolver, sessions store.Store, opts ...Option) *Serv
 		pollInterval: time.Second,
 		watchers:     map[string]map[chan struct{}]bool{},
 		running:      map[string]context.CancelFunc{},
+		suspendAfter: map[string]bool{},
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -181,7 +185,8 @@ func (s *Server) Send(ctx context.Context, req *v1alpha1.SendRequest) (*v1alpha1
 	}
 	now := timestamppb.New(s.now())
 	if rec == nil {
-		if _, err := s.agents.ResolveAgent(ctx, agent.GetAtespace(), agent.GetName()); err != nil {
+		resolved, err := s.agents.ResolveAgent(ctx, agent.GetAtespace(), agent.GetName())
+		if err != nil {
 			return nil, err
 		}
 		if id == "" {
@@ -190,11 +195,16 @@ func (s *Server) Send(ctx context.Context, req *v1alpha1.SendRequest) (*v1alpha1
 		if mode == v1alpha1.PermissionMode_PERMISSION_MODE_UNSPECIFIED {
 			mode = v1alpha1.PermissionMode_PERMISSION_MODE_ASK
 		}
+		var taskName string
+		if resolved != nil && resolved.Resource != nil {
+			taskName = agentTaskName(agent.GetName(), id)
+		}
 		rec = &store.SessionRecord{Session: &v1alpha1.Session{
 			Id:             id,
 			Agent:          agent,
 			PermissionMode: mode,
 			CreateTime:     now,
+			TaskName:       taskName,
 		}}
 		accept(rec, input, now)
 		if err := s.sessions.CreateSession(ctx, rec); err != nil {
@@ -216,8 +226,14 @@ func (s *Server) Send(ctx context.Context, req *v1alpha1.SendRequest) (*v1alpha1
 			return nil, updateError(id, err)
 		}
 	}
-	s.notify(sessionKey(agent.GetAtespace(), id))
-	s.start(agent.GetAtespace(), id)
+	key := sessionKey(agent.GetAtespace(), id)
+	if req.GetSuspendAfterTurn() {
+		s.mu.Lock()
+		s.suspendAfter[key] = true
+		s.mu.Unlock()
+	}
+	s.notify(key)
+	s.startWithDepth(agent.GetAtespace(), id, subAgentDepth(ctx))
 	return proto.CloneOf(rec.Session), nil
 }
 
@@ -430,6 +446,10 @@ func (s *Server) DeleteSession(ctx context.Context, req *v1alpha1.DeleteSessionR
 		return nil, err
 	}
 	atespace := atespaceOrDefault(req.GetAtespace())
+	var taskName string
+	if rec, err := s.sessions.GetSession(ctx, atespace, req.GetSessionId()); err == nil && rec != nil {
+		taskName = rec.Session.GetTaskName()
+	}
 	err := s.sessions.DeleteSession(ctx, atespace, req.GetSessionId())
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, status.Errorf(codes.NotFound, "session %q not found", req.GetSessionId())
@@ -440,6 +460,34 @@ func (s *Server) DeleteSession(ctx context.Context, req *v1alpha1.DeleteSessionR
 	// Stop the session's turn, if this server runs it, and end the streams
 	// following it. A turn another replica runs finds it gone when it saves.
 	s.stop(sessionKey(atespace, req.GetSessionId()))
+	if taskName != "" && s.tasks != nil {
+		if delErr := s.tasks.DeleteTask(ctx, atespace, taskName); delErr != nil {
+			slog.Warn("deleting backing task for session failed", "atespace", atespace, "session", req.GetSessionId(), "task", taskName, "error", delErr)
+		}
+	}
+	return &emptypb.Empty{}, nil
+}
+
+// SuspendSession implements v1alpha1.AgentServiceServer.
+func (s *Server) SuspendSession(ctx context.Context, req *v1alpha1.SuspendSessionRequest) (*emptypb.Empty, error) {
+	if err := invalid(apivalidation.Validate_SuspendSessionRequest(ctx, createOp, nil, req, nil)); err != nil {
+		return nil, err
+	}
+	rec, err := s.getSession(ctx, req.GetAtespace(), req.GetSessionId())
+	if err != nil {
+		return nil, err
+	}
+	if rec.Session.GetStatus() == v1alpha1.Status_STATUS_RUNNING {
+		return nil, status.Errorf(codes.FailedPrecondition, "session %q is currently running; wait or cancel before suspending", req.GetSessionId())
+	}
+	taskName := rec.Session.GetTaskName()
+	if taskName == "" || s.tasks == nil {
+		return &emptypb.Empty{}, nil
+	}
+	atespace := atespaceOrDefault(req.GetAtespace())
+	if err := s.tasks.SuspendTask(ctx, atespace, taskName); err != nil {
+		return nil, status.Errorf(codes.Internal, "suspending backing task %q: %v", taskName, err)
+	}
 	return &emptypb.Empty{}, nil
 }
 
@@ -465,7 +513,15 @@ func sessionKey(atespace, id string) string { return atespace + "/" + id }
 
 // start runs a turn of the session in the background.
 func (s *Server) start(atespace, id string) {
-	ctx, cancel := context.WithCancel(context.Background())
+	s.startWithDepth(atespace, id, 0)
+}
+
+func (s *Server) startWithDepth(atespace, id string, depth int) {
+	baseCtx := context.Background()
+	if depth > 0 {
+		baseCtx = context.WithValue(baseCtx, subAgentDepthKey{}, depth)
+	}
+	ctx, cancel := context.WithCancel(baseCtx)
 	key := sessionKey(atespace, id)
 	s.mu.Lock()
 	s.running[key] = cancel
@@ -476,6 +532,7 @@ func (s *Server) start(atespace, id string) {
 		defer func() {
 			s.mu.Lock()
 			delete(s.running, key)
+			delete(s.suspendAfter, key)
 			s.mu.Unlock()
 			cancel()
 		}()
@@ -483,9 +540,10 @@ func (s *Server) start(atespace, id string) {
 	}()
 }
 
-// process runs one model turn on the input of a RUNNING session, publishes
-// its events and makes the session idle. It gives up if the session changed
-// in the meantime, for example because the input was canceled.
+// process runs one model turn (or sandboxed task turn) on the input of a
+// RUNNING session, publishes its events and makes the session idle. It gives
+// up if the session changed in the meantime, for example because the input was
+// canceled.
 func (s *Server) process(ctx context.Context, atespace, id string) {
 	rec, err := s.sessions.GetSession(ctx, atespace, id)
 	if errors.Is(err, store.ErrNotFound) {
@@ -498,16 +556,47 @@ func (s *Server) process(ctx context.Context, atespace, id string) {
 	if rec.Session.GetStatus() != v1alpha1.Status_STATUS_RUNNING {
 		return
 	}
-	res, err := s.turn(ctx, rec)
+	key := sessionKey(atespace, id)
+	s.mu.Lock()
+	wantSuspend := s.suspendAfter[key]
+	s.mu.Unlock()
+
+	agent, resolveErr := s.agents.ResolveAgent(ctx, rec.Session.GetAgent().GetAtespace(), rec.Session.GetAgent().GetName())
+	turnCtx := ctx
+	var cancel context.CancelFunc
+	if resolveErr == nil && agent != nil && agent.Limits.GetActiveDeadlineSeconds() > 0 {
+		turnCtx, cancel = context.WithTimeout(ctx, time.Duration(agent.Limits.GetActiveDeadlineSeconds())*time.Second)
+	}
+	var (
+		geminiRes  *geminiResult
+		sandboxRes *sandboxTurnResult
+		turnErr    error
+	)
+	switch {
+	case resolveErr != nil:
+		turnErr = resolveErr
+	case agent != nil && agent.Resource != nil:
+		sandboxRes, turnErr = s.runSandboxedTurn(turnCtx, rec, agent)
+	default:
+		geminiRes, turnErr = s.turnWithAgent(turnCtx, rec, agent)
+	}
+	if cancel != nil {
+		cancel()
+	}
+
 	if ctx.Err() != nil {
 		return // canceled; Cancel recorded it
 	}
 	now := timestamppb.New(s.now())
-	if err == nil {
-		err = record(rec, now, res)
+	if turnErr == nil {
+		if sandboxRes != nil {
+			turnErr = recordSandbox(rec, now, sandboxRes)
+		} else {
+			turnErr = record(rec, now, geminiRes)
+		}
 	}
-	if err != nil {
-		st := status.Convert(err)
+	if turnErr != nil {
+		st := status.Convert(turnErr)
 		msg := fmt.Sprintf("%s: %s", st.Code(), st.Message())
 		publish(rec, now, &v1alpha1.Event{Type: &v1alpha1.Event_Error{Error: &v1alpha1.ErrorEvent{Text: msg}}})
 		finish(rec, now, &v1alpha1.StatusEvent{Status: v1alpha1.Status_STATUS_FAILED, Error: msg})
@@ -521,7 +610,11 @@ func (s *Server) process(ctx context.Context, atespace, id string) {
 		}
 		return
 	}
-	s.notify(sessionKey(atespace, id))
+	s.notify(key)
+
+	if agent != nil && agent.Resource != nil && (agent.Resource.GetSpec().GetAutoSuspend() || wantSuspend) {
+		s.maybeAutoSuspend(atespace, rec.Session.GetTaskName())
+	}
 }
 
 // record adds a model turn to the session: the input and the model's steps
@@ -549,6 +642,17 @@ func record(rec *store.SessionRecord, now *timestamppb.Timestamp, res *geminiRes
 			if text := stepText(step, "summary"); text != "" {
 				events = append(events, &v1alpha1.Event{Type: &v1alpha1.Event_Thinking{Thinking: &v1alpha1.ThinkingEvent{Text: text}}})
 			}
+		case "function_call":
+			toolName, _ := step["name"].(string)
+			events = append(events, &v1alpha1.Event{Type: &v1alpha1.Event_ToolUse{ToolUse: &v1alpha1.ToolUseEvent{
+				Tool: toolName,
+				Text: formatFunctionCallSummary(step),
+			}}})
+		case "function_result":
+			toolName, _ := step["name"].(string)
+			events = append(events, &v1alpha1.Event{Type: &v1alpha1.Event_ToolResult{ToolResult: &v1alpha1.ToolResultEvent{
+				Tool: toolName,
+			}}})
 		case "model_output":
 			if text := stepText(step, "content"); text != "" {
 				events = append(events, &v1alpha1.Event{Type: &v1alpha1.Event_Output{Output: &v1alpha1.OutputEvent{Text: text}}})
@@ -570,18 +674,55 @@ func record(rec *store.SessionRecord, now *timestamppb.Timestamp, res *geminiRes
 	return nil
 }
 
-// turn calls the model on the session's conversation followed by its input.
-func (s *Server) turn(ctx context.Context, rec *store.SessionRecord) (*geminiResult, error) {
-	agent, err := s.agents.ResolveAgent(ctx, rec.Session.GetAgent().GetAtespace(), rec.Session.GetAgent().GetName())
-	if err != nil {
-		return nil, err
+// turnWithAgent calls the model on the session's conversation followed by its
+// input, executing call_agent tool calls against authorized sub-agents when
+// configured.
+func (s *Server) turnWithAgent(ctx context.Context, rec *store.SessionRecord, agent *Agent) (*geminiResult, error) {
+	tools := buildSubAgentTools(agent.SubAgents)
+	input := append(rec.History.AsSlice(), userInput(rec.Session.GetLastResult().GetInput()))
+
+	maxRounds := defaultMaxRounds
+	if m := int(agent.Limits.GetMaxTurns()); m > 0 {
+		maxRounds = m
 	}
-	req := &geminiRequest{
-		apiKey:            agent.APIKey,
-		model:             agent.Model,
-		systemInstruction: agent.SystemInstruction,
-		input:             append(rec.History.AsSlice(), userInput(rec.Session.GetLastResult().GetInput())),
-		generationConfig:  agent.GenerationConfig,
+
+	var allSteps []map[string]any
+	var totalUsage *v1alpha1.Usage
+
+	for round := 0; round < maxRounds; round++ {
+		req := &geminiRequest{
+			apiKey:            agent.APIKey,
+			model:             agent.Model,
+			systemInstruction: agent.SystemInstruction,
+			input:             input,
+			generationConfig:  agent.GenerationConfig,
+			tools:             tools,
+		}
+		res, err := s.gemini.create(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		totalUsage = addUsage(totalUsage, res.usage)
+		allSteps = append(allSteps, res.steps...)
+
+		calls := extractFunctionCalls(res.steps)
+		if len(calls) == 0 || len(agent.SubAgents) == 0 {
+			return &geminiResult{
+				steps:      allSteps,
+				incomplete: res.incomplete,
+				usage:      totalUsage,
+			}, nil
+		}
+
+		for _, st := range res.steps {
+			input = append(input, st)
+		}
+		parentAtespace := rec.Session.GetAgent().GetAtespace()
+		for _, call := range calls {
+			fnRes := s.runSubAgentCall(ctx, parentAtespace, agent.SubAgents, call)
+			allSteps = append(allSteps, fnRes)
+			input = append(input, fnRes)
+		}
 	}
-	return s.gemini.create(ctx, req)
+	return nil, status.Errorf(codes.ResourceExhausted, "agent exceeded max_turns (%d) during sub-agent delegation", maxRounds)
 }

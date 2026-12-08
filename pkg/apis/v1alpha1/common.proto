@@ -64,13 +64,40 @@ message Condition {
   string message = 5;
 }
 
+// SecuritySpec configures container security constraints for AX-managed
+// ActorTemplates.
+message SecuritySpec {
+  // Drop all Linux capabilities on the container (Capabilities{Drop: ["ALL"]}).
+  bool drop_all_capabilities = 1;
+  // Run the sandboxed workload as non-root (UID 1000 when runner starts as root).
+  bool run_as_non_root = 2;
+}
+
+// ImageVolume mounts a digest-pinned OCI image read-only inside the sandbox
+// container via Substrate's ImageVolumeSource.
+message ImageVolume {
+  // Volume name (must be a valid Kubernetes short name and unique in the profile).
+  //
+  // +k8s:required
+  // +k8s:format=k8s-short-name
+  string name = 1;
+  // Digest-pinned OCI image reference (Substrate requires @sha256).
+  //
+  // +k8s:required
+  string image = 2;
+  // Clean absolute path inside the container where the image volume is mounted.
+  //
+  // +k8s:required
+  string mount_path = 3;
+}
+
 // Profile defines the compute environment that maps 1:1 to a shared Substrate
 // ActorTemplate (ax-<sha256[:16]>) within an atespace. AX-managed templates
 // synthesized from a Profile default to ROOTFS snapshot fidelity
 // (SNAPSHOT_FIDELITY_ROOTFS) so root filesystem changes made during workspace
 // setup persist across snapshots.
 //
-// +k8s:customValidation # resources need an image
+// +k8s:customValidation # resources/security/image_volumes need an image; image_volumes have unique names and absolute mount paths
 message Profile {
   // Container image (Substrate requires @sha256 digest pinning on templates).
   //
@@ -83,17 +110,26 @@ message Profile {
   ResourcesSpec resources = 2;
   // Optional reference to an existing Substrate ActorTemplate to use directly
   // instead of generating an AX-managed template. Mutually exclusive with
-  // image and resources. Because AX does not synthesize or mutate a
-  // user-supplied template, it must already satisfy the AX sandbox contract
-  // (/usr/local/bin/ax-runner entrypoint, HTTP /readyz wakeup probe on
-  // port 80, durable /workspace volume, and the egress-trust-bundle SystemInfo
-  // mount at /run/ate/egress-trust-bundle/trust-bundle.pem when outbound HTTPS
-  // traverses a Gateway).
+  // image, resources, security, and image_volumes. Because AX does not
+  // synthesize or mutate a user-supplied template, it must already satisfy the
+  // AX sandbox contract (/usr/local/bin/ax-runner entrypoint, HTTP /readyz
+  // wakeup probe on port 80, durable /workspace volume, and the
+  // egress-trust-bundle SystemInfo mount at
+  // /run/ate/egress-trust-bundle/trust-bundle.pem when outbound HTTPS traverses
+  // a Gateway).
   //
   // +k8s:optional
   // +k8s:zeroOrOneOfMember
   // +k8s:dependentForbidden(resources)
   ObjectRef ate_template = 3;
+  // Container security settings applied to the synthesized ActorTemplate.
+  //
+  // +k8s:optional
+  SecuritySpec security = 4;
+  // Additional read-only OCI image volumes mounted into the sandbox container.
+  //
+  // +k8s:optional
+  repeated ImageVolume image_volumes = 5;
 }
 
 // ObjectRef names another resource, optionally in a different atespace.

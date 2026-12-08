@@ -41,6 +41,7 @@ const (
 	AgentService_AnswerPermission_FullMethodName = "/ax.v1alpha1.AgentService/AnswerPermission"
 	AgentService_CompactSession_FullMethodName   = "/ax.v1alpha1.AgentService/CompactSession"
 	AgentService_DeleteSession_FullMethodName    = "/ax.v1alpha1.AgentService/DeleteSession"
+	AgentService_SuspendSession_FullMethodName   = "/ax.v1alpha1.AgentService/SuspendSession"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -86,6 +87,9 @@ type AgentServiceClient interface {
 	// its pending permission requests, publishes STATUS_CLOSED and removes the
 	// session.
 	DeleteSession(ctx context.Context, in *DeleteSessionRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// Suspends the backing sandbox Task of a sandboxed agent session so idle
+	// compute is zero. A no-op for in-process sessions.
+	SuspendSession(ctx context.Context, in *SuspendSessionRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 }
 
 type agentServiceClient struct {
@@ -175,6 +179,16 @@ func (c *agentServiceClient) DeleteSession(ctx context.Context, in *DeleteSessio
 	return out, nil
 }
 
+func (c *agentServiceClient) SuspendSession(ctx context.Context, in *SuspendSessionRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, AgentService_SuspendSession_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -218,6 +232,9 @@ type AgentServiceServer interface {
 	// its pending permission requests, publishes STATUS_CLOSED and removes the
 	// session.
 	DeleteSession(context.Context, *DeleteSessionRequest) (*emptypb.Empty, error)
+	// Suspends the backing sandbox Task of a sandboxed agent session so idle
+	// compute is zero. A no-op for in-process sessions.
+	SuspendSession(context.Context, *SuspendSessionRequest) (*emptypb.Empty, error)
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -248,6 +265,9 @@ func (UnimplementedAgentServiceServer) CompactSession(context.Context, *CompactS
 }
 func (UnimplementedAgentServiceServer) DeleteSession(context.Context, *DeleteSessionRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteSession not implemented")
+}
+func (UnimplementedAgentServiceServer) SuspendSession(context.Context, *SuspendSessionRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method SuspendSession not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -389,6 +409,24 @@ func _AgentService_DeleteSession_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_SuspendSession_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SuspendSessionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).SuspendSession(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_SuspendSession_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).SuspendSession(ctx, req.(*SuspendSessionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -419,6 +457,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteSession",
 			Handler:    _AgentService_DeleteSession_Handler,
+		},
+		{
+			MethodName: "SuspendSession",
+			Handler:    _AgentService_SuspendSession_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

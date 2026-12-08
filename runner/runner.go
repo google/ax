@@ -262,6 +262,7 @@ func runTask(ctx context.Context, cfg Config, metaServer *metadata.Server, task 
 		cmdArgs = launcherCommand(cmp.Or(cfg.LauncherPath, DefaultLauncherPath), wsPath, task, files)
 	}
 	if len(cmdArgs) == 0 {
+		metaServer.SetExecHandler(newExecHandler(task, wsPath, metadataURL, files.env, drop))
 		markWorkspaceReady(metaServer, wsPath)
 		<-ctx.Done()
 		return nil
@@ -290,6 +291,7 @@ func runTask(ctx context.Context, cfg Config, metaServer *metadata.Server, task 
 		return fmt.Errorf("starting task command %v: %w", cmdArgs, err)
 	}
 	slog.Info("started task command", "pid", cmd.Process.Pid, "command", cmdArgs)
+	metaServer.SetExecHandler(newExecHandler(task, wsPath, metadataURL, files.env, drop))
 	markWorkspaceReady(metaServer, wsPath)
 
 	exited := make(chan error, 1)
