@@ -234,9 +234,26 @@ func runPushed(ctx context.Context, cfg Config, port, metadataPort int) error {
 }
 
 // runTask sets up the task's workspace, writes the launcher contract's files,
-// and runs the task's command or launcher until ctx is cancelled. A pushed
-// task runs as UID 1000 when cfg.DropPrivileges says so.
+// and runs the task's command or launcher until ctx is cancelled.
 func runTask(ctx context.Context, cfg Config, metaServer *metadata.Server, task *v1alpha1.Task, ws *v1alpha1.Workspace, pushed bool) error {
+	supervise, err := startTask(ctx, cfg, metaServer, task, ws, pushed)
+	if err != nil {
+		return err
+	}
+	if supervise != nil {
+		supervise()
+		return nil
+	}
+	<-ctx.Done()
+	return nil
+}
+
+// startTask sets up the task's workspace, writes the launcher contract's files,
+// and starts the task's command or launcher. When a command is started, it
+// returns a supervise function that waits for the command or ctx cancellation
+// and stops the command on shutdown. A pushed task runs as UID 1000 when
+// cfg.DropPrivileges says so.
+func startTask(ctx context.Context, cfg Config, metaServer *metadata.Server, task *v1alpha1.Task, ws *v1alpha1.Workspace, pushed bool) (func(), error) {
 	wsPath := taskWorkspacePath(task)
 	drop := pushed && cfg.DropPrivileges != nil && *cfg.DropPrivileges
 	metadataURL := metaServer.MetadataURL()
@@ -246,7 +263,7 @@ func runTask(ctx context.Context, cfg Config, metaServer *metadata.Server, task 
 	}
 
 	if err := setupWorkspace(ctx, ws, wsPath, drop); err != nil {
-		return fmt.Errorf("setting up workspace %q: %w", task.GetSpec().GetWorkspace().GetName(), err)
+		return nil, fmt.Errorf("setting up workspace %q: %w", task.GetSpec().GetWorkspace().GetName(), err)
 	}
 
 	cmdArgs := task.GetSpec().GetCommands()
@@ -255,7 +272,7 @@ func runTask(ctx context.Context, cfg Config, metaServer *metadata.Server, task 
 	switch {
 	case err != nil && launched && task.GetSpec().GetGoal().GetText() != "":
 		// The launcher would have nothing to read.
-		return fmt.Errorf("writing the launcher's files: %w", err)
+		return nil, fmt.Errorf("writing the launcher's files: %w", err)
 	case err != nil:
 		slog.Warn("failed to write the launcher contract files; the command runs without them", "error", err)
 	case launched:
@@ -263,8 +280,7 @@ func runTask(ctx context.Context, cfg Config, metaServer *metadata.Server, task 
 	}
 	if len(cmdArgs) == 0 {
 		markWorkspaceReady(metaServer, wsPath)
-		<-ctx.Done()
-		return nil
+		return nil, nil
 	}
 
 	cmd := exec.Command(cmdArgs[0], cmdArgs[1:]...)
@@ -287,7 +303,7 @@ func runTask(ctx context.Context, cfg Config, metaServer *metadata.Server, task 
 	}
 
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("starting task command %v: %w", cmdArgs, err)
+		return nil, fmt.Errorf("starting task command %v: %w", cmdArgs, err)
 	}
 	slog.Info("started task command", "pid", cmd.Process.Pid, "command", cmdArgs)
 	markWorkspaceReady(metaServer, wsPath)
@@ -295,18 +311,19 @@ func runTask(ctx context.Context, cfg Config, metaServer *metadata.Server, task 
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
 
-	select {
-	case err := <-exited:
-		if launched && err == nil {
-			markLauncherDone(wsPath, files)
+	return func() {
+		select {
+		case err := <-exited:
+			if launched && err == nil {
+				markLauncherDone(wsPath, files)
+			}
+			reportExit(cfg, cmd, err)
+			// Keep the sandbox up and inspectable until told to stop.
+			<-ctx.Done()
+		case <-ctx.Done():
+			reportExit(cfg, cmd, stopCommand(cmd, exited))
 		}
-		reportExit(cfg, cmd, err)
-		// Keep the sandbox up and inspectable until told to stop.
-		<-ctx.Done()
-	case <-ctx.Done():
-		reportExit(cfg, cmd, stopCommand(cmd, exited))
-	}
-	return nil
+	}, nil
 }
 
 // taskWorkspacePath is where the task's workspace is set up and its command
