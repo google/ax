@@ -23,32 +23,7 @@
 #   ax apply -f examples/agent/agent.yaml
 #   ax describe agent test-agent
 #
-# Talk to it with grpcurl through the tunnel ax opened (`ax tunnel list`
-# shows its local port):
-#
-#   grpcurl -plaintext -import-path . \
-#     -proto pkg/apis/v1alpha1/agent_service.proto \
-#     -d '{"agent":{"name":"test-agent"},"sessionId":"550e8400-e29b-41d4-a716-446655440000","input":{"text":"What is the capital of France?"}}' \
-#     localhost:<port> ax.v1alpha1.AgentService/Send
-#
-# Send creates the session and returns it at once, RUNNING. Follow the
-# session's events as the agent works; the stream goes on until the session
-# is deleted:
-#
-#   grpcurl -plaintext -import-path . \
-#     -proto pkg/apis/v1alpha1/agent_service.proto \
-#     -d '{"sessionId":"550e8400-e29b-41d4-a716-446655440000"}' \
-#     localhost:<port> ax.v1alpha1.AgentService/StreamEvents
-#
-# To continue the conversation once the session is idle, send another input
-# to the same session:
-#
-#   grpcurl -plaintext -import-path . \
-#     -proto pkg/apis/v1alpha1/agent_service.proto \
-#     -d '{"sessionId":"550e8400-e29b-41d4-a716-446655440000","input":{"text":"And of Italy?"}}' \
-#     localhost:<port> ax.v1alpha1.AgentService/Send
-#
-# examples/agent/main.go is a Go client that does this:
+# Chat with it using the Go client in examples/agent/main.go:
 #
 #   go run ./examples/agent -agent test-agent
 #
