@@ -162,6 +162,8 @@ func main() {
 		err = runDelete(serverURL, atespace, cleanArgs)
 	case "ssh":
 		err = runSSH(serverURL, atespace, kubeContext, axNamespace, cleanArgs)
+	case "send":
+		err = runSend(serverURL, atespace, cleanArgs)
 	default:
 		activeTrace.end(fmt.Errorf("unknown command %q", cmd))
 		fmt.Fprintf(os.Stderr, "unknown command: %s\n", cmd)
@@ -260,6 +262,8 @@ Available Commands:
   get model <name>        Get a specific model
   get agents              List agents
   get agent <name>        Get a specific agent
+  get session <id>        Get an agent session
+  send <agent> <prompt>   Send a prompt to an agent and stream its response
   describe task <name>    Show detailed information about a task
   describe workspace <name> Show detailed information about a workspace
   describe gateway <name> Show detailed information about a gateway
@@ -268,6 +272,7 @@ Available Commands:
   ssh <task-name> [-- cmd] Run a command or shell inside the running task container
                           (Ctrl-C is forwarded; press it twice quickly, or Ctrl-\, to exit locally)
   suspend task <name>     Suspend execution of a task and checkpoint state
+  suspend session <id>    Suspend the backing sandbox Task of an agent session
   resume task <name>      Resume execution of a suspended task
   promote task <name> --to <context> Promote a task to another cluster
   delete task <name>      Delete a task
@@ -275,6 +280,7 @@ Available Commands:
   delete gateway <name>   Delete a gateway
   delete model <name>     Delete a model
   delete agent <name>     Delete an agent
+  delete session <id>     Delete an agent session and its backing sandbox Task
   local <start|stop|status|delete> Manage local Kubernetes + Substrate + AX environment
   install                 Install or upgrade AX on a Substrate cluster
   uninstall               Uninstall AX from a Substrate cluster
@@ -695,6 +701,10 @@ func runGet(serverURL, atespace string, args []string) error {
 		return yaml.NewEncoder(os.Stdout).Encode(a)
 	}
 
+	if (resource == "session" || resource == "sessions") && len(args) >= 2 {
+		return runGetSession(serverURL, atespace, args[1])
+	}
+
 	return fmt.Errorf("unknown resource %q", resource)
 }
 
@@ -817,7 +827,10 @@ func runDescribe(serverURL, atespace string, args []string) error {
 // runDelete removes one resource by kind and name.
 func runDelete(serverURL, atespace string, args []string) error {
 	if len(args) < 2 {
-		return fmt.Errorf("usage: ax delete <task|workspace|gateway|model|agent> <name>")
+		return fmt.Errorf("usage: ax delete <task|workspace|gateway|model|agent|session> <name>")
+	}
+	if strings.EqualFold(args[0], "session") || strings.EqualFold(args[0], "sessions") {
+		return runDeleteSession(serverURL, atespace, args[1])
 	}
 	kind, err := normalizeKind(args[0])
 	if err != nil {
@@ -983,6 +996,9 @@ func fetchManifest(rawURL string) ([]byte, error) {
 const lifecycleRPCTimeout = 5 * time.Minute
 
 func runSuspend(serverURL, atespace string, args []string) error {
+	if len(args) >= 2 && (strings.EqualFold(args[0], "session") || strings.EqualFold(args[0], "sessions")) {
+		return runSuspendSession(serverURL, atespace, args[1])
+	}
 	name := ""
 	if len(args) == 1 {
 		name = args[0]

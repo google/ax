@@ -40,23 +40,33 @@ func init() {
 	}
 }
 
-// linkGitAskpass links dir/git-askpass to the running program and returns the
-// link's path, or "" if the link cannot be made.
+// linkGitAskpass links dir/git-askpass to the running program, falling back to
+// a temp dir when dir is unwritable (e.g. /ax in a non-root container).
 func linkGitAskpass(dir string) string {
-	link := filepath.Join(dir, gitAskpass)
 	exe, err := os.Executable()
-	if err == nil {
-		err = os.MkdirAll(dir, 0o755)
-	}
-	if err == nil {
-		_ = os.Remove(link)
-		err = os.Symlink(exe, link)
-	}
 	if err != nil {
-		slog.Warn("failed to link git-askpass", "path", link, "error", err)
+		slog.Warn("failed to link git-askpass", "error", err)
 		return ""
 	}
-	return link
+	tryLink := func(d string) (string, error) {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return "", err
+		}
+		link := filepath.Join(d, gitAskpass)
+		_ = os.Remove(link)
+		return link, os.Symlink(exe, link)
+	}
+	if link, err := tryLink(dir); err == nil {
+		return link
+	} else if fallback, tmpErr := os.MkdirTemp("", "ax-askpass-*"); tmpErr == nil {
+		if link, fbErr := tryLink(fallback); fbErr == nil {
+			return link
+		}
+		slog.Warn("failed to link git-askpass", "path", filepath.Join(dir, gitAskpass), "error", err)
+	} else {
+		slog.Warn("failed to link git-askpass", "path", filepath.Join(dir, gitAskpass), "error", err)
+	}
+	return ""
 }
 
 // setDefaultEnv sets the variables the runner provides to every task and

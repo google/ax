@@ -68,6 +68,10 @@ service AgentService {
   // its pending permission requests, publishes STATUS_CLOSED and removes the
   // session.
   rpc DeleteSession(DeleteSessionRequest) returns (google.protobuf.Empty);
+
+  // Suspends the backing sandbox Task of a sandboxed agent session so idle
+  // compute is zero. A no-op for in-process sessions.
+  rpc SuspendSession(SuspendSessionRequest) returns (google.protobuf.Empty);
 }
 
 // Session is a conversation with one agent.
@@ -89,6 +93,8 @@ message Session {
   google.protobuf.Timestamp create_time = 7;
   // When the session last published an event.
   google.protobuf.Timestamp update_time = 8;
+  // Name of the backing AX Task when this session runs inside a sandbox.
+  string task_name = 9;
 }
 
 // Status is the status of a session, of an input or of a compaction.
@@ -276,6 +282,8 @@ message SendRequest {
   // Permission mode of a new session. In later inputs it is unspecified or
   // the session's mode.
   PermissionMode permission_mode = 4;
+  // If true, suspend the backing sandbox Task after this turn finishes.
+  bool suspend_after_turn = 5;
 }
 
 message GetSessionRequest {
@@ -329,6 +337,12 @@ message CompactionResponse {
 }
 
 message DeleteSessionRequest {
+  string atespace = 1;
+  // +k8s:required
+  string session_id = 2;
+}
+
+message SuspendSessionRequest {
   string atespace = 1;
   // +k8s:required
   string session_id = 2;

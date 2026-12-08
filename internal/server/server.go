@@ -541,6 +541,15 @@ func (s *Server) findTaskByGateway(ctx context.Context, atespace, gateway string
 	return names[0], nil
 }
 
+// listTaskNamesByGateway returns every task name in atespace binding gateway.
+func (s *Server) listTaskNamesByGateway(ctx context.Context, atespace, gateway string) ([]string, error) {
+	names, err := s.store.ListTaskNamesByGateway(ctx, atespace, gateway, 0)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "listing tasks for gateway %q: %v", gateway, err)
+	}
+	return names, nil
+}
+
 // saveTask stores task without its Substrate-owned status. task is not modified.
 func (s *Server) saveTask(ctx context.Context, task *v1alpha1.Task) error {
 	stored := proto.Clone(task).(*v1alpha1.Task)

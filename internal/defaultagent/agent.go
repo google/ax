@@ -18,15 +18,25 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"unicode"
 
+	"github.com/google/ax/internal/apivalidation"
 	"github.com/google/ax/internal/model"
 	"github.com/google/ax/internal/store"
 	"github.com/google/ax/pkg/apis/v1alpha1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
+
+// SubAgentInfo describes an authorized child agent an orchestrator agent may call.
+type SubAgentInfo struct {
+	Name        string
+	Atespace    string
+	DisplayName string
+	Description string
+}
 
 // Agent is what the default agent needs to know about an agent to run it.
 type Agent struct {
@@ -38,6 +48,13 @@ type Agent struct {
 	SystemInstruction string
 	// GenerationConfig is the Gemini Interactions API generation_config.
 	GenerationConfig map[string]any
+	// Resource is set when this agent executes inside a sandboxed AX Task
+	// (spec.profile names an image or ate_template). Nil for in-process agents.
+	Resource *v1alpha1.Agent
+	// Limits holds optional per-turn execution limits (max_turns, active_deadline_seconds).
+	Limits *v1alpha1.AgentLimits
+	// SubAgents lists child agents this agent is allowed to invoke via call_agent.
+	SubAgents []SubAgentInfo
 }
 
 // AgentResolver looks up the agent a session is for. Errors should be
@@ -73,7 +90,8 @@ func (r *StoreResolver) ResolveAgent(ctx context.Context, atespace, name string)
 		return nil, status.Errorf(codes.Internal, "getting agent %q: %v", name, err)
 	}
 	who := fmt.Sprintf("agent %q", name)
-	modelName := a.GetSpec().GetModel().GetName()
+	spec := a.GetSpec()
+	modelName := spec.GetModel().GetName()
 	m, err := r.Store.GetModel(ctx, atespace, modelName)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, status.Errorf(codes.FailedPrecondition, "%s: model %q not found in atespace %q", who, modelName, atespace)
@@ -84,7 +102,49 @@ func (r *StoreResolver) ResolveAgent(ctx context.Context, atespace, name string)
 	if m.GetSpec().GetModel() == "" {
 		return nil, status.Errorf(codes.FailedPrecondition, "%s: model %q does not name a model", who, modelName)
 	}
-	return r.fromModelSpec(ctx, atespace, who, m.GetSpec())
+	// Sandboxed agents run inside their own AX Task and obtain LLM credentials
+	// via their bound Gateway; ax-server never needs their API key.
+	if apivalidation.ProfileNamesImage(spec.GetProfile()) {
+		agent := &Agent{
+			Model:    m.GetSpec().GetModel(),
+			Resource: a,
+			Limits:   spec.GetLimits(),
+		}
+		if sys, ok := m.GetSpec().GetParameters().AsMap()["systemInstruction"].(string); ok {
+			agent.SystemInstruction = sys
+		}
+		return agent, nil
+	}
+	agent, err := r.fromModelSpec(ctx, atespace, who, m.GetSpec())
+	if err != nil {
+		return nil, err
+	}
+	if limits := spec.GetLimits(); limits != nil {
+		agent.Limits = limits
+	}
+	if refs := spec.GetSubAgents(); len(refs) > 0 {
+		subs := make([]SubAgentInfo, 0, len(refs))
+		for _, ref := range refs {
+			subName := ref.GetName()
+			if subName == "" {
+				continue
+			}
+			subAtespace := atespaceOrDefault(ref.GetAtespace())
+			if ref.GetAtespace() == "" {
+				subAtespace = atespace
+			}
+			info := SubAgentInfo{Name: subName, Atespace: subAtespace}
+			if child, err := r.Store.GetAgent(ctx, subAtespace, subName); err == nil && child != nil {
+				info.DisplayName = child.GetSpec().GetDisplayName()
+				info.Description = child.GetSpec().GetDescription()
+			}
+			subs = append(subs, info)
+		}
+		if len(subs) > 0 {
+			agent.SubAgents = subs
+		}
+	}
+	return agent, nil
 }
 
 // fromModelSpec builds the agent that spec configures; who names it in
@@ -103,6 +163,18 @@ func (r *StoreResolver) fromModelSpec(ctx context.Context, atespace, who string,
 		secret = model.GetKubernetesSecret
 	}
 	apiKey, err := secret(ctx, atespace, secretName, secretKey)
+	if (err != nil || apiKey == "") && r.Secret == nil {
+		// When running in-cluster without cross-namespace secret RBAC, fall back
+		// to the server's own namespace Secret or GEMINI_API_KEY env var.
+		if podNS := os.Getenv("POD_NAMESPACE"); podNS != "" && podNS != atespace {
+			if k, kErr := model.GetKubernetesSecret(ctx, podNS, secretName, secretKey); kErr == nil && k != "" {
+				apiKey, err = k, nil
+			}
+		}
+		if (err != nil || apiKey == "") && os.Getenv("GEMINI_API_KEY") != "" {
+			apiKey, err = strings.TrimSpace(os.Getenv("GEMINI_API_KEY")), nil
+		}
+	}
 	if err != nil || apiKey == "" {
 		return nil, status.Errorf(codes.FailedPrecondition, "%s: reading API key %s/%s: %v", who, secretName, secretKey, err)
 	}

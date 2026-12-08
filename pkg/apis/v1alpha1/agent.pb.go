@@ -23,6 +23,7 @@ package v1alpha1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	structpb "google.golang.org/protobuf/types/known/structpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -36,9 +37,9 @@ const (
 )
 
 // Agent is a named, reusable definition of an agent: what it works on
-// (workspace), the model it thinks with, and the gateway its traffic goes
-// through. metadata.name is the agent's slug, unique
-// within its atespace.
+// (workspace), the model it thinks with, the gateway its traffic goes through,
+// and optionally the sandbox profile and harness commands it executes in.
+// metadata.name is the agent's slug, unique within its atespace.
 //
 // Agents are immutable once created.
 //
@@ -114,6 +115,67 @@ func (x *Agent) GetSpec() *AgentSpec {
 	return nil
 }
 
+// AgentLimits bounds a single Send turn.
+type AgentLimits struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Maximum number of model turns per Send call (0 means server/harness default).
+	//
+	// +k8s:optional
+	// +k8s:minimum=0
+	MaxTurns int32 `protobuf:"varint,1,opt,name=max_turns,json=maxTurns,proto3" json:"max_turns,omitempty"`
+	// Maximum wall-clock duration in seconds for a single Send turn (0 means server default).
+	//
+	// +k8s:optional
+	// +k8s:minimum=0
+	ActiveDeadlineSeconds int32 `protobuf:"varint,2,opt,name=active_deadline_seconds,json=activeDeadlineSeconds,proto3" json:"active_deadline_seconds,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *AgentLimits) Reset() {
+	*x = AgentLimits{}
+	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentLimits) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentLimits) ProtoMessage() {}
+
+func (x *AgentLimits) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentLimits.ProtoReflect.Descriptor instead.
+func (*AgentLimits) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *AgentLimits) GetMaxTurns() int32 {
+	if x != nil {
+		return x.MaxTurns
+	}
+	return 0
+}
+
+func (x *AgentLimits) GetActiveDeadlineSeconds() int32 {
+	if x != nil {
+		return x.ActiveDeadlineSeconds
+	}
+	return 0
+}
+
 type AgentSpec struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Human-readable name, for example "Review Bot". metadata.name is the slug.
@@ -139,14 +201,42 @@ type AgentSpec struct {
 	// Protocol the agent speaks. Defaults to "axp".
 	//
 	// +k8s:optional
-	Protocol      string `protobuf:"bytes,6,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	Protocol string `protobuf:"bytes,6,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	// Compute profile for running this agent inside an isolated AX Task sandbox.
+	// When unset, the agent runs in-process on ax-server.
+	//
+	// +k8s:optional
+	Profile *Profile `protobuf:"bytes,7,opt,name=profile,proto3" json:"profile,omitempty"`
+	// Command argv executed per turn inside the sandbox (for example
+	// core-agent-harness). Only used when profile is set.
+	Commands []string `protobuf:"bytes,8,rep,name=commands,proto3" json:"commands,omitempty"`
+	// Non-secret environment variables passed to the sandboxed agent.
+	Env []*EnvVar `protobuf:"bytes,9,rep,name=env,proto3" json:"env,omitempty"`
+	// Per-turn execution limits (max turns and active deadline).
+	//
+	// +k8s:optional
+	Limits *AgentLimits `protobuf:"bytes,10,opt,name=limits,proto3" json:"limits,omitempty"`
+	// Authorized child agents this agent may invoke via the call_agent tool.
+	//
+	// +k8s:optional
+	SubAgents []*AgentRef `protobuf:"bytes,11,rep,name=sub_agents,json=subAgents,proto3" json:"sub_agents,omitempty"`
+	// Optional free-form configuration (for example harness policy, instructions,
+	// or bootstrapCommands for the backing sandbox Task).
+	//
+	// +k8s:optional
+	Config *structpb.Struct `protobuf:"bytes,12,opt,name=config,proto3" json:"config,omitempty"`
+	// Automatically suspend the backing sandbox Task after each turn finishes so
+	// idle compute is zero.
+	AutoSuspend bool `protobuf:"varint,13,opt,name=auto_suspend,json=autoSuspend,proto3" json:"auto_suspend,omitempty"`
+	// Enables debug guest services (ax ssh) on the backing sandbox Task.
+	Debug         bool `protobuf:"varint,14,opt,name=debug,proto3" json:"debug,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AgentSpec) Reset() {
 	*x = AgentSpec{}
-	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[1]
+	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -158,7 +248,7 @@ func (x *AgentSpec) String() string {
 func (*AgentSpec) ProtoMessage() {}
 
 func (x *AgentSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[1]
+	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -171,7 +261,7 @@ func (x *AgentSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentSpec.ProtoReflect.Descriptor instead.
 func (*AgentSpec) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP(), []int{1}
+	return file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *AgentSpec) GetDisplayName() string {
@@ -216,6 +306,62 @@ func (x *AgentSpec) GetProtocol() string {
 	return ""
 }
 
+func (x *AgentSpec) GetProfile() *Profile {
+	if x != nil {
+		return x.Profile
+	}
+	return nil
+}
+
+func (x *AgentSpec) GetCommands() []string {
+	if x != nil {
+		return x.Commands
+	}
+	return nil
+}
+
+func (x *AgentSpec) GetEnv() []*EnvVar {
+	if x != nil {
+		return x.Env
+	}
+	return nil
+}
+
+func (x *AgentSpec) GetLimits() *AgentLimits {
+	if x != nil {
+		return x.Limits
+	}
+	return nil
+}
+
+func (x *AgentSpec) GetSubAgents() []*AgentRef {
+	if x != nil {
+		return x.SubAgents
+	}
+	return nil
+}
+
+func (x *AgentSpec) GetConfig() *structpb.Struct {
+	if x != nil {
+		return x.Config
+	}
+	return nil
+}
+
+func (x *AgentSpec) GetAutoSuspend() bool {
+	if x != nil {
+		return x.AutoSuspend
+	}
+	return false
+}
+
+func (x *AgentSpec) GetDebug() bool {
+	if x != nil {
+		return x.Debug
+	}
+	return false
+}
+
 // AgentRef refers to an Agent.
 type AgentRef struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -230,7 +376,7 @@ type AgentRef struct {
 
 func (x *AgentRef) Reset() {
 	*x = AgentRef{}
-	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[2]
+	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -242,7 +388,7 @@ func (x *AgentRef) String() string {
 func (*AgentRef) ProtoMessage() {}
 
 func (x *AgentRef) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[2]
+	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -255,7 +401,7 @@ func (x *AgentRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentRef.ProtoReflect.Descriptor instead.
 func (*AgentRef) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP(), []int{2}
+	return file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *AgentRef) GetName() string {
@@ -282,7 +428,7 @@ type GetAgentRequest struct {
 
 func (x *GetAgentRequest) Reset() {
 	*x = GetAgentRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[3]
+	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -294,7 +440,7 @@ func (x *GetAgentRequest) String() string {
 func (*GetAgentRequest) ProtoMessage() {}
 
 func (x *GetAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[3]
+	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -307,7 +453,7 @@ func (x *GetAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAgentRequest.ProtoReflect.Descriptor instead.
 func (*GetAgentRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP(), []int{3}
+	return file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetAgentRequest) GetAtespace() string {
@@ -339,7 +485,7 @@ type ListAgentsRequest struct {
 
 func (x *ListAgentsRequest) Reset() {
 	*x = ListAgentsRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[4]
+	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -351,7 +497,7 @@ func (x *ListAgentsRequest) String() string {
 func (*ListAgentsRequest) ProtoMessage() {}
 
 func (x *ListAgentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[4]
+	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -364,7 +510,7 @@ func (x *ListAgentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAgentsRequest.ProtoReflect.Descriptor instead.
 func (*ListAgentsRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP(), []int{4}
+	return file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListAgentsRequest) GetAtespace() string {
@@ -399,7 +545,7 @@ type ListAgentsResponse struct {
 
 func (x *ListAgentsResponse) Reset() {
 	*x = ListAgentsResponse{}
-	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[5]
+	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -411,7 +557,7 @@ func (x *ListAgentsResponse) String() string {
 func (*ListAgentsResponse) ProtoMessage() {}
 
 func (x *ListAgentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[5]
+	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -424,7 +570,7 @@ func (x *ListAgentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAgentsResponse.ProtoReflect.Descriptor instead.
 func (*ListAgentsResponse) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP(), []int{5}
+	return file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListAgentsResponse) GetAgents() []*Agent {
@@ -451,7 +597,7 @@ type CreateAgentRequest struct {
 
 func (x *CreateAgentRequest) Reset() {
 	*x = CreateAgentRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[6]
+	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -463,7 +609,7 @@ func (x *CreateAgentRequest) String() string {
 func (*CreateAgentRequest) ProtoMessage() {}
 
 func (x *CreateAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[6]
+	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -476,7 +622,7 @@ func (x *CreateAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAgentRequest.ProtoReflect.Descriptor instead.
 func (*CreateAgentRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP(), []int{6}
+	return file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *CreateAgentRequest) GetAgent() *Agent {
@@ -496,7 +642,7 @@ type DeleteAgentRequest struct {
 
 func (x *DeleteAgentRequest) Reset() {
 	*x = DeleteAgentRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[7]
+	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -508,7 +654,7 @@ func (x *DeleteAgentRequest) String() string {
 func (*DeleteAgentRequest) ProtoMessage() {}
 
 func (x *DeleteAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[7]
+	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -521,7 +667,7 @@ func (x *DeleteAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAgentRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAgentRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP(), []int{7}
+	return file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *DeleteAgentRequest) GetAtespace() string {
@@ -542,20 +688,33 @@ var File_pkg_apis_v1alpha1_agent_proto protoreflect.FileDescriptor
 
 const file_pkg_apis_v1alpha1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x1dpkg/apis/v1alpha1/agent.proto\x12\vax.v1alpha1\x1a\x1epkg/apis/v1alpha1/common.proto\x1a\x1fpkg/apis/v1alpha1/gateway.proto\x1a\x1dpkg/apis/v1alpha1/model.proto\x1a!pkg/apis/v1alpha1/workspace.proto\"\x9d\x01\n" +
+	"\x1dpkg/apis/v1alpha1/agent.proto\x12\vax.v1alpha1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1epkg/apis/v1alpha1/common.proto\x1a\x1fpkg/apis/v1alpha1/gateway.proto\x1a\x1dpkg/apis/v1alpha1/model.proto\x1a\x1cpkg/apis/v1alpha1/task.proto\x1a!pkg/apis/v1alpha1/workspace.proto\"\x9d\x01\n" +
 	"\x05Agent\x12\x1f\n" +
 	"\vapi_version\x18\x01 \x01(\tR\n" +
 	"apiVersion\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x123\n" +
 	"\bmetadata\x18\x03 \x01(\v2\x17.ax.v1alpha1.ObjectMetaR\bmetadata\x12*\n" +
-	"\x04spec\x18\x04 \x01(\v2\x16.ax.v1alpha1.AgentSpecR\x04spec\"\x85\x02\n" +
+	"\x04spec\x18\x04 \x01(\v2\x16.ax.v1alpha1.AgentSpecR\x04spec\"b\n" +
+	"\vAgentLimits\x12\x1b\n" +
+	"\tmax_turns\x18\x01 \x01(\x05R\bmaxTurns\x126\n" +
+	"\x17active_deadline_seconds\x18\x02 \x01(\x05R\x15activeDeadlineSeconds\"\xca\x04\n" +
 	"\tAgentSpec\x12!\n" +
 	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x127\n" +
 	"\tworkspace\x18\x03 \x01(\v2\x19.ax.v1alpha1.WorkspaceRefR\tworkspace\x12+\n" +
 	"\x05model\x18\x04 \x01(\v2\x15.ax.v1alpha1.ModelRefR\x05model\x121\n" +
 	"\agateway\x18\x05 \x01(\v2\x17.ax.v1alpha1.GatewayRefR\agateway\x12\x1a\n" +
-	"\bprotocol\x18\x06 \x01(\tR\bprotocol\":\n" +
+	"\bprotocol\x18\x06 \x01(\tR\bprotocol\x12.\n" +
+	"\aprofile\x18\a \x01(\v2\x14.ax.v1alpha1.ProfileR\aprofile\x12\x1a\n" +
+	"\bcommands\x18\b \x03(\tR\bcommands\x12%\n" +
+	"\x03env\x18\t \x03(\v2\x13.ax.v1alpha1.EnvVarR\x03env\x120\n" +
+	"\x06limits\x18\n" +
+	" \x01(\v2\x18.ax.v1alpha1.AgentLimitsR\x06limits\x124\n" +
+	"\n" +
+	"sub_agents\x18\v \x03(\v2\x15.ax.v1alpha1.AgentRefR\tsubAgents\x12/\n" +
+	"\x06config\x18\f \x01(\v2\x17.google.protobuf.StructR\x06config\x12!\n" +
+	"\fauto_suspend\x18\r \x01(\bR\vautoSuspend\x12\x14\n" +
+	"\x05debug\x18\x0e \x01(\bR\x05debug\":\n" +
 	"\bAgentRef\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\batespace\x18\x02 \x01(\tR\batespace\"A\n" +
@@ -588,34 +747,43 @@ func file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP() []byte {
 	return file_pkg_apis_v1alpha1_agent_proto_rawDescData
 }
 
-var file_pkg_apis_v1alpha1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_pkg_apis_v1alpha1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_pkg_apis_v1alpha1_agent_proto_goTypes = []any{
 	(*Agent)(nil),              // 0: ax.v1alpha1.Agent
-	(*AgentSpec)(nil),          // 1: ax.v1alpha1.AgentSpec
-	(*AgentRef)(nil),           // 2: ax.v1alpha1.AgentRef
-	(*GetAgentRequest)(nil),    // 3: ax.v1alpha1.GetAgentRequest
-	(*ListAgentsRequest)(nil),  // 4: ax.v1alpha1.ListAgentsRequest
-	(*ListAgentsResponse)(nil), // 5: ax.v1alpha1.ListAgentsResponse
-	(*CreateAgentRequest)(nil), // 6: ax.v1alpha1.CreateAgentRequest
-	(*DeleteAgentRequest)(nil), // 7: ax.v1alpha1.DeleteAgentRequest
-	(*ObjectMeta)(nil),         // 8: ax.v1alpha1.ObjectMeta
-	(*WorkspaceRef)(nil),       // 9: ax.v1alpha1.WorkspaceRef
-	(*ModelRef)(nil),           // 10: ax.v1alpha1.ModelRef
-	(*GatewayRef)(nil),         // 11: ax.v1alpha1.GatewayRef
+	(*AgentLimits)(nil),        // 1: ax.v1alpha1.AgentLimits
+	(*AgentSpec)(nil),          // 2: ax.v1alpha1.AgentSpec
+	(*AgentRef)(nil),           // 3: ax.v1alpha1.AgentRef
+	(*GetAgentRequest)(nil),    // 4: ax.v1alpha1.GetAgentRequest
+	(*ListAgentsRequest)(nil),  // 5: ax.v1alpha1.ListAgentsRequest
+	(*ListAgentsResponse)(nil), // 6: ax.v1alpha1.ListAgentsResponse
+	(*CreateAgentRequest)(nil), // 7: ax.v1alpha1.CreateAgentRequest
+	(*DeleteAgentRequest)(nil), // 8: ax.v1alpha1.DeleteAgentRequest
+	(*ObjectMeta)(nil),         // 9: ax.v1alpha1.ObjectMeta
+	(*WorkspaceRef)(nil),       // 10: ax.v1alpha1.WorkspaceRef
+	(*ModelRef)(nil),           // 11: ax.v1alpha1.ModelRef
+	(*GatewayRef)(nil),         // 12: ax.v1alpha1.GatewayRef
+	(*Profile)(nil),            // 13: ax.v1alpha1.Profile
+	(*EnvVar)(nil),             // 14: ax.v1alpha1.EnvVar
+	(*structpb.Struct)(nil),    // 15: google.protobuf.Struct
 }
 var file_pkg_apis_v1alpha1_agent_proto_depIdxs = []int32{
-	8,  // 0: ax.v1alpha1.Agent.metadata:type_name -> ax.v1alpha1.ObjectMeta
-	1,  // 1: ax.v1alpha1.Agent.spec:type_name -> ax.v1alpha1.AgentSpec
-	9,  // 2: ax.v1alpha1.AgentSpec.workspace:type_name -> ax.v1alpha1.WorkspaceRef
-	10, // 3: ax.v1alpha1.AgentSpec.model:type_name -> ax.v1alpha1.ModelRef
-	11, // 4: ax.v1alpha1.AgentSpec.gateway:type_name -> ax.v1alpha1.GatewayRef
-	0,  // 5: ax.v1alpha1.ListAgentsResponse.agents:type_name -> ax.v1alpha1.Agent
-	0,  // 6: ax.v1alpha1.CreateAgentRequest.agent:type_name -> ax.v1alpha1.Agent
-	7,  // [7:7] is the sub-list for method output_type
-	7,  // [7:7] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	9,  // 0: ax.v1alpha1.Agent.metadata:type_name -> ax.v1alpha1.ObjectMeta
+	2,  // 1: ax.v1alpha1.Agent.spec:type_name -> ax.v1alpha1.AgentSpec
+	10, // 2: ax.v1alpha1.AgentSpec.workspace:type_name -> ax.v1alpha1.WorkspaceRef
+	11, // 3: ax.v1alpha1.AgentSpec.model:type_name -> ax.v1alpha1.ModelRef
+	12, // 4: ax.v1alpha1.AgentSpec.gateway:type_name -> ax.v1alpha1.GatewayRef
+	13, // 5: ax.v1alpha1.AgentSpec.profile:type_name -> ax.v1alpha1.Profile
+	14, // 6: ax.v1alpha1.AgentSpec.env:type_name -> ax.v1alpha1.EnvVar
+	1,  // 7: ax.v1alpha1.AgentSpec.limits:type_name -> ax.v1alpha1.AgentLimits
+	3,  // 8: ax.v1alpha1.AgentSpec.sub_agents:type_name -> ax.v1alpha1.AgentRef
+	15, // 9: ax.v1alpha1.AgentSpec.config:type_name -> google.protobuf.Struct
+	0,  // 10: ax.v1alpha1.ListAgentsResponse.agents:type_name -> ax.v1alpha1.Agent
+	0,  // 11: ax.v1alpha1.CreateAgentRequest.agent:type_name -> ax.v1alpha1.Agent
+	12, // [12:12] is the sub-list for method output_type
+	12, // [12:12] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_pkg_apis_v1alpha1_agent_proto_init() }
@@ -626,6 +794,7 @@ func file_pkg_apis_v1alpha1_agent_proto_init() {
 	file_pkg_apis_v1alpha1_common_proto_init()
 	file_pkg_apis_v1alpha1_gateway_proto_init()
 	file_pkg_apis_v1alpha1_model_proto_init()
+	file_pkg_apis_v1alpha1_task_proto_init()
 	file_pkg_apis_v1alpha1_workspace_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -633,7 +802,7 @@ func file_pkg_apis_v1alpha1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_apis_v1alpha1_agent_proto_rawDesc), len(file_pkg_apis_v1alpha1_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
