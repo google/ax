@@ -34,6 +34,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -129,7 +130,7 @@ type CommandExit struct {
 // Run returns an error when the runner itself cannot start, for example when
 // the metadata server fails to listen, and, unless the task was pushed, when
 // workspace setup fails or the command fails to launch. A pushed task reports
-// those failures on /readyz?check=workspace instead.
+// those failures directly in the push's HTTP 500 reply instead.
 func Run(ctx context.Context, cfg Config) error {
 	port := cfg.Port
 	if port <= 0 {
@@ -168,20 +169,55 @@ func Run(ctx context.Context, cfg Config) error {
 	return runTask(ctx, cfg, metaServer, cfg.Task, cfg.Workspace, false)
 }
 
-// runPushed serves the probe port until ax-server pushes a task, then runs it.
-// A Workspace pushed for setup alone is set up first, so a snapshot of the
-// actor holds the prepared workspace. A failed setup is reported on
-// /readyz?check=workspace and keeps the sandbox up for inspection.
+// runPushed serves the probe port and handles pushed setup and task requests
+// inline until ctx is cancelled. A Workspace pushed for setup alone is set up
+// so a snapshot of the actor holds the prepared workspace. A failed setup or
+// task start is returned directly in the push reply (HTTP 500) and keeps the
+// sandbox up for inspection.
 func runPushed(ctx context.Context, cfg Config, port, metadataPort int) error {
 	slog.Info("initializing AX task runner; waiting for work from ax-server", "port", port)
-	metaServer := metadata.NewServer(port, nil, nil, metadata.ServerOptions{
+	drop := cfg.DropPrivileges == nil || *cfg.DropPrivileges
+	drop = drop && os.Geteuid() == 0
+
+	var superviseWG sync.WaitGroup
+	var metaServer *metadata.Server
+	metaServer = metadata.NewServer(port, nil, nil, metadata.ServerOptions{
 		WorkspacePath: DefaultWorkspacePath,
 		MetadataPort:  metadataPort,
-		AcceptPushes:  true,
+		OnSetup: func(ws *v1alpha1.Workspace) error {
+			slog.Info("setting up pushed workspace", "workspace", ws.GetMetadata().GetName(), "path", DefaultWorkspacePath)
+			if err := setupWorkspace(ctx, ws, DefaultWorkspacePath, drop); err != nil {
+				slog.Error("workspace setup failed", "error", err)
+				return err
+			}
+			return nil
+		},
+		OnTask: func(task *v1alpha1.Task, ws *v1alpha1.Workspace) error {
+			slog.Info("running pushed task", "task", task.GetMetadata().GetName())
+			if cfg.PrepareTask != nil {
+				t, err := cfg.PrepareTask(task, ws)
+				if err != nil {
+					slog.Error("preparing pushed task failed", "error", err)
+					return fmt.Errorf("preparing task: %w", err)
+				}
+				task = t
+			}
+			metaServer.UpdateState(task, ws)
+			pushed := cfg
+			pushed.DropPrivileges = &drop
+			supervise, err := startTask(ctx, pushed, metaServer, task, ws, true)
+			if err != nil {
+				slog.Error("task failed to start", "error", err)
+				return err
+			}
+			if supervise != nil {
+				superviseWG.Go(supervise)
+			}
+			return nil
+		},
 	})
 	// Substrate's WakeupProbe reads /readyz, so it reports ready while the
-	// runner waits; /readyz?check=workspace reports the pushed work.
-	metaServer.SetWorkspaceCheckReady(false)
+	// runner waits for a push.
 	metaServer.SetWorkspaceReady(true)
 	if err := metaServer.Start(); err != nil {
 		return fmt.Errorf("starting metadata server: %w", err)
@@ -190,47 +226,10 @@ func runPushed(ctx context.Context, cfg Config, port, metadataPort int) error {
 		slog.Info("shutting down metadata server")
 		_ = metaServer.Stop(context.Background())
 	}()
-	drop := cfg.DropPrivileges == nil || *cfg.DropPrivileges
-	drop = drop && os.Geteuid() == 0
 
-	for {
-		var push metadata.Push
-		select {
-		case <-ctx.Done():
-			return nil
-		case push = <-metaServer.Pushes():
-		}
-		if push.Task == nil {
-			slog.Info("setting up pushed workspace", "workspace", push.Workspace.GetMetadata().GetName(), "path", DefaultWorkspacePath)
-			if err := setupWorkspace(ctx, push.Workspace, DefaultWorkspacePath, drop); err != nil {
-				slog.Error("workspace setup failed", "error", err)
-				metaServer.SetSetupFailed(err)
-				continue
-			}
-			metaServer.SetWorkspaceCheckReady(true)
-			continue
-		}
-		slog.Info("running pushed task", "task", push.Task.GetMetadata().GetName())
-		if cfg.PrepareTask != nil {
-			t, err := cfg.PrepareTask(push.Task, push.Workspace)
-			if err != nil {
-				slog.Error("preparing pushed task failed", "error", err)
-				metaServer.SetSetupFailed(fmt.Errorf("preparing task: %w", err))
-				<-ctx.Done()
-				return nil
-			}
-			push.Task = t
-		}
-		metaServer.UpdateState(push.Task, push.Workspace)
-		pushed := cfg
-		pushed.DropPrivileges = &drop
-		if err := runTask(ctx, pushed, metaServer, push.Task, push.Workspace, true); err != nil {
-			slog.Error("task failed to start", "error", err)
-			metaServer.SetSetupFailed(err)
-			<-ctx.Done()
-		}
-		return nil
-	}
+	<-ctx.Done()
+	superviseWG.Wait()
+	return nil
 }
 
 // runTask sets up the task's workspace, writes the launcher contract's files,
@@ -353,7 +352,6 @@ func setupWorkspace(ctx context.Context, ws *v1alpha1.Workspace, wsPath string, 
 
 func markWorkspaceReady(metaServer *metadata.Server, wsPath string) {
 	metaServer.SetWorkspaceReady(true)
-	metaServer.SetWorkspaceCheckReady(true)
 	slog.Info("workspace maiden run setup marked ready", "path", wsPath)
 }
 

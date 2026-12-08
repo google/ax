@@ -115,26 +115,22 @@ type SetupRunner interface {
 }
 
 // HTTPSetupRunner is the SetupRunner ax-server uses: it pushes the Workspace to
-// the runner's v1alpha1.RunnerSetupPath on port 80 through atenet-router, and
-// polls /readyz?check=workspace for the outcome.
+// the runner's v1alpha1.RunnerSetupPath on port 80 through atenet-router and
+// waits for the blocking push to reply with the outcome.
 type HTTPSetupRunner struct {
 	client    *http.Client
 	routerURL string
-	// AcceptTimeout bounds how long the runner may take to boot and accept the
-	// Workspace. Waiting for setup itself is bounded only by the caller's ctx.
-	AcceptTimeout time.Duration
-	// PollInterval is how often the runner is retried and polled.
+	// PollInterval is how often transient push failures are retried.
 	PollInterval time.Duration
 }
 
-// NewHTTPSetupRunner returns an HTTPSetupRunner with default timeouts that
+// NewHTTPSetupRunner returns an HTTPSetupRunner with default settings that
 // reaches runners through atenet-router at routerURL.
 func NewHTTPSetupRunner(routerURL string) *HTTPSetupRunner {
 	return &HTTPSetupRunner{
-		client:        newProbeHTTPClient(),
-		routerURL:     routerURL,
-		AcceptTimeout: 2 * time.Minute,
-		PollInterval:  workspaceReadyPollInterval,
+		client:       newProbeHTTPClient(),
+		routerURL:    routerURL,
+		PollInterval: workspaceReadyPollInterval,
 	}
 }
 
@@ -144,12 +140,7 @@ func (h *HTTPSetupRunner) RunSetup(ctx context.Context, atespace, actor string, 
 	if err != nil {
 		return fmt.Errorf("encoding workspace: %w", err)
 	}
-	pushCtx, cancel := context.WithTimeout(ctx, h.AcceptTimeout)
-	defer cancel()
-	if err := pushToRunner(pushCtx, h.client, h.routerURL, atespace, actor, v1alpha1.RunnerSetupPath, body, h.PollInterval); err != nil {
-		return err
-	}
-	return waitWorkspaceReady(ctx, h.client, h.routerURL, atespace, actor, h.PollInterval)
+	return pushToRunner(ctx, h.client, h.routerURL, atespace, actor, v1alpha1.RunnerSetupPath, body, h.PollInterval)
 }
 
 // WorkspaceStore reads the stored Workspace record under a shared Workspace

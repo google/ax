@@ -42,13 +42,10 @@ import (
 )
 
 // readyRunnerURL is the URL of a runner, shared by the tests, that
-// accepts every push and passes every readiness check.
+// completes every push with 200 OK.
 var readyRunnerURL = sync.OnceValue(func() string {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+v1alpha1.RunnerTaskPath, func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusAccepted)
-	})
-	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
 	return httptest.NewServer(mux).URL
@@ -774,20 +771,16 @@ func TestTaskManager_WorkspaceReady(t *testing.T) {
 	}
 	defer lis.Close()
 
-	// 2. A runner that accepts the task but is still setting up its workspace
-	// until workspaceDone is set.
+	// 2. A runner whose push blocks until workspaceDone is set.
 	var workspaceDone atomic.Bool
 	httpMux := http.NewServeMux()
-	httpMux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
+	httpMux.HandleFunc("POST "+v1alpha1.RunnerTaskPath, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
 		if !workspaceDone.Load() {
-			w.WriteHeader(http.StatusServiceUnavailable)
+			<-r.Context().Done()
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ok\n"))
-	})
-	httpMux.HandleFunc("POST "+v1alpha1.RunnerTaskPath, func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusAccepted)
 	})
 	runnerSrv := httptest.NewServer(httpMux)
 	defer runnerSrv.Close()
@@ -822,14 +815,14 @@ func TestTaskManager_WorkspaceReady(t *testing.T) {
 		t.Fatalf("Create failed: %v", err)
 	}
 
-	// Case 1: The runner took the task but its workspace is not set up within
-	// the timeout -> the resume succeeds with WorkspaceReady=False.
-	if err := manager.Resume(ctx, task, nil); err != nil {
-		t.Fatalf("Resume failed: %v", err)
+	// Case 1: The runner's push does not finish within WorkspaceReadyTimeout ->
+	// Resume fails with a transient DeadlineExceeded error.
+	err = manager.Resume(ctx, task, nil)
+	if err == nil || !errors.Is(err, context.DeadlineExceeded) || !substrate.IsTransientError(err) {
+		t.Fatalf("Resume with timed-out push = %v, want transient DeadlineExceeded", err)
 	}
-	assertCondition(t, task, "WorkspaceReady", "False", v1alpha1.ReasonInitializing)
 
-	// Case 2: Worker readyz endpoint succeeds -> WorkspaceReady=True.
+	// Case 2: Runner finishes push -> WorkspaceReady=True.
 	workspaceDone.Store(true)
 	if err := manager.Resume(ctx, task, nil); err != nil {
 		t.Fatalf("Resume with ready worker failed: %v", err)
@@ -881,16 +874,18 @@ func TestTaskManager_WorkspaceReady(t *testing.T) {
 func TestTaskManager_ResumeTaskPush(t *testing.T) {
 	ctx := context.Background()
 
-	var pushCode, checkCode atomic.Int32
+	var pushCode atomic.Int32
 	var pushed atomic.Value
 	httpMux := http.NewServeMux()
 	httpMux.HandleFunc("POST "+v1alpha1.RunnerTaskPath, func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		pushed.Store(string(b))
-		http.Error(w, "", int(pushCode.Load()))
-	})
-	httpMux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "git clone failed", int(checkCode.Load()))
+		code := int(pushCode.Load())
+		if code == http.StatusOK {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		http.Error(w, "git clone failed", code)
 	})
 	runnerSrv := httptest.NewServer(httpMux)
 	defer runnerSrv.Close()
@@ -941,9 +936,8 @@ func TestTaskManager_ResumeTaskPush(t *testing.T) {
 		t.Errorf("pushed body %q lacks the task and its workspace", body)
 	}
 
-	// The runner accepts the task but setup fails.
-	pushCode.Store(http.StatusAccepted)
-	checkCode.Store(http.StatusInternalServerError)
+	// Setup fails in the runner (HTTP 500): WorkspaceReady records SetupFailed.
+	pushCode.Store(http.StatusInternalServerError)
 	task = newTask("setup-fails")
 	if err := manager.Create(ctx, task, ws, nil); err != nil {
 		t.Fatalf("Create failed: %v", err)
@@ -958,7 +952,7 @@ func TestTaskManager_ResumeTaskPush(t *testing.T) {
 
 	// The task starts, is suspended, and cannot be started on the next
 	// resume: the workspace is ready, so the resume fails.
-	checkCode.Store(http.StatusOK)
+	pushCode.Store(http.StatusOK)
 	task = newTask("restart-fails")
 	if err := manager.Create(ctx, task, ws, nil); err != nil {
 		t.Fatalf("Create failed: %v", err)
@@ -967,7 +961,7 @@ func TestTaskManager_ResumeTaskPush(t *testing.T) {
 		t.Fatalf("Resume failed: %v", err)
 	}
 	assertCondition(t, task, "WorkspaceReady", "True", v1alpha1.ReasonSetupComplete)
-	checkCode.Store(http.StatusInternalServerError)
+	pushCode.Store(http.StatusInternalServerError)
 	err = manager.Resume(ctx, task, ws)
 	if err == nil || !strings.Contains(err.Error(), "git clone failed") {
 		t.Fatalf("Resume = %v, want the runner's reason for not starting the task", err)

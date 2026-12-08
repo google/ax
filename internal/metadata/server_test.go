@@ -98,34 +98,6 @@ func TestMetadataServer(t *testing.T) {
 		t.Fatalf("expected 200 OK after setup, got %d", resp.StatusCode)
 	}
 
-	// Test /readyz?check=workspace gated independently from /readyz
-	srv.SetWorkspaceCheckReady(false)
-	resp, err = http.Get("http://" + srv.probeAddr + "/readyz")
-	if err != nil {
-		t.Fatalf("readyz request failed: %v", err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 OK on /readyz when checkReady=false, got %d", resp.StatusCode)
-	}
-	resp, err = http.Get("http://" + srv.probeAddr + "/readyz?check=workspace")
-	if err != nil {
-		t.Fatalf("readyz?check=workspace request failed: %v", err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusServiceUnavailable {
-		t.Fatalf("expected 503 on /readyz?check=workspace when checkReady=false, got %d", resp.StatusCode)
-	}
-	srv.SetWorkspaceCheckReady(true)
-	resp, err = http.Get("http://" + srv.probeAddr + "/readyz?check=workspace")
-	if err != nil {
-		t.Fatalf("readyz?check=workspace request failed: %v", err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 OK on /readyz?check=workspace when checkReady=true, got %d", resp.StatusCode)
-	}
-
 	// Test /metadata/v1alpha1/ax/task
 	resp, err = http.Get(srv.MetadataURL() + "/metadata/v1alpha1/ax/task")
 	if err != nil {
@@ -276,77 +248,190 @@ func TestMetadataServer_MetadataOnlyOnLoopback(t *testing.T) {
 }
 
 func TestMetadataServer_Pushes(t *testing.T) {
-	srv := NewServer(0, nil, nil, ServerOptions{AcceptPushes: true})
+	var setupCalls, taskCalls int
+	var gotWS *v1alpha1.Workspace
+	var gotTask *v1alpha1.Task
+	var gotTaskWS *v1alpha1.Workspace
+
+	srv := NewServer(0, nil, nil, ServerOptions{
+		OnSetup: func(ws *v1alpha1.Workspace) error {
+			setupCalls++
+			gotWS = ws
+			return nil
+		},
+		OnTask: func(task *v1alpha1.Task, ws *v1alpha1.Workspace) error {
+			taskCalls++
+			gotTask = task
+			gotTaskWS = ws
+			return nil
+		},
+	})
 	if err := srv.Start(); err != nil {
 		t.Fatalf("failed to start server: %v", err)
 	}
 	defer srv.Stop(context.Background())
 	base := "http://" + srv.probeAddr
 
-	post := func(path, body string) int {
+	post := func(path, body string) (int, string) {
 		t.Helper()
 		resp, err := http.Post(base+path, "application/yaml", strings.NewReader(body))
 		if err != nil {
 			t.Fatalf("POST %s: %v", path, err)
 		}
+		b, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		return resp.StatusCode
-	}
-	recv := func() Push {
-		t.Helper()
-		select {
-		case p := <-srv.Pushes():
-			return p
-		case <-time.After(5 * time.Second):
-			t.Fatal("no push delivered")
-			return Push{}
-		}
+		return resp.StatusCode, strings.TrimSpace(string(b))
 	}
 
 	wsYAML := "metadata: {atespace: default, name: ws1, uid: w1}\nspec: {}\n"
-	if code := post(v1alpha1.RunnerSetupPath, "{not yaml"); code != http.StatusBadRequest {
+	if code, _ := post(v1alpha1.RunnerSetupPath, "{not yaml"); code != http.StatusBadRequest {
 		t.Fatalf("bad setup body: got %d, want 400", code)
 	}
-	if code := post(v1alpha1.RunnerSetupPath, wsYAML); code != http.StatusAccepted {
-		t.Fatalf("setup push: got %d, want 202", code)
+	if code, _ := post(v1alpha1.RunnerSetupPath, wsYAML); code != http.StatusOK {
+		t.Fatalf("setup push: got %d, want 200", code)
 	}
-	if p := recv(); p.Task != nil || p.Workspace.GetMetadata().GetName() != "ws1" {
-		t.Fatalf("setup push delivered %+v", p)
+	if setupCalls != 1 || gotWS.GetMetadata().GetName() != "ws1" {
+		t.Fatalf("setup push ran %d times with %v", setupCalls, gotWS)
 	}
-	if code := post(v1alpha1.RunnerSetupPath, wsYAML); code != http.StatusOK {
+	if code, _ := post(v1alpha1.RunnerSetupPath, wsYAML); code != http.StatusOK {
 		t.Fatalf("repeated setup push: got %d, want 200", code)
 	}
-	if code := post(v1alpha1.RunnerSetupPath, strings.Replace(wsYAML, "ws1", "ws2", 1)); code != http.StatusConflict {
+	if setupCalls != 1 {
+		t.Fatalf("repeated setup push re-ran OnSetup (%d calls)", setupCalls)
+	}
+	if code, _ := post(v1alpha1.RunnerSetupPath, strings.Replace(wsYAML, "ws1", "ws2", 1)); code != http.StatusConflict {
 		t.Fatalf("other setup push: got %d, want 409", code)
 	}
 
 	taskYAML := "metadata: {atespace: default, name: t1, uid: u1}\nspec: {futureField: 1}\n---\n" + wsYAML
-	if code := post(v1alpha1.RunnerTaskPath, taskYAML); code != http.StatusAccepted {
-		t.Fatalf("task push: got %d, want 202", code)
+	if code, _ := post(v1alpha1.RunnerTaskPath, taskYAML); code != http.StatusOK {
+		t.Fatalf("task push: got %d, want 200", code)
 	}
-	if p := recv(); p.Task.GetMetadata().GetName() != "t1" || p.Workspace.GetMetadata().GetName() != "ws1" {
-		t.Fatalf("task push delivered %+v", p)
+	if taskCalls != 1 || gotTask.GetMetadata().GetName() != "t1" || gotTaskWS.GetMetadata().GetName() != "ws1" {
+		t.Fatalf("task push ran %d times with task=%v ws=%v", taskCalls, gotTask, gotTaskWS)
 	}
-	if code := post(v1alpha1.RunnerTaskPath, taskYAML); code != http.StatusOK {
+	if code, _ := post(v1alpha1.RunnerTaskPath, taskYAML); code != http.StatusOK {
 		t.Fatalf("repeated task push: got %d, want 200", code)
 	}
-	if code := post(v1alpha1.RunnerTaskPath, strings.Replace(taskYAML, "uid: u1", "uid: u2", 1)); code != http.StatusConflict {
+	if taskCalls != 1 {
+		t.Fatalf("repeated task push re-ran OnTask (%d calls)", taskCalls)
+	}
+	if code, _ := post(v1alpha1.RunnerTaskPath, strings.Replace(taskYAML, "uid: u1", "uid: u2", 1)); code != http.StatusConflict {
 		t.Fatalf("task push of another uid: got %d, want 409", code)
 	}
-	if code := post(v1alpha1.RunnerSetupPath, wsYAML); code != http.StatusConflict {
+	if code, _ := post(v1alpha1.RunnerSetupPath, wsYAML); code != http.StatusConflict {
 		t.Fatalf("setup push while running a task: got %d, want 409", code)
 	}
+}
 
-	srv.SetWorkspaceReady(true)
-	srv.SetSetupFailed(errors.New("git clone failed"))
-	resp, err := http.Get(base + "/readyz?check=workspace")
-	if err != nil {
-		t.Fatalf("readyz: %v", err)
+func TestMetadataServer_PushFailure(t *testing.T) {
+	srv := NewServer(0, nil, nil, ServerOptions{
+		OnSetup: func(*v1alpha1.Workspace) error {
+			return errors.New("git clone failed")
+		},
+	})
+	if err := srv.Start(); err != nil {
+		t.Fatalf("failed to start server: %v", err)
 	}
-	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusInternalServerError || !strings.Contains(string(body), "git clone failed") {
-		t.Fatalf("readyz?check=workspace after failure = %d %q, want 500 with the reason", resp.StatusCode, body)
+	defer srv.Stop(context.Background())
+
+	wsYAML := "metadata: {atespace: default, name: ws1, uid: w1}\nspec: {}\n"
+	for i := range 2 {
+		resp, err := http.Post("http://"+srv.probeAddr+v1alpha1.RunnerSetupPath, "application/yaml", strings.NewReader(wsYAML))
+		if err != nil {
+			t.Fatalf("attempt %d: POST: %v", i+1, err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusInternalServerError || !strings.Contains(string(body), "git clone failed") {
+			t.Fatalf("attempt %d: got %d %q, want 500 with failure reason", i+1, resp.StatusCode, body)
+		}
+	}
+}
+
+func TestMetadataServer_PushRejectsConcurrentAndReconnectsAfterDisconnect(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var calls int
+
+	srv := NewServer(0, nil, nil, ServerOptions{
+		OnTask: func(*v1alpha1.Task, *v1alpha1.Workspace) error {
+			calls++
+			close(started)
+			<-release
+			return nil
+		},
+	})
+	if err := srv.Start(); err != nil {
+		t.Fatalf("failed to start server: %v", err)
+	}
+	defer srv.Stop(context.Background())
+
+	url := "http://" + srv.probeAddr + v1alpha1.RunnerTaskPath
+	taskYAML := "metadata: {atespace: default, name: t1, uid: u1}\nspec: {}\n"
+
+	// 1. Start initial blocking push with a cancellable context.
+	ctx1, cancel1 := context.WithCancel(context.Background())
+	req1, err := http.NewRequestWithContext(ctx1, http.MethodPost, url, strings.NewReader(taskYAML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req1Done := make(chan error, 1)
+	go func() {
+		resp, err := http.DefaultClient.Do(req1)
+		if resp != nil {
+			resp.Body.Close()
+		}
+		req1Done <- err
+	}()
+	<-started
+
+	// 2. While req1 is active, a second push for the same task is rejected with 409.
+	resp2, err := http.Post(url, "application/yaml", strings.NewReader(taskYAML))
+	if err != nil {
+		t.Fatalf("concurrent POST: %v", err)
+	}
+	resp2.Body.Close()
+	if resp2.StatusCode != http.StatusConflict {
+		t.Fatalf("concurrent push while active = %d, want 409", resp2.StatusCode)
+	}
+
+	// 3. Cancel req1 (simulating client timeout/disconnect). The job keeps running.
+	cancel1()
+	<-req1Done
+
+	// 4. Reconnect with a new push for the same task; retry briefly until the
+	// server observes req1's disconnect and clears active.
+	req3Done := make(chan int, 1)
+	go func() {
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			resp, err := http.Post(url, "application/yaml", strings.NewReader(taskYAML))
+			if err != nil {
+				t.Errorf("reconnect POST: %v", err)
+				req3Done <- 0
+				return
+			}
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusConflict {
+				time.Sleep(10 * time.Millisecond)
+				continue
+			}
+			req3Done <- resp.StatusCode
+			return
+		}
+		req3Done <- 0
+	}()
+
+	// Give req3 a moment to attach, then let the in-progress job finish.
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+
+	if code := <-req3Done; code != http.StatusOK {
+		t.Fatalf("reconnected push = %d, want 200", code)
+	}
+	if calls != 1 {
+		t.Fatalf("OnTask called %d times, want 1", calls)
 	}
 }
 
@@ -362,6 +447,6 @@ func TestMetadataServer_PushesOffByDefault(t *testing.T) {
 	}
 	resp.Body.Close()
 	if resp.StatusCode == http.StatusAccepted || resp.StatusCode == http.StatusOK {
-		t.Fatalf("task push without AcceptPushes: got %d, want it refused", resp.StatusCode)
+		t.Fatalf("task push without OnTask: got %d, want it refused", resp.StatusCode)
 	}
 }
