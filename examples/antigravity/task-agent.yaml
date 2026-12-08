@@ -1,0 +1,51 @@
+apiVersion: ax.io/v1alpha1
+kind: Task
+metadata:
+  name: fix-test
+  atespace: default
+spec:
+  profile:
+    image: "ghcr.io/agentexecutor/agy-cli@sha256:17abf19c99b012a2e991338b574115f5d7624909117bac6636f72144adfe0928"
+    resources:
+      limits:
+        cpu: "2"
+        memory: "4Gi"
+  workspace:
+    name: wordcount
+  gateway:
+    name: gemini
+  goal:
+    text: "The test suite in this repository has a failing test. Make it pass without changing the tests, then reply with what you changed."
+  env:
+    - name: GEMINI_API_KEY
+      value: placeholder # the Gateway puts the real key on the request
+  debug: true # local development only: lets `ax ssh` read the result files below
+  # AX does not record how a command ends, so the tests write the result:
+  # .ax/report.txt, then the exit status to .ax/result. A resume reprints it.
+  commands:
+    - bash
+    - -c
+    - |
+      ax_dir=/workspace/.ax
+      if [ -f "$ax_dir/result" ]; then
+        cat "$ax_dir/report.txt"
+        exit "$(cat "$ax_dir/result")"
+      fi
+      /usr/local/bin/ax-launcher 2> /tmp/agent.log
+      agent=$?
+      {
+        echo "== agent exit code: $agent"
+        [ "$agent" -eq 0 ] || tail -n 20 /tmp/agent.log
+        echo "== git diff --stat"
+        git diff --stat start
+        echo "== sha256sum test_wordcount.py"
+        sha256sum test_wordcount.py
+        echo "== python3 -m unittest -v"
+        python3 -m unittest -v 2>&1
+        tests=$?
+      } > "$ax_dir/report.txt"
+      { echo; cat "$ax_dir/report.txt"; } >> "$AX_OUTPUT_FILE"
+      cat "$ax_dir/report.txt"
+      echo "$tests" > "$ax_dir/result.tmp"
+      mv "$ax_dir/result.tmp" "$ax_dir/result"
+      exit "$tests"

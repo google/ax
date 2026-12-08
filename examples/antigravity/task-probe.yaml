@@ -1,0 +1,45 @@
+apiVersion: ax.io/v1alpha1
+kind: Task
+metadata:
+  name: probe
+  atespace: default
+spec:
+  profile:
+    image: "ghcr.io/agentexecutor/agy-cli@sha256:17abf19c99b012a2e991338b574115f5d7624909117bac6636f72144adfe0928"
+    resources:
+      limits:
+        cpu: "2"
+        memory: "4Gi"
+  workspace:
+    name: wordcount
+  gateway:
+    name: gemini
+  env:
+    - name: GEMINI_API_KEY
+      value: placeholder
+  debug: true # local development only: lets `ax ssh` read the output
+  # The output is written in full to $AX_OUTPUT_FILE (/workspace/.ax/output),
+  # then the probe-done marker, so a reader knows the output is complete.
+  commands:
+    - bash
+    - -c
+    - |
+      {
+        echo "== GEMINI_API_KEY in this sandbox: $GEMINI_API_KEY"
+        echo "== python3 -m unittest (this copy of the workspace)"
+        python3 -m unittest 2>&1 | tail -n 3
+        echo "== sha256sum test_wordcount.py"
+        sha256sum test_wordcount.py
+        echo "== Gemini API call with the placeholder key"
+        curl -sS -m 30 -o /tmp/reply.json -w "HTTP %{http_code}\n" \
+          -H "x-goog-api-key: $GEMINI_API_KEY" -H "Content-Type: application/json" \
+          -d '{"contents":[{"parts":[{"text":"Reply with one word: pong"}]}]}' \
+          https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent \
+          2>&1 | tee /tmp/status
+        grep -q "HTTP 200" /tmp/status || { cat /tmp/reply.json 2>/dev/null; echo; }
+        echo "== A host the Gateway does not list"
+        curl -sS -m 10 -o /dev/null -w "HTTP %{http_code}\n" https://example.com 2>&1
+      } > "$AX_OUTPUT_FILE.tmp"
+      mv "$AX_OUTPUT_FILE.tmp" "$AX_OUTPUT_FILE"
+      cat "$AX_OUTPUT_FILE"
+      touch /workspace/.ax/probe-done
