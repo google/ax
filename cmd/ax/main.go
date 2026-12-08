@@ -451,11 +451,12 @@ func applyDocument(ctx context.Context, client v1alpha1.AXClient, doc *yaml.Node
 		if err != nil {
 			return "", "", "", err
 		}
-		var res *v1alpha1.Agent
-		if outcome == "created" {
-			res, err = client.CreateAgent(ctx, &v1alpha1.CreateAgentRequest{Agent: &a})
-		} else {
-			res, err = client.UpdateAgent(ctx, &v1alpha1.UpdateAgentRequest{Agent: &a})
+		// Agents are immutable: CreateAgent accepts an identical spec and
+		// refuses any other.
+		res, err := client.CreateAgent(ctx, &v1alpha1.CreateAgentRequest{Agent: &a})
+		if err == nil && outcome == "configured" {
+			// The specs differed only by server defaults.
+			outcome = "unchanged"
 		}
 		return head.Kind, res.GetMetadata().GetName(), outcome, err
 

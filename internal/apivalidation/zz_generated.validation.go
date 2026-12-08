@@ -2039,46 +2039,6 @@ func Validate_TaskStatus(
 	return errs
 }
 
-// Validate_UpdateAgentRequest validates an instance of UpdateAgentRequest according
-// to declarative validation rules in the API schema.
-func Validate_UpdateAgentRequest(
-	ctx context.Context, op operation.Operation, fldPath *field.Path,
-	obj, oldObj *v1alpha1.UpdateAgentRequest) (errs field.ErrorList) {
-
-	{ // field v1alpha1.UpdateAgentRequest.Agent
-		fn := func(
-			fldPath *field.Path,
-			obj, oldObj *v1alpha1.Agent,
-			oldValueCorrelated bool) (errs field.ErrorList) {
-			// don't revalidate unchanged data
-			if oldValueCorrelated && op.Type == operation.Update {
-				if axDeepEqual(obj, oldObj) {
-					return nil
-				}
-			}
-			// call field-attached validations
-			earlyReturn := false
-			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
-				errs = append(errs, e...)
-				earlyReturn = true
-			}
-			if earlyReturn {
-				return // do not proceed
-			}
-			// call the type's validation function
-			errs = append(errs, Validate_Agent(ctx, op, fldPath, obj, oldObj)...)
-			return
-		}
-		oldVal := safe.Field(oldObj,
-			func(oldObj *v1alpha1.UpdateAgentRequest) *v1alpha1.Agent {
-				return oldObj.Agent
-			})
-		errs = append(errs, fn(fldPath.Child("agent"), obj.Agent, oldVal, oldObj != nil)...)
-	}
-
-	return errs
-}
-
 // Validate_UpdateGatewayRequest validates an instance of UpdateGatewayRequest according
 // to declarative validation rules in the API schema.
 func Validate_UpdateGatewayRequest(

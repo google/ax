@@ -105,11 +105,6 @@ message CreateAgentRequest {
   Agent agent = 1;
 }
 
-message UpdateAgentRequest {
-  // +k8s:required
-  Agent agent = 1;
-}
-
 message DeleteAgentRequest {
   string atespace = 1;
   string name = 2;

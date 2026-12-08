@@ -486,51 +486,6 @@ func (x *CreateAgentRequest) GetAgent() *Agent {
 	return nil
 }
 
-type UpdateAgentRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// +k8s:required
-	Agent         *Agent `protobuf:"bytes,1,opt,name=agent,proto3" json:"agent,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *UpdateAgentRequest) Reset() {
-	*x = UpdateAgentRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UpdateAgentRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UpdateAgentRequest) ProtoMessage() {}
-
-func (x *UpdateAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use UpdateAgentRequest.ProtoReflect.Descriptor instead.
-func (*UpdateAgentRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *UpdateAgentRequest) GetAgent() *Agent {
-	if x != nil {
-		return x.Agent
-	}
-	return nil
-}
-
 type DeleteAgentRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Atespace      string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
@@ -541,7 +496,7 @@ type DeleteAgentRequest struct {
 
 func (x *DeleteAgentRequest) Reset() {
 	*x = DeleteAgentRequest{}
-	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[8]
+	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -553,7 +508,7 @@ func (x *DeleteAgentRequest) String() string {
 func (*DeleteAgentRequest) ProtoMessage() {}
 
 func (x *DeleteAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[8]
+	mi := &file_pkg_apis_v1alpha1_agent_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -566,7 +521,7 @@ func (x *DeleteAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAgentRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAgentRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP(), []int{8}
+	return file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *DeleteAgentRequest) GetAtespace() string {
@@ -616,8 +571,6 @@ const file_pkg_apis_v1alpha1_agent_proto_rawDesc = "" +
 	"\x06agents\x18\x01 \x03(\v2\x12.ax.v1alpha1.AgentR\x06agents\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\">\n" +
 	"\x12CreateAgentRequest\x12(\n" +
-	"\x05agent\x18\x01 \x01(\v2\x12.ax.v1alpha1.AgentR\x05agent\">\n" +
-	"\x12UpdateAgentRequest\x12(\n" +
 	"\x05agent\x18\x01 \x01(\v2\x12.ax.v1alpha1.AgentR\x05agent\"D\n" +
 	"\x12DeleteAgentRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x12\n" +
@@ -635,7 +588,7 @@ func file_pkg_apis_v1alpha1_agent_proto_rawDescGZIP() []byte {
 	return file_pkg_apis_v1alpha1_agent_proto_rawDescData
 }
 
-var file_pkg_apis_v1alpha1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_pkg_apis_v1alpha1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_pkg_apis_v1alpha1_agent_proto_goTypes = []any{
 	(*Agent)(nil),              // 0: ax.v1alpha1.Agent
 	(*AgentSpec)(nil),          // 1: ax.v1alpha1.AgentSpec
@@ -644,27 +597,25 @@ var file_pkg_apis_v1alpha1_agent_proto_goTypes = []any{
 	(*ListAgentsRequest)(nil),  // 4: ax.v1alpha1.ListAgentsRequest
 	(*ListAgentsResponse)(nil), // 5: ax.v1alpha1.ListAgentsResponse
 	(*CreateAgentRequest)(nil), // 6: ax.v1alpha1.CreateAgentRequest
-	(*UpdateAgentRequest)(nil), // 7: ax.v1alpha1.UpdateAgentRequest
-	(*DeleteAgentRequest)(nil), // 8: ax.v1alpha1.DeleteAgentRequest
-	(*ObjectMeta)(nil),         // 9: ax.v1alpha1.ObjectMeta
-	(*WorkspaceRef)(nil),       // 10: ax.v1alpha1.WorkspaceRef
-	(*ModelSpec)(nil),          // 11: ax.v1alpha1.ModelSpec
-	(*GatewayRef)(nil),         // 12: ax.v1alpha1.GatewayRef
+	(*DeleteAgentRequest)(nil), // 7: ax.v1alpha1.DeleteAgentRequest
+	(*ObjectMeta)(nil),         // 8: ax.v1alpha1.ObjectMeta
+	(*WorkspaceRef)(nil),       // 9: ax.v1alpha1.WorkspaceRef
+	(*ModelSpec)(nil),          // 10: ax.v1alpha1.ModelSpec
+	(*GatewayRef)(nil),         // 11: ax.v1alpha1.GatewayRef
 }
 var file_pkg_apis_v1alpha1_agent_proto_depIdxs = []int32{
-	9,  // 0: ax.v1alpha1.Agent.metadata:type_name -> ax.v1alpha1.ObjectMeta
+	8,  // 0: ax.v1alpha1.Agent.metadata:type_name -> ax.v1alpha1.ObjectMeta
 	1,  // 1: ax.v1alpha1.Agent.spec:type_name -> ax.v1alpha1.AgentSpec
-	10, // 2: ax.v1alpha1.AgentSpec.workspace:type_name -> ax.v1alpha1.WorkspaceRef
-	11, // 3: ax.v1alpha1.AgentSpec.model:type_name -> ax.v1alpha1.ModelSpec
-	12, // 4: ax.v1alpha1.AgentSpec.gateway:type_name -> ax.v1alpha1.GatewayRef
+	9,  // 2: ax.v1alpha1.AgentSpec.workspace:type_name -> ax.v1alpha1.WorkspaceRef
+	10, // 3: ax.v1alpha1.AgentSpec.model:type_name -> ax.v1alpha1.ModelSpec
+	11, // 4: ax.v1alpha1.AgentSpec.gateway:type_name -> ax.v1alpha1.GatewayRef
 	0,  // 5: ax.v1alpha1.ListAgentsResponse.agents:type_name -> ax.v1alpha1.Agent
 	0,  // 6: ax.v1alpha1.CreateAgentRequest.agent:type_name -> ax.v1alpha1.Agent
-	0,  // 7: ax.v1alpha1.UpdateAgentRequest.agent:type_name -> ax.v1alpha1.Agent
-	8,  // [8:8] is the sub-list for method output_type
-	8,  // [8:8] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	7,  // [7:7] is the sub-list for method output_type
+	7,  // [7:7] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_pkg_apis_v1alpha1_agent_proto_init() }
@@ -682,7 +633,7 @@ func file_pkg_apis_v1alpha1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_apis_v1alpha1_agent_proto_rawDesc), len(file_pkg_apis_v1alpha1_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

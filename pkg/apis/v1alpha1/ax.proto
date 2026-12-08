@@ -61,6 +61,5 @@ service AX {
   rpc GetAgent(GetAgentRequest) returns (Agent);
   rpc ListAgents(ListAgentsRequest) returns (ListAgentsResponse);
   rpc CreateAgent(CreateAgentRequest) returns (Agent);
-  rpc UpdateAgent(UpdateAgentRequest) returns (Agent);
   rpc DeleteAgent(DeleteAgentRequest) returns (google.protobuf.Empty);
 }

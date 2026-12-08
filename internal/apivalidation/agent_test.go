@@ -83,7 +83,6 @@ func TestValidateAgent(t *testing.T) {
 			tt.mutate(a.Spec)
 			for _, errs := range []field.ErrorList{
 				apivalidation.ValidateCreateAgentRequest(context.Background(), &v1alpha1.CreateAgentRequest{Agent: a}),
-				apivalidation.ValidateUpdateAgentRequest(context.Background(), &v1alpha1.UpdateAgentRequest{Agent: a}),
 			} {
 				err := errs.ToAggregate()
 				if tt.wantErr == "" {

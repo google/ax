@@ -56,7 +56,6 @@ const (
 	AX_GetAgent_FullMethodName        = "/ax.v1alpha1.AX/GetAgent"
 	AX_ListAgents_FullMethodName      = "/ax.v1alpha1.AX/ListAgents"
 	AX_CreateAgent_FullMethodName     = "/ax.v1alpha1.AX/CreateAgent"
-	AX_UpdateAgent_FullMethodName     = "/ax.v1alpha1.AX/UpdateAgent"
 	AX_DeleteAgent_FullMethodName     = "/ax.v1alpha1.AX/DeleteAgent"
 )
 
@@ -93,7 +92,6 @@ type AXClient interface {
 	GetAgent(ctx context.Context, in *GetAgentRequest, opts ...grpc.CallOption) (*Agent, error)
 	ListAgents(ctx context.Context, in *ListAgentsRequest, opts ...grpc.CallOption) (*ListAgentsResponse, error)
 	CreateAgent(ctx context.Context, in *CreateAgentRequest, opts ...grpc.CallOption) (*Agent, error)
-	UpdateAgent(ctx context.Context, in *UpdateAgentRequest, opts ...grpc.CallOption) (*Agent, error)
 	DeleteAgent(ctx context.Context, in *DeleteAgentRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 }
 
@@ -325,16 +323,6 @@ func (c *aXClient) CreateAgent(ctx context.Context, in *CreateAgentRequest, opts
 	return out, nil
 }
 
-func (c *aXClient) UpdateAgent(ctx context.Context, in *UpdateAgentRequest, opts ...grpc.CallOption) (*Agent, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(Agent)
-	err := c.cc.Invoke(ctx, AX_UpdateAgent_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *aXClient) DeleteAgent(ctx context.Context, in *DeleteAgentRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(emptypb.Empty)
@@ -378,7 +366,6 @@ type AXServer interface {
 	GetAgent(context.Context, *GetAgentRequest) (*Agent, error)
 	ListAgents(context.Context, *ListAgentsRequest) (*ListAgentsResponse, error)
 	CreateAgent(context.Context, *CreateAgentRequest) (*Agent, error)
-	UpdateAgent(context.Context, *UpdateAgentRequest) (*Agent, error)
 	DeleteAgent(context.Context, *DeleteAgentRequest) (*emptypb.Empty, error)
 	mustEmbedUnimplementedAXServer()
 }
@@ -455,9 +442,6 @@ func (UnimplementedAXServer) ListAgents(context.Context, *ListAgentsRequest) (*L
 }
 func (UnimplementedAXServer) CreateAgent(context.Context, *CreateAgentRequest) (*Agent, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateAgent not implemented")
-}
-func (UnimplementedAXServer) UpdateAgent(context.Context, *UpdateAgentRequest) (*Agent, error) {
-	return nil, status.Error(codes.Unimplemented, "method UpdateAgent not implemented")
 }
 func (UnimplementedAXServer) DeleteAgent(context.Context, *DeleteAgentRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteAgent not implemented")
@@ -879,24 +863,6 @@ func _AX_CreateAgent_Handler(srv interface{}, ctx context.Context, dec func(inte
 	return interceptor(ctx, in, info, handler)
 }
 
-func _AX_UpdateAgent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(UpdateAgentRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AXServer).UpdateAgent(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AX_UpdateAgent_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AXServer).UpdateAgent(ctx, req.(*UpdateAgentRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _AX_DeleteAgent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DeleteAgentRequest)
 	if err := dec(in); err != nil {
@@ -1009,10 +975,6 @@ var AX_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CreateAgent",
 			Handler:    _AX_CreateAgent_Handler,
-		},
-		{
-			MethodName: "UpdateAgent",
-			Handler:    _AX_UpdateAgent_Handler,
 		},
 		{
 			MethodName: "DeleteAgent",

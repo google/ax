@@ -1810,9 +1810,6 @@ func TestServer_AgentCRUD(t *testing.T) {
 	if _, err := srv.CreateAgent(ctx, &v1alpha1.CreateAgentRequest{Agent: &v1alpha1.Agent{Metadata: &v1alpha1.ObjectMeta{Name: "bad"}}}); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("CreateAgent without spec: got %v, want InvalidArgument", err)
 	}
-	if _, err := srv.UpdateAgent(ctx, &v1alpha1.UpdateAgentRequest{Agent: agent("a")}); status.Code(err) != codes.NotFound {
-		t.Fatalf("UpdateAgent before create: got %v, want NotFound", err)
-	}
 	created, err := srv.CreateAgent(ctx, &v1alpha1.CreateAgentRequest{Agent: agent("a")})
 	if err != nil {
 		t.Fatalf("CreateAgent: %v", err)
@@ -1823,20 +1820,25 @@ func TestServer_AgentCRUD(t *testing.T) {
 	if created.GetSpec().GetProtocol() != v1alpha1.DefaultAgentProtocol {
 		t.Errorf("CreateAgent protocol = %q, want %q", created.GetSpec().GetProtocol(), v1alpha1.DefaultAgentProtocol)
 	}
-	if _, err := srv.CreateAgent(ctx, &v1alpha1.CreateAgentRequest{Agent: agent("b")}); status.Code(err) != codes.AlreadyExists {
-		t.Fatalf("CreateAgent again: got %v, want AlreadyExists", err)
+	// Re-creating with an identical spec (protocol left to its default) is
+	// idempotent and keeps the original metadata.
+	again, err := srv.CreateAgent(ctx, &v1alpha1.CreateAgentRequest{Agent: agent("a")})
+	if err != nil {
+		t.Fatalf("CreateAgent again with identical spec: %v", err)
 	}
-	updated := agent("b")
-	updated.Spec.Protocol = "custom"
-	if _, err := srv.UpdateAgent(ctx, &v1alpha1.UpdateAgentRequest{Agent: updated}); err != nil {
-		t.Fatalf("UpdateAgent: %v", err)
+	if again.GetMetadata().GetUid() != created.GetMetadata().GetUid() {
+		t.Errorf("CreateAgent again uid = %q, want %q", again.GetMetadata().GetUid(), created.GetMetadata().GetUid())
+	}
+	// Agents are immutable: any other spec is refused.
+	if _, err := srv.CreateAgent(ctx, &v1alpha1.CreateAgentRequest{Agent: agent("b")}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("CreateAgent with changed spec: got %v, want FailedPrecondition", err)
 	}
 	got, err := srv.GetAgent(ctx, &v1alpha1.GetAgentRequest{Name: "review-bot"})
 	if err != nil {
 		t.Fatalf("GetAgent: %v", err)
 	}
-	if got.GetSpec().GetDescription() != "b" || got.GetSpec().GetProtocol() != "custom" || got.GetMetadata().GetUid() != created.GetMetadata().GetUid() {
-		t.Errorf("after update got description %q protocol %q uid %q, want description b, protocol custom, uid %q", got.GetSpec().GetDescription(), got.GetSpec().GetProtocol(), got.GetMetadata().GetUid(), created.GetMetadata().GetUid())
+	if got.GetSpec().GetDescription() != "a" {
+		t.Errorf("after refused change got description %q, want a", got.GetSpec().GetDescription())
 	}
 	list, err := srv.ListAgents(ctx, &v1alpha1.ListAgentsRequest{Atespace: "default"})
 	if err != nil || len(list.GetAgents()) != 1 {

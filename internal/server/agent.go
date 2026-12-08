@@ -23,6 +23,7 @@ import (
 	"github.com/google/ax/pkg/apis/v1alpha1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
@@ -64,25 +65,18 @@ func (s *Server) CreateAgent(ctx context.Context, req *v1alpha1.CreateAgentReque
 	if errs := apivalidation.ValidateCreateAgentRequest(ctx, req); len(errs) > 0 {
 		return nil, status.Error(codes.InvalidArgument, errs.ToAggregate().Error())
 	}
-	return s.saveAgent(ctx, req.Agent, true)
+	return s.createAgent(ctx, req.Agent)
 }
 
-func (s *Server) UpdateAgent(ctx context.Context, req *v1alpha1.UpdateAgentRequest) (*v1alpha1.Agent, error) {
-	if req == nil {
-		return nil, status.Error(codes.InvalidArgument, "agent required")
-	}
-	// Validate the request, including the object within it.
-	if errs := apivalidation.ValidateUpdateAgentRequest(ctx, req); len(errs) > 0 {
-		return nil, status.Error(codes.InvalidArgument, errs.ToAggregate().Error())
-	}
-	return s.saveAgent(ctx, req.Agent, false)
-}
-
-// saveAgent saves agent. The agent must be new when create is set, and must
-// exist otherwise.
-func (s *Server) saveAgent(ctx context.Context, agent *v1alpha1.Agent, create bool) (*v1alpha1.Agent, error) {
+// createAgent saves a new agent. Agents are immutable: re-creating an
+// existing agent with an identical spec returns it unchanged, and any other
+// spec is refused.
+func (s *Server) createAgent(ctx context.Context, agent *v1alpha1.Agent) (*v1alpha1.Agent, error) {
 	atespace := atespaceOrDefault(agent.Metadata.Atespace)
 	agentName := agent.Metadata.Name
+	if agent.Spec.Protocol == "" {
+		agent.Spec.Protocol = v1alpha1.DefaultAgentProtocol
+	}
 
 	// Acquire exclusive lock for this agent
 	unlock, err := s.locker.Lock(ctx, "agent", atespace, agentName)
@@ -92,20 +86,16 @@ func (s *Server) saveAgent(ctx context.Context, agent *v1alpha1.Agent, create bo
 	defer unlock()
 
 	existing, err := s.store.GetAgent(ctx, atespace, agentName)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
+	if err == nil {
+		if !proto.Equal(existing.GetSpec(), agent.GetSpec()) {
+			return nil, status.Errorf(codes.FailedPrecondition, "agent %s/%s already exists and is immutable", atespace, agentName)
+		}
+		return existing, nil
+	}
+	if !errors.Is(err, store.ErrNotFound) {
 		return nil, status.Errorf(codes.Internal, "getting agent: %v", err)
 	}
-	exists := err == nil
-	if create && exists {
-		return nil, status.Errorf(codes.AlreadyExists, "agent %q already exists in atespace %q", agentName, atespace)
-	}
-	if !create && !exists {
-		return nil, status.Errorf(codes.NotFound, "agent %q not found in atespace %q", agentName, atespace)
-	}
-	agent.Metadata = defaultMetadata(agent.Metadata, existing.GetMetadata())
-	if agent.Spec.Protocol == "" {
-		agent.Spec.Protocol = v1alpha1.DefaultAgentProtocol
-	}
+	agent.Metadata = defaultMetadata(agent.Metadata, nil)
 
 	if err := s.store.SaveAgent(ctx, agent); err != nil {
 		return nil, status.Errorf(codes.Internal, "saving agent: %v", err)

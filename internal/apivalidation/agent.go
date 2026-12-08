@@ -28,15 +28,6 @@ func ValidateCreateAgentRequest(ctx context.Context, req *v1alpha1.CreateAgentRe
 	return Validate_CreateAgentRequest(ctx, op, nil, req, nil)
 }
 
-func ValidateUpdateAgentRequest(ctx context.Context, req *v1alpha1.UpdateAgentRequest) field.ErrorList {
-	// Call the generated validation.
-	// We model this as a create rather than an update because updates assume
-	// the existence of a "current" value, which we do not have. This is
-	// validating the request itself.
-	op := operation.Operation{Type: operation.Create}
-	return Validate_UpdateAgentRequest(ctx, op, nil, req, nil)
-}
-
 // ValidateCustom_AgentSpec_Model requires the provider and model of an
 // agent's inline model. ModelSpec leaves them untagged because a Model
 // resource does not require them.
