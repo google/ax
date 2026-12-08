@@ -86,7 +86,7 @@ metadata:
 spec:
   # Same profile as the tasks, so they start from the prepared snapshot.
   profile:
-    image: "ghcr.io/agentexecutor/agy-cli@sha256:d7b489d9ba103d74316b4138ac7ce6637b3b2208e7e43f86d9a41075a8a00948"
+    image: "ghcr.io/agentexecutor/agy-cli@sha256:17abf19c99b012a2e991338b574115f5d7624909117bac6636f72144adfe0928"
     resources:
       limits:
         cpu: "2"
@@ -190,7 +190,7 @@ metadata:
   atespace: default
 spec:
   profile:
-    image: "ghcr.io/agentexecutor/agy-cli@sha256:d7b489d9ba103d74316b4138ac7ce6637b3b2208e7e43f86d9a41075a8a00948"
+    image: "ghcr.io/agentexecutor/agy-cli@sha256:17abf19c99b012a2e991338b574115f5d7624909117bac6636f72144adfe0928"
     resources:
       limits:
         cpu: "2"
@@ -257,7 +257,7 @@ NAME       ATESPACE   STATE     ACTOR      AGE
 fix-test   default    Running   fix-test   23s
 ```
 
-The `ACTOR` column names the sandbox that runs the task, and the state is the state of that sandbox. It stays `Running` after the commands exit, so the state does not tell you whether the agent finished. The result file does: in testing, it appeared about 25 seconds after `ax resume`.
+The `ACTOR` column names the sandbox that runs the task, and the state is the state of that sandbox. It stays `Running` after the commands exit, so the state does not tell you whether the agent finished. The result file does: in testing, it appeared 30 to 50 seconds after `ax resume`.
 
 ## 6. Read what the agent did
 
@@ -304,7 +304,7 @@ metadata:
   atespace: default
 spec:
   profile:
-    image: "ghcr.io/agentexecutor/agy-cli@sha256:d7b489d9ba103d74316b4138ac7ce6637b3b2208e7e43f86d9a41075a8a00948"
+    image: "ghcr.io/agentexecutor/agy-cli@sha256:17abf19c99b012a2e991338b574115f5d7624909117bac6636f72144adfe0928"
     resources:
       limits:
         cpu: "2"

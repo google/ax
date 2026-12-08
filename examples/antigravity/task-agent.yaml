@@ -5,7 +5,7 @@ metadata:
   atespace: default
 spec:
   profile:
-    image: "ghcr.io/agentexecutor/agy-cli@sha256:d7b489d9ba103d74316b4138ac7ce6637b3b2208e7e43f86d9a41075a8a00948"
+    image: "ghcr.io/agentexecutor/agy-cli@sha256:17abf19c99b012a2e991338b574115f5d7624909117bac6636f72144adfe0928"
     resources:
       limits:
         cpu: "2"
