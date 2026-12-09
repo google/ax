@@ -765,3 +765,76 @@ func TestKindProviderUpNeedsLocalRegistry(t *testing.T) {
 		})
 	}
 }
+
+func TestKindProviderUpInotifyPreflight(t *testing.T) {
+	t.Setenv("AX_HOME", t.TempDir())
+	t.Setenv("CONTAINER_CLI", "")
+
+	for _, tc := range []struct {
+		name        string
+		limit       int
+		createErr   error
+		wantWarning bool
+		wantHint    bool
+	}{
+		{
+			name:        "low limit warns when create succeeds",
+			limit:       256,
+			wantWarning: true,
+		},
+		{
+			name:        "low limit warns and hints when create fails",
+			limit:       256,
+			createErr:   errors.New("kubeadm init failed: connection refused"),
+			wantWarning: true,
+			wantHint:    true,
+		},
+		{
+			name:      "sufficient limit adds no warning or hint on failure",
+			limit:     1024,
+			createErr: errors.New("kubeadm init failed: connection refused"),
+		},
+		{
+			name:      "unknown limit adds no warning or hint on failure",
+			limit:     0,
+			createErr: errors.New("kubeadm init failed: connection refused"),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rr := &recordedRunner{
+				runFn: func(spec executil.Spec) (executil.Result, error) {
+					cmd := spec.Name + " " + strings.Join(spec.Args, " ")
+					switch {
+					case strings.HasSuffix(cmd, "kind version"):
+						return executil.Result{Stdout: "kind v0.32.0\n"}, nil
+					case strings.HasSuffix(cmd, "kind get clusters"):
+						return executil.Result{Stdout: ""}, nil
+					case strings.Contains(cmd, "create cluster"):
+						return executil.Result{}, tc.createErr
+					case strings.Contains(cmd, "kind get nodes"):
+						return executil.Result{Stdout: "ax-local-control-plane\n"}, nil
+					default:
+						return executil.Result{}, nil
+					}
+				},
+			}
+
+			var out bytes.Buffer
+			p := NewKindProvider(rr, &out)
+			p.hostInotifyInstances = func() int { return tc.limit }
+
+			_, err := p.Up(context.Background(), UpOptions{})
+			if (err != nil) != (tc.createErr != nil) {
+				t.Fatalf("Up error = %v, wantErr=%v", err, tc.createErr != nil)
+			}
+			gotWarning := strings.Contains(out.String(), "fs.inotify.max_user_instances")
+			if gotWarning != tc.wantWarning {
+				t.Errorf("warning in output = %v, want %v\noutput:\n%s", gotWarning, tc.wantWarning, out.String())
+			}
+			gotHint := err != nil && strings.Contains(err.Error(), "sudo sysctl fs.inotify.max_user_instances=1024")
+			if gotHint != tc.wantHint {
+				t.Errorf("inotify hint in error = %v, want %v\nerr: %v", gotHint, tc.wantHint, err)
+			}
+		})
+	}
+}
