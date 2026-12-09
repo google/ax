@@ -627,6 +627,7 @@ func TestKindProviderUpWarnsWithoutEgress(t *testing.T) {
 			}
 			var out bytes.Buffer
 			p := NewKindProvider(rr, &out)
+			p.hostInotifyInstances = func() int { return recommendedInotifyInstances }
 			if _, err := p.Up(context.Background(), UpOptions{}); err != nil {
 				t.Fatalf("Up: %v", err)
 			}
