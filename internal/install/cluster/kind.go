@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -30,6 +31,12 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// recommendedInotifyInstances is the minimum host fs.inotify.max_user_instances
+// recommended on Linux before running `kind create cluster` (matching Kind's
+// known-issues guidance). Lower limits frequently fail kubeadm bootstrap when
+// other Kind clusters are already running on the host.
+const recommendedInotifyInstances = 512
+
 // KindProvider implements Provider using Kubernetes-in-Docker (Kind) over
 // Docker or Podman.
 type KindProvider struct {
@@ -37,6 +44,10 @@ type KindProvider struct {
 	ToolURLs    executil.ToolURLs
 	Out         io.Writer
 	AXNamespace string
+
+	// hostInotifyInstances reads the host's fs.inotify.max_user_instances on
+	// Linux (returns 0 when unknown or not on Linux). Overridable in tests.
+	hostInotifyInstances func() int
 }
 
 // NewKindProvider constructs a KindProvider with sensible defaults.
@@ -88,6 +99,12 @@ func (p *KindProvider) Up(ctx context.Context, opts UpOptions) (Info, error) {
 	}
 
 	if !exists {
+		inotifyLimit := p.readHostInotifyInstances()
+		if inotifyLimit > 0 && inotifyLimit < recommendedInotifyInstances {
+			fmt.Fprintf(p.Out, "==> Warning: host fs.inotify.max_user_instances is %d (< %d recommended for Kind); cluster creation may fail if other Kind clusters are running. Raise it with: sudo sysctl fs.inotify.max_user_instances=1024\n",
+				inotifyLimit, recommendedInotifyInstances)
+		}
+
 		fmt.Fprintf(p.Out, "==> Creating Kind cluster %q (%s)...\n", name, nodeImage)
 		cfgYAML := BuildKindConfig()
 		cfgFile, err := os.CreateTemp("", "ax-kind-config-*.yaml")
@@ -110,6 +127,10 @@ func (p *KindProvider) Up(ctx context.Context, opts UpOptions) (Info, error) {
 			Stderr: p.Out,
 		})
 		if err != nil {
+			if inotifyLimit > 0 && inotifyLimit < recommendedInotifyInstances {
+				return Info{}, fmt.Errorf("creating kind cluster %q: %w\nhint: host fs.inotify.max_user_instances is %d (< %d recommended for Kind); raise it with 'sudo sysctl fs.inotify.max_user_instances=1024' or stop unused Kind clusters and retry",
+					name, err, inotifyLimit, recommendedInotifyInstances)
+			}
 			return Info{}, fmt.Errorf("creating kind cluster %q: %w", name, err)
 		}
 	} else {
@@ -758,6 +779,28 @@ func (p *KindProvider) ensureKubeContext(ctx context.Context, kubectlBin, name s
 		Args: []string{"config", "delete-context", rawCtx},
 	})
 	return targetCtx, nil
+}
+
+func (p *KindProvider) readHostInotifyInstances() int {
+	if p.hostInotifyInstances != nil {
+		return p.hostInotifyInstances()
+	}
+	return readLinuxInotifyInstances()
+}
+
+func readLinuxInotifyInstances() int {
+	if runtime.GOOS != "linux" {
+		return 0
+	}
+	data, err := os.ReadFile("/proc/sys/fs/inotify/max_user_instances")
+	if err != nil {
+		return 0
+	}
+	v, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil || v <= 0 {
+		return 0
+	}
+	return v
 }
 
 func (p *KindProvider) configureNodes(ctx context.Context, rt executil.ContainerRuntime, nodes []string) error {
