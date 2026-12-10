@@ -478,3 +478,187 @@ func (s *Store) DeleteModel(ctx context.Context, atespace, name string) error {
 	}
 	return nil
 }
+
+// --- Sessions ---
+
+func insertSessionEvents(ctx context.Context, tx pgx.Tx, atespace, id string, baseSeq int64, events []*v1alpha1.Event) error {
+	if len(events) == 0 {
+		return nil
+	}
+	var batch pgx.Batch
+	for i, ev := range events {
+		copyEv := proto.CloneOf(ev)
+		copyEv.Seq = baseSeq + int64(i) + 1
+		b, err := protojson.Marshal(copyEv)
+		if err != nil {
+			return fmt.Errorf("marshaling session event: %w", err)
+		}
+		batch.Queue(`
+			INSERT INTO session_events (atespace, session_id, seq, data)
+			VALUES ($1, $2, $3, $4)`,
+			atespace, id, copyEv.Seq, string(b))
+	}
+	br := tx.SendBatch(ctx, &batch)
+	defer func() { _ = br.Close() }()
+	for range events {
+		if _, err := br.Exec(); err != nil {
+			return fmt.Errorf("inserting session event: %w", err)
+		}
+	}
+	if err := br.Close(); err != nil {
+		return fmt.Errorf("inserting session events: %w", err)
+	}
+	return nil
+}
+
+// CreateSession implements store.Store.
+func (s *Store) CreateSession(ctx context.Context, rec *store.SessionRecord, events []*v1alpha1.Event, state []byte) error {
+	data, err := protojson.Marshal(rec.Session)
+	if err != nil {
+		return fmt.Errorf("marshaling session: %w", err)
+	}
+	atespace := defaultAtespace(rec.Session.GetAtespace())
+	id := rec.Session.GetId()
+	lastSeq := int64(len(events))
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO sessions (atespace, id, version, last_seq, data, state, saved_at)
+			VALUES ($1, $2, 1, $3, $4, $5, clock_timestamp())
+			ON CONFLICT (atespace, id) DO NOTHING`,
+			atespace, id, lastSeq, string(data), state)
+		if err != nil {
+			return fmt.Errorf("creating session: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			return store.ErrConflict
+		}
+		return insertSessionEvents(ctx, tx, atespace, id, 0, events)
+	})
+	if err != nil {
+		return err
+	}
+	rec.Version = 1
+	rec.LastSeq = lastSeq
+	for i, ev := range events {
+		ev.Seq = int64(i) + 1
+	}
+	return nil
+}
+
+// GetSession implements store.Store.
+func (s *Store) GetSession(ctx context.Context, atespace, id string) (*store.SessionRecord, error) {
+	var data []byte
+	rec := &store.SessionRecord{Session: &v1alpha1.Session{}}
+	err := s.pool.QueryRow(ctx, `SELECT data, version, last_seq FROM sessions WHERE atespace = $1 AND id = $2`,
+		defaultAtespace(atespace), id).Scan(&data, &rec.Version, &rec.LastSeq)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, store.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("getting session: %w", err)
+	}
+	if err := unmarshalOpts.Unmarshal(data, rec.Session); err != nil {
+		return nil, fmt.Errorf("unmarshaling session: %w", err)
+	}
+	return rec, nil
+}
+
+// UpdateSession implements store.Store.
+func (s *Store) UpdateSession(ctx context.Context, rec *store.SessionRecord, events []*v1alpha1.Event, state []byte) error {
+	data, err := protojson.Marshal(rec.Session)
+	if err != nil {
+		return fmt.Errorf("marshaling session: %w", err)
+	}
+	atespace := defaultAtespace(rec.Session.GetAtespace())
+	id := rec.Session.GetId()
+	var newLastSeq int64
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `
+			UPDATE sessions
+			SET data = $1, state = COALESCE($2::bytea, state), version = version + 1, last_seq = last_seq + $3, saved_at = clock_timestamp()
+			WHERE atespace = $4 AND id = $5 AND version = $6
+			RETURNING last_seq`,
+			string(data), state, len(events), atespace, id, rec.Version).Scan(&newLastSeq)
+		if errors.Is(err, pgx.ErrNoRows) {
+			var exists bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM sessions WHERE atespace = $1 AND id = $2)`, atespace, id).Scan(&exists); err != nil {
+				return fmt.Errorf("updating session: %w", err)
+			}
+			if !exists {
+				return store.ErrNotFound
+			}
+			return store.ErrConflict
+		}
+		if err != nil {
+			return fmt.Errorf("updating session: %w", err)
+		}
+		baseSeq := newLastSeq - int64(len(events))
+		return insertSessionEvents(ctx, tx, atespace, id, baseSeq, events)
+	})
+	if err != nil {
+		return err
+	}
+	baseSeq := newLastSeq - int64(len(events))
+	rec.Version++
+	rec.LastSeq = newLastSeq
+	for i, ev := range events {
+		ev.Seq = baseSeq + int64(i) + 1
+	}
+	return nil
+}
+
+// ListSessionEvents implements store.Store.
+func (s *Store) ListSessionEvents(ctx context.Context, atespace, id string, sinceSeq int64) ([]*v1alpha1.Event, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT data FROM session_events
+		WHERE atespace = $1 AND session_id = $2 AND seq > $3
+		ORDER BY seq`,
+		defaultAtespace(atespace), id, sinceSeq)
+	if err != nil {
+		return nil, fmt.Errorf("listing session events: %w", err)
+	}
+	events, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*v1alpha1.Event, error) {
+		var data []byte
+		if err := row.Scan(&data); err != nil {
+			return nil, err
+		}
+		ev := &v1alpha1.Event{}
+		if err := unmarshalOpts.Unmarshal(data, ev); err != nil {
+			return nil, fmt.Errorf("unmarshaling session event: %w", err)
+		}
+		return ev, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reading session events: %w", err)
+	}
+	if len(events) == 0 {
+		return nil, nil
+	}
+	return events, nil
+}
+
+// GetSessionState implements store.Store.
+func (s *Store) GetSessionState(ctx context.Context, atespace, id string) ([]byte, error) {
+	var data []byte
+	err := s.pool.QueryRow(ctx, `SELECT state FROM sessions WHERE atespace = $1 AND id = $2`,
+		defaultAtespace(atespace), id).Scan(&data)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("getting session state: %w", err)
+	}
+	return data, nil
+}
+
+// DeleteSession implements store.Store.
+func (s *Store) DeleteSession(ctx context.Context, atespace, id string) error {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE atespace = $1 AND id = $2`, defaultAtespace(atespace), id)
+	if err != nil {
+		return fmt.Errorf("deleting session: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}

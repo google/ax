@@ -29,10 +29,12 @@ import (
 	"time"
 
 	"github.com/google/ax/internal/controller"
+	"github.com/google/ax/internal/defaultagent"
 	"github.com/google/ax/internal/server"
 	"github.com/google/ax/internal/store/postgres"
 	"github.com/google/ax/internal/substrate"
 	"github.com/google/ax/internal/telemetry"
+	"github.com/google/ax/pkg/apis/v1alpha1"
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/jackc/pgx/v5/pgconn"
 	"google.golang.org/grpc"
@@ -150,6 +152,13 @@ func main() {
 		Locker:           backend,
 		WorkspaceManager: workspaces,
 	})
+	// TODO: Run the default agent in a Task instead of in-process inside ax-server.
+	agents, err := defaultagent.NewServer(backend)
+	if err != nil {
+		slog.Error("initializing default agent", "error", err)
+		os.Exit(1)
+	}
+	v1alpha1.RegisterAgentServiceServer(srv.GRPCServer(), agents)
 
 	httpServer := &http.Server{
 		Addr:    listenAddr,

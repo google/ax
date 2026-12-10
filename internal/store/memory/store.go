@@ -54,6 +54,13 @@ type MemoryStore struct {
 	models           map[string]*v1alpha1.Model
 	workspaces       map[string]*v1alpha1.Workspace
 	gateways         map[string]*v1alpha1.Gateway
+	sessions         map[string]*storedSession
+}
+
+type storedSession struct {
+	rec    store.SessionRecord
+	events []*v1alpha1.Event
+	state  []byte
 }
 
 var _ store.Store = (*MemoryStore)(nil)
@@ -67,6 +74,7 @@ func NewStore() *MemoryStore {
 		models:           make(map[string]*v1alpha1.Model),
 		workspaces:       make(map[string]*v1alpha1.Workspace),
 		gateways:         make(map[string]*v1alpha1.Gateway),
+		sessions:         make(map[string]*storedSession),
 	}
 }
 
@@ -463,5 +471,128 @@ func (s *MemoryStore) DeleteGateway(ctx context.Context, atespace, name string) 
 }
 
 func (s *MemoryStore) Close() error {
+	return nil
+}
+
+func sessionKey(atespace, id string) string {
+	if atespace == "" {
+		atespace = v1alpha1.DefaultAtespace
+	}
+	return atespace + "/" + id
+}
+
+func recordKey(rec *store.SessionRecord) string {
+	return sessionKey(rec.Session.GetAtespace(), rec.Session.GetId())
+}
+
+func cloneSessionRecord(rec *store.SessionRecord) *store.SessionRecord {
+	return &store.SessionRecord{
+		Session: clone(rec.Session),
+		Version: rec.Version,
+		LastSeq: rec.LastSeq,
+	}
+}
+
+func appendClonedEvents(dst []*v1alpha1.Event, baseSeq int64, events []*v1alpha1.Event) []*v1alpha1.Event {
+	for i, e := range events {
+		e.Seq = baseSeq + int64(i) + 1
+		dst = append(dst, clone(e))
+	}
+	return dst
+}
+
+// CreateSession implements store.Store.
+func (s *MemoryStore) CreateSession(ctx context.Context, rec *store.SessionRecord, events []*v1alpha1.Event, state []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := recordKey(rec)
+	if _, ok := s.sessions[key]; ok {
+		return store.ErrConflict
+	}
+	rec.Version = 1
+	rec.LastSeq = int64(len(events))
+	stored := &storedSession{
+		rec:    *cloneSessionRecord(rec),
+		events: appendClonedEvents(nil, 0, events),
+		state:  slices.Clone(state),
+	}
+	s.sessions[key] = stored
+	return nil
+}
+
+// GetSession implements store.Store.
+func (s *MemoryStore) GetSession(ctx context.Context, atespace, id string) (*store.SessionRecord, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	stored, ok := s.sessions[sessionKey(atespace, id)]
+	if !ok {
+		return nil, store.ErrNotFound
+	}
+	return cloneSessionRecord(&stored.rec), nil
+}
+
+// UpdateSession implements store.Store.
+func (s *MemoryStore) UpdateSession(ctx context.Context, rec *store.SessionRecord, events []*v1alpha1.Event, state []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := recordKey(rec)
+	cur, ok := s.sessions[key]
+	if !ok {
+		return store.ErrNotFound
+	}
+	if cur.rec.Version != rec.Version {
+		return store.ErrConflict
+	}
+	baseSeq := cur.rec.LastSeq
+	rec.Version++
+	rec.LastSeq = baseSeq + int64(len(events))
+	cur.rec = *cloneSessionRecord(rec)
+	cur.events = appendClonedEvents(cur.events, baseSeq, events)
+	if state != nil {
+		cur.state = slices.Clone(state)
+	}
+	return nil
+}
+
+// ListSessionEvents implements store.Store.
+func (s *MemoryStore) ListSessionEvents(ctx context.Context, atespace, id string, sinceSeq int64) ([]*v1alpha1.Event, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	stored, ok := s.sessions[sessionKey(atespace, id)]
+	if !ok {
+		return nil, nil
+	}
+	start := max(sinceSeq, 0)
+	if start >= int64(len(stored.events)) {
+		return nil, nil
+	}
+	tail := stored.events[int(start):]
+	out := make([]*v1alpha1.Event, len(tail))
+	for i, e := range tail {
+		out[i] = clone(e)
+	}
+	return out, nil
+}
+
+// GetSessionState implements store.Store.
+func (s *MemoryStore) GetSessionState(ctx context.Context, atespace, id string) ([]byte, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	stored, ok := s.sessions[sessionKey(atespace, id)]
+	if !ok {
+		return nil, nil
+	}
+	return slices.Clone(stored.state), nil
+}
+
+// DeleteSession implements store.Store.
+func (s *MemoryStore) DeleteSession(ctx context.Context, atespace, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := sessionKey(atespace, id)
+	if _, ok := s.sessions[key]; !ok {
+		return store.ErrNotFound
+	}
+	delete(s.sessions, key)
 	return nil
 }
