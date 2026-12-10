@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AX — The Data Model in Six Nouns</title>
+<title>The AX data model</title>
 <style>
   :root {
     --bg: #0f1218;
@@ -103,10 +103,10 @@
 <section class="slide">
   <div class="title-wrap">
     <div class="kicker">ax.io/v1alpha1 · preview</div>
-    <h1>The AX data model,<br>in six nouns.</h1>
+    <h1>The AX data model</h1>
     <p class="muted" style="font-size:26px;max-width:900px">Declarative, Kubernetes-shaped resources for running sandboxed agents on Agent Substrate.</p>
     <div class="chips">
-      <span class="chip" style="color:var(--agent)">Agent</span>
+      <span class="chip" style="color:var(--agent)">Agent*</span>
       <span class="chip" style="color:var(--task)">Task</span>
       <span class="chip" style="color:var(--ws)">Workspace</span>
       <span class="chip" style="color:var(--gw)">Gateway</span>
@@ -123,7 +123,7 @@
   <p class="one-liner">Every agent has to answer six questions. AX turns each answer into a <b>resource you can apply, reuse, and audit</b>.</p>
   <table>
     <tr><th>Question</th><th>Resource</th></tr>
-    <tr><td style="color:var(--agent)">Who does the work?</td><td><code>Agent</code>: a swarm of Tasks with a shared environment</td></tr>
+    <tr><td style="color:var(--agent)">Who does the work?</td><td><code>Agent*</code>: a swarm of Tasks with a shared environment</td></tr>
     <tr><td style="color:var(--task)">What runs, and where?</td><td><code>Task</code>: one sandboxed, stateful unit of execution</td></tr>
     <tr><td style="color:var(--ws)">What does it work on?</td><td><code>Workspace</code>: repos, files, skills, MCP</td></tr>
     <tr><td style="color:var(--gw)">What can it reach?</td><td><code>Gateway</code>: egress allowlist and credential injection</td></tr>
@@ -136,7 +136,7 @@
 <!-- 3. Map -->
 <section class="slide">
   <div class="kicker">The big picture</div>
-  <h2>An Agent is a swarm of Tasks.</h2>
+  <h2>An Agent* is a swarm of Tasks.</h2>
   <div class="map" style="flex:none;height:470px">
     <svg viewBox="0 0 1120 470" preserveAspectRatio="none">
       <g stroke="#3a4356" stroke-width="2" fill="none" stroke-dasharray="6 6">
@@ -147,7 +147,7 @@
       </g>
     </svg>
     <div class="agent-box">
-      <b>Agent</b>
+      <b>Agent*</b>
       <div class="swarm">
         <span>Task</span><span>Task</span><span>Task</span>
         <span>Task</span><span>Task</span><span class="more">…</span>
@@ -164,7 +164,7 @@
 <!-- 4. Agent -->
 <section class="slide">
   <div class="bar" style="background:var(--agent)"></div>
-  <h2>Agent <span class="tag preview">Preview</span></h2>
+  <h2>Agent* <span class="tag preview">Preview</span></h2>
   <div class="cols">
     <div>
       <p class="one-liner">A <b>swarm of Tasks</b> that share one environment, and the top-level thing you run.</p>
@@ -324,7 +324,7 @@
 <!-- 10. Putting it together -->
 <section class="slide">
   <div class="kicker">Putting it together</div>
-  <h2>One file. One Agent. Many Tasks.</h2>
+  <h2>One file. One Agent*. Many Tasks.</h2>
   <div class="cols" style="grid-template-columns: 1fr 1fr">
 <pre><span class="c"># agent.yaml: list dependencies first</span>
 <span class="k">kind:</span> Model      <span class="c"># what it thinks with</span>
@@ -363,7 +363,7 @@ task/ci-fixer-fix-2      Suspended</pre>
   <h2>Roadmap</h2>
   <table>
     <tr><th>Resource</th><th>Status</th><th>One-liner</th></tr>
-    <tr><td style="color:var(--agent)">Agent</td><td><span class="tag preview" style="margin:0">Preview</span></td><td>A swarm of Tasks sharing a Workspace and Gateway</td></tr>
+    <tr><td style="color:var(--agent)">Agent*</td><td><span class="tag preview" style="margin:0">Preview</span></td><td>A swarm of Tasks sharing a Workspace and Gateway</td></tr>
     <tr><td style="color:var(--task)">Task</td><td></td><td>One sandbox, one actor, immutable spec</td></tr>
     <tr><td style="color:var(--ws)">Workspace</td><td></td><td>Declared once, pre-warmed, shared</td></tr>
     <tr><td style="color:var(--gw)">Gateway</td><td></td><td>Default deny, credentials injected outside</td></tr>
