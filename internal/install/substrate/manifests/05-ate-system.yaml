@@ -126,6 +126,13 @@ rules:
   - ate.dev
   resources:
   - workerpools
+  verbs:
+  - get
+  - watch
+  - list
+- apiGroups:
+  - ate.dev
+  resources:
   - csidriverconfigs
   verbs:
   - get
@@ -429,8 +436,7 @@ data:
                     port_value: 9901
       - name: xds_cluster
         connect_timeout: 0.25s
-        type: STRICT_DNS
-        lb_policy: ROUND_ROBIN
+        type: STATIC
         typed_extension_protocol_options:
           envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
             "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
@@ -857,6 +863,7 @@ spec:
       labels:
         app: ate-api-server
     spec:
+      automountServiceAccountToken: false
       containers:
       - args:
         - --grpc-server-cred-bundle=/run/servicedns.podcert.ate.dev/credential-bundle.pem
@@ -903,7 +910,7 @@ spec:
         - secretRef:
             name: ate-api-server-secret-envvars
             optional: true
-        image: ghcr.io/agent-substrate/substrate/ateapi:v1.0.0@sha256:2f1ee444b126b6e3620045b61d2a87507fb0f889da0249656c474ab59dc2beaf
+        image: ghcr.io/agent-substrate/substrate/ateapi:v1.1.0-rc.1@sha256:112531a2a4c6469b9ce148b722cbeeb3415e513ffbb4239e3f5f6737d3aac9d9
         livenessProbe:
           httpGet:
             path: /healthz
@@ -962,6 +969,9 @@ spec:
         - mountPath: /run/postgres-server-ca
           name: postgres-server-ca
           readOnly: true
+        - mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          name: kube-api-access
+          readOnly: true
       initContainers:
       - args:
         - control
@@ -999,7 +1009,7 @@ spec:
         envFrom:
         - configMapRef:
             name: ate-otel-config
-        image: ghcr.io/agent-substrate/substrate/objectstore-plugin:v1.0.0@sha256:485cf92b31fed761c53f478d17ed69bf552a2cd8e8cf3b24b98a3e06789ee274
+        image: ghcr.io/agent-substrate/substrate/objectstore-plugin:v1.1.0-rc.1@sha256:d1460f3a6098aa5fe78b5551dbc9c154ca410fbffd5a694ff6a37dfa54c3b4db
         name: objectstore-plugin
         ports:
         - containerPort: 8445
@@ -1100,6 +1110,21 @@ spec:
         secret:
           optional: true
           secretName: postgres-server-ca
+      - name: kube-api-access
+        projected:
+          sources:
+          - serviceAccountToken:
+              path: token
+          - configMap:
+              items:
+              - key: ca.crt
+                path: ca.crt
+              name: kube-root-ca.crt
+          - downwardAPI:
+              items:
+              - fieldRef:
+                  fieldPath: metadata.namespace
+                path: namespace
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -1139,7 +1164,7 @@ spec:
         envFrom:
         - configMapRef:
             name: ate-otel-config
-        image: ghcr.io/agent-substrate/substrate/atecontroller:v1.0.0@sha256:44b3a127048e1da8c15dff35f65defe73f4e54ebb985bc020aa9bb0e6eb029b2
+        image: ghcr.io/agent-substrate/substrate/atecontroller:v1.1.0-rc.1@sha256:2754bb689acbefb718e5596b2254ec120ab7ade1e87008e1b8dfc5b015dd4b2c
         name: ate-controller
         ports:
         - containerPort: 8080
@@ -1198,12 +1223,13 @@ spec:
       labels:
         app: ate-idp-server
     spec:
+      automountServiceAccountToken: false
       containers:
       - args:
         - --actor-id-jwt-pool=/run/actor-id-jwt-pool/pool.json
         - --server-cred-bundle=/run/servicedns.podcert.ate.dev/credential-bundle.pem
         - --issuer=https://idp.ate-system.svc
-        image: ghcr.io/agent-substrate/substrate/ate-idp-server:v1.0.0@sha256:9553c0e60a8ad8bbb1c54c59e59cf0d33a338bf4f883b6f806610dc407f49f7c
+        image: ghcr.io/agent-substrate/substrate/ate-idp-server:v1.1.0-rc.1@sha256:4ccf3b9590befc6a4c12cc5ccb6c711f30895d0219e5ef20125b95a3d800e310
         livenessProbe:
           httpGet:
             path: /healthz
@@ -1269,6 +1295,7 @@ spec:
       labels:
         app: atenet-router
     spec:
+      automountServiceAccountToken: false
       containers:
       - args:
         - router
@@ -1304,7 +1331,7 @@ spec:
         envFrom:
         - configMapRef:
             name: ate-otel-config
-        image: ghcr.io/agent-substrate/substrate/atenet:v1.0.0@sha256:04f7d93dc3fb3deda688137077226c12ce2da41cd4753adff708e3737dc59e20
+        image: ghcr.io/agent-substrate/substrate/atenet:v1.1.0-rc.1@sha256:3aaf49bcfac4f149d12f818821861ea1d04463003e680f5de4bcba783f6071c8
         livenessProbe:
           httpGet:
             path: /healthz
@@ -1339,11 +1366,14 @@ spec:
           name: servicedns-ca
         - mountPath: /var/run/atenet
           name: drain-signal
+        - mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          name: kube-api-access
+          readOnly: true
       - command:
         - /usr/local/bin/envoy
         - -c
         - /etc/envoy/envoy.yaml
-        image: ghcr.io/agent-substrate/substrate/envoy-dataplane:v1.0.0@sha256:fc8e4c3ee9060a01153e4d4af571f3db294e60d536422e8a8c2996fa4a72bf8b
+        image: ghcr.io/agent-substrate/substrate/envoy-dataplane:v1.1.0-rc.1@sha256:d6d0384135e313a45c2627b967f0e2431451da2eabf9f619d1536803acbba2f7
         lifecycle:
           preStop:
             exec:
@@ -1418,6 +1448,21 @@ spec:
                   podcert.ate.dev/canarying: live
               path: trust-bundle.pem
               signerName: servicedns.podcert.ate.dev/identity
+      - name: kube-api-access
+        projected:
+          sources:
+          - serviceAccountToken:
+              path: token
+          - configMap:
+              items:
+              - key: ca.crt
+                path: ca.crt
+              name: kube-root-ca.crt
+          - downwardAPI:
+              items:
+              - fieldRef:
+                  fieldPath: metadata.namespace
+                path: namespace
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -1434,6 +1479,7 @@ spec:
       labels:
         app: rustfs
     spec:
+      automountServiceAccountToken: false
       containers:
       - env:
         - name: RUSTFS_ADDRESS
@@ -1658,6 +1704,7 @@ spec:
       labels:
         app: atelet
     spec:
+      automountServiceAccountToken: false
       containers:
       - args:
         - --localhost-registry-replacement=kind-registry:5000
@@ -1686,7 +1733,7 @@ spec:
         envFrom:
         - configMapRef:
             name: ate-otel-config
-        image: ghcr.io/agent-substrate/substrate/atelet:v1.0.0@sha256:79abc69f982392adbcbc3332cd8191cf74ac3cd1f4a43c44e9c8a3ce16488b6e
+        image: ghcr.io/agent-substrate/substrate/atelet:v1.1.0-rc.1@sha256:8deb24c06ca917520a6d01c1802b87af20e3d34b9f0e4357f2241a6607dc1b2c
         livenessProbe:
           httpGet:
             path: /healthz
@@ -1730,6 +1777,8 @@ spec:
         - mountPath: /var/lib/ate
           mountPropagation: HostToContainer
           name: ate-base
+        - mountPath: /var/lib/atelet
+          name: atelet-base
         - mountPath: /run/objectstore-plugin
           name: objectstore-plugin
         - mountPath: /run/podidentity.podcert.ate.dev
@@ -1743,6 +1792,9 @@ spec:
           name: device-plugins
         - mountPath: /host/dev
           name: host-dev
+          readOnly: true
+        - mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          name: kube-api-access
           readOnly: true
       initContainers:
       - args:
@@ -1771,7 +1823,7 @@ spec:
         envFrom:
         - configMapRef:
             name: ate-otel-config
-        image: ghcr.io/agent-substrate/substrate/objectstore-plugin:v1.0.0@sha256:485cf92b31fed761c53f478d17ed69bf552a2cd8e8cf3b24b98a3e06789ee274
+        image: ghcr.io/agent-substrate/substrate/objectstore-plugin:v1.1.0-rc.1@sha256:d1460f3a6098aa5fe78b5551dbc9c154ca410fbffd5a694ff6a37dfa54c3b4db
         name: objectstore-plugin
         resources:
           requests:
@@ -1824,6 +1876,10 @@ spec:
           type: DirectoryOrCreate
         name: ate-base
       - hostPath:
+          path: /var/lib/atelet
+          type: DirectoryOrCreate
+        name: atelet-base
+      - hostPath:
           path: /var/lib/kubelet/plugins
           type: DirectoryOrCreate
         name: kubelet-plugins
@@ -1857,6 +1913,21 @@ spec:
                   podcert.ate.dev/canarying: live
               path: trust-bundle.pem
               signerName: servicedns.podcert.ate.dev/identity
+      - name: kube-api-access
+        projected:
+          sources:
+          - serviceAccountToken:
+              path: token
+          - configMap:
+              items:
+              - key: ca.crt
+                path: ca.crt
+              name: kube-root-ca.crt
+          - downwardAPI:
+              items:
+              - fieldRef:
+                  fieldPath: metadata.namespace
+                path: namespace
 ---
 apiVersion: batch/v1
 kind: Job
@@ -1867,6 +1938,7 @@ spec:
   backoffLimit: 10
   template:
     spec:
+      automountServiceAccountToken: false
       containers:
       - command:
         - /bin/sh

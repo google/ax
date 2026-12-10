@@ -146,7 +146,7 @@ spec:
     spec:
       containers:
       - name: controller
-        image: ghcr.io/agent-substrate/substrate/podcertcontroller:v1.0.0@sha256:1005579b2142f63412507342f095894eb435fe3736607f32dbad406d0e05c5a5
+        image: ghcr.io/agent-substrate/substrate/podcertcontroller:v1.1.0-rc.1@sha256:1de25ef56d3f4f1337f898a651c88d5bcdd17daa6615d4a21dd6ffec685167af
         args:
         - --in-cluster=true
         - --sharding-pod-namespace=$(POD_NAMESPACE)

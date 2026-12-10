@@ -248,9 +248,9 @@ spec:
       value: placeholder   # replaced with the real key outside the sandbox
 ```
 
-`credentialUri` has the form `ate-secret://<provider>/<path>` and is resolved by a credential provider registered with Agent Substrate. For the bundled Kubernetes Secrets provider it is `ate-secret://k8s.io/default/<namespace>/<secret>/<key>`. That provider denies by default: matching requests get a 403 until a cluster admin grants the task's atespace the Secret's namespace in the `k8s-credential-provider-namespace-policy` ConfigMap in `ate-system`. A grant can be limited to Secrets with given labels, such as `ax.io/credential: "true"`, so that other Secrets in that namespace stay out of reach. See Substrate's [egress credential injection](https://github.com/agent-substrate/substrate/blob/v1.0.0/docs/guides/egress-credential-injection.md) guide.
+`credentialUri` has the form `ate-secret://<provider>/<path>` and is resolved by a credential provider registered with Agent Substrate. For the bundled Kubernetes Secrets provider it is `ate-secret://k8s.io/default/<namespace>/<secret>/<key>`. That provider denies by default: matching requests get a 403 until a cluster admin grants the task's atespace the Secret's namespace in the `k8s-credential-provider-namespace-policy` ConfigMap in `ate-system`. A grant can be limited to Secrets with given labels, such as `ax.io/credential: "true"`, so that other Secrets in that namespace stay out of reach. See Substrate's [egress credential injection](https://github.com/agent-substrate/substrate/blob/v1.1.0-rc.1/docs/guides/egress-credential-injection.md) guide.
 
-Instead of `credentialUri`, a header can take `actorJwt`: the egress gateway then injects a short-lived JWT that identifies the task, signed by Agent Substrate. See [Actor JWTs](https://github.com/agent-substrate/substrate/blob/v1.0.0/docs/guides/egress-credential-injection.md#actor-jwts) in the same guide.
+Instead of `credentialUri`, a header can take `actorJwt`: the egress gateway then injects a short-lived JWT that identifies the task, signed by Agent Substrate. See [Actor JWTs](https://github.com/agent-substrate/substrate/blob/v1.1.0-rc.1/docs/guides/egress-credential-injection.md#actor-jwts) in the same guide.
 
 ### What `ax apply` rejects
 
