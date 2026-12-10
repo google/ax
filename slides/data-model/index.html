@@ -124,7 +124,7 @@
   <table>
     <tr><th>Question</th><th>Resource</th></tr>
     <tr><td style="color:var(--agent)">Who does the work?</td><td><code>Agent</code>: a swarm of Tasks with a shared environment</td></tr>
-    <tr><td style="color:var(--task)">What runs, and where?</td><td><code>Task</code>: one sandboxed actor</td></tr>
+    <tr><td style="color:var(--task)">What runs, and where?</td><td><code>Task</code>: one sandboxed, stateful unit of execution</td></tr>
     <tr><td style="color:var(--ws)">What does it work on?</td><td><code>Workspace</code>: repos, files, skills, MCP</td></tr>
     <tr><td style="color:var(--gw)">What can it reach?</td><td><code>Gateway</code>: egress allowlist and credential injection</td></tr>
     <tr><td style="color:var(--model)">What does it think with?</td><td><code>Model</code>: provider, model, and credentials</td></tr>
@@ -360,7 +360,7 @@ task/ci-fixer-fix-2      Suspended</pre>
 <!-- 11. Status -->
 <section class="slide">
   <div class="kicker">Where we are</div>
-  <h2>Four shipped, two on deck.</h2>
+  <h2>Roadmap</h2>
   <table>
     <tr><th>Resource</th><th>Status</th><th>One-liner</th></tr>
     <tr><td style="color:var(--agent)">Agent</td><td><span class="tag preview" style="margin:0">Preview</span></td><td>A swarm of Tasks sharing a Workspace and Gateway</td></tr>
