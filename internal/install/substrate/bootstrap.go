@@ -278,6 +278,12 @@ func Bootstrap(ctx context.Context, opts BootstrapOptions) error {
 	if err != nil {
 		return err
 	}
+	// A Job's pod template is immutable, so apply cannot update the Job that
+	// another Substrate version created. The Job only creates the snapshot
+	// bucket, so it can run again.
+	if _, err := k.run(ctx, nil, "-n", NamespaceAteSystem, "delete", "job", "rustfs-bucket-init", "--ignore-not-found"); err != nil {
+		return fmt.Errorf("deleting the snapshot bucket Job: %w", err)
+	}
 	if err := k.apply(ctx, patchedSystemYAML); err != nil {
 		return fmt.Errorf("applying ate-system control plane: %w", err)
 	}

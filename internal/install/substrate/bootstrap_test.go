@@ -138,7 +138,7 @@ func TestRenderSystemBundleStampsAuthzAndEnvHash(t *testing.T) {
 // funcRunner fakes kubectl with a function, and records the commands.
 type funcRunner struct {
 	calls []string
-	run   func(cmd string) (executil.Result, error)
+	run   func(cmd, stdin string) (executil.Result, error)
 }
 
 func (f *funcRunner) LookPath(file string) (string, error) { return "/usr/bin/" + file, nil }
@@ -146,7 +146,11 @@ func (f *funcRunner) LookPath(file string) (string, error) { return "/usr/bin/" 
 func (f *funcRunner) Run(_ context.Context, spec executil.Spec) (executil.Result, error) {
 	cmd := strings.Join(spec.Args, " ")
 	f.calls = append(f.calls, cmd)
-	return f.run(cmd)
+	var stdin []byte
+	if spec.Stdin != nil {
+		stdin, _ = io.ReadAll(spec.Stdin)
+	}
+	return f.run(cmd, string(stdin))
 }
 
 // envoyLivenessProbe decodes manifest and returns the livenessProbe of the
@@ -260,7 +264,7 @@ spec:
 // the same way, and reported the cluster healthy.
 func TestAlreadyHealthyRequiresEveryWorkload(t *testing.T) {
 	healthy := func(unready string) bool {
-		r := &funcRunner{run: func(cmd string) (executil.Result, error) {
+		r := &funcRunner{run: func(cmd, _ string) (executil.Result, error) {
 			switch {
 			case strings.Contains(cmd, "get namespace"):
 				return executil.Result{Stdout: "v1.2.3"}, nil
@@ -292,5 +296,35 @@ func TestAlreadyHealthyRequiresEveryWorkload(t *testing.T) {
 		if healthy(unready) {
 			t.Errorf("alreadyHealthy = true while %s is not Ready", unready)
 		}
+	}
+}
+
+// https://github.com/google/ax/issues/850: Bootstrap applied the manifests
+// again on a cluster that another Substrate version had installed, and
+// Kubernetes refuses an apply that changes the pod template of an existing Job.
+func TestBootstrapDeletesJobsBeforeApply(t *testing.T) {
+	deleteJob := regexp.MustCompile(`-n (\S+) delete job (\S+)`)
+	deleted := map[string]bool{}
+	r := &funcRunner{run: func(cmd, stdin string) (executil.Result, error) {
+		if m := deleteJob.FindStringSubmatch(cmd); m != nil {
+			deleted[m[1]+"/"+m[2]] = true
+		}
+		dec := yaml.NewDecoder(strings.NewReader(stdin))
+		for {
+			var doc struct {
+				Kind     string
+				Metadata struct{ Namespace, Name string }
+			}
+			if dec.Decode(&doc) != nil {
+				break
+			}
+			if doc.Kind == "Job" && !deleted[doc.Metadata.Namespace+"/"+doc.Metadata.Name] {
+				return executil.Result{}, fmt.Errorf("the Job %q is invalid: spec.template: field is immutable", doc.Metadata.Name)
+			}
+		}
+		return executil.Result{}, nil
+	}}
+	if err := Bootstrap(context.Background(), BootstrapOptions{KubeContext: "ax-local", Runner: r}); err != nil {
+		t.Fatalf("Bootstrap on a cluster that has Substrate's Jobs: %v", err)
 	}
 }

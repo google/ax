@@ -277,6 +277,16 @@ manifests. `alreadyHealthy` and the rollout waits of `Bootstrap`
 (`internal/install/substrate/bootstrap.go`) name workloads too and have no
 such test.
 
+On a cluster that an `ax` with another Substrate version installed,
+`Bootstrap` finds a different `ax.io/substrate-version` annotation and applies
+every manifest again, in its own order rather than the order of Substrate's
+upgrade guide. Kubernetes refuses an apply that changes a Job's pod template,
+so `Bootstrap` deletes `rustfs-bucket-init` first;
+`TestBootstrapDeletesJobsBeforeApply` fails when a bump adds a Job that it
+does not delete. The workers are replaced: a running task crashes, so
+`ax resume` reverts it to its last snapshot, and a suspended task keeps its
+workspace.
+
 `go.ate.dev/substrate` must stay on a release tag: E2E installs that
 release's published images, and a pseudo-version fails E2E setup.
 
