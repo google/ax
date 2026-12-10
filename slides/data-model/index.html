@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The AX data model</title>
+<title>AX</title>
 <style>
   :root {
     --bg: #0f1218;
@@ -76,14 +76,40 @@
   .agent-box > b { font-size: 32px; display: block; margin-bottom: 18px; }
   .swarm { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
   .swarm span { border: 1.5px solid var(--task); color: var(--task); background: var(--panel); border-radius: 12px;
-                text-align: center; padding: 22px 0; font-size: 22px; font-weight: 500; }
-  .swarm span.more { border-style: dashed; color: var(--muted); border-color: var(--muted); }
+                text-align: center; padding: 10px 10px 12px; font-size: 20px; font-weight: 500; height: 96px; }
+  .swarm span i { display: block; font-style: normal; margin-top: 8px; padding: 6px 0; font-size: 15px; font-weight: 500;
+                  color: var(--agent); border: 1px solid var(--agent); border-radius: 8px; background: rgba(197,138,249,.08); }
+  .swarm span i.tools { color: var(--muted); border-color: var(--muted); background: rgba(154,163,181,.08); }
+  .swarm span.more { border-style: dashed; color: var(--muted); border-color: var(--muted); display: grid; place-items: center; }
 
   /* Status table */
   table { border-collapse: collapse; width: 100%; font-size: 22px; }
   th, td { text-align: left; padding: 14px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { color: var(--muted); font-weight: 500; font-size: 17px; letter-spacing: .08em; text-transform: uppercase; }
   td:first-child { font-weight: 600; white-space: nowrap; }
+
+  /* Cards, flows, section dividers */
+  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px 24px; }
+  .card h3 { font-size: 25px; margin: 0 0 8px; font-weight: 600; }
+  .card p { font-size: 19px; line-height: 1.45; margin: 0; color: var(--muted); }
+  .card.accent { border-top: 4px solid currentColor; }
+  .flow { display: flex; align-items: center; gap: 12px; margin: 6px 0 30px; }
+  .flow .step { flex: 1; background: var(--panel); border: 2px solid currentColor; border-radius: 14px; padding: 16px 14px;
+                text-align: center; font-size: 21px; font-weight: 600; min-height: 104px; display: flex; flex-direction: column; justify-content: center; }
+  .flow .step small { display: block; font-size: 15px; font-weight: 400; color: var(--muted); margin-top: 6px; }
+  .flow .arrow { color: var(--muted); font-size: 15px; text-align: center; min-width: 70px; }
+  .flow .arrow::after { content: "→"; display: block; font-size: 28px; line-height: 1; }
+  .divider { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+  .divider .num { font-size: 22px; color: var(--muted); letter-spacing: .14em; margin-bottom: 14px; }
+  .divider h1 { font-size: 80px; }
+  .box { position: absolute; background: var(--panel); border: 2px solid currentColor; border-radius: 16px; padding: 16px 20px; }
+  .box b { display: block; font-size: 26px; margin-bottom: 4px; }
+  .box span { font-size: 17px; color: var(--muted); }
+  .sandbox { border: 1.5px solid var(--task); border-radius: 12px; padding: 12px; text-align: center; color: var(--task);
+             font-size: 19px; font-weight: 600; background: #141820; }
+  .sandbox small { display: block; font-size: 14px; color: var(--muted); font-weight: 400; margin-top: 4px; }
 
   .hint { position: fixed; bottom: 10px; right: 14px; font-size: 12px; color: #444b5a; font-family: var(--sans); }
 
@@ -102,9 +128,9 @@
 <!-- 1. Title -->
 <section class="slide">
   <div class="title-wrap">
-    <div class="kicker">ax.io/v1alpha1 · preview</div>
-    <h1>The AX data model</h1>
-    <p class="muted" style="font-size:26px;max-width:900px">Declarative, Kubernetes-shaped resources for running sandboxed agents on Agent Substrate.</p>
+    <div class="kicker">github.com/google/ax · preview</div>
+    <h1>AX</h1>
+    <p class="muted" style="font-size:30px;max-width:980px;line-height:1.35">A declarative orchestrator for running millions of sandboxed agent tasks on Agent Substrate.</p>
     <div class="chips">
       <span class="chip" style="color:var(--agent)">Agent*</span>
       <span class="chip" style="color:var(--task)">Task</span>
@@ -113,6 +139,121 @@
       <span class="chip" style="color:var(--model)">Model</span>
       <span class="chip" style="color:var(--budget)">Budget</span>
     </div>
+  </div>
+</section>
+
+<!-- Intro: why -->
+<section class="slide">
+  <div class="kicker">Why AX</div>
+  <h2>Agents are a new kind of workload.</h2>
+  <p class="one-liner">They're neither stateless microservices nor run-to-completion batch jobs.</p>
+  <div class="grid2">
+    <div class="card accent" style="color:var(--task)"><h3>Stateful</h3><p>They build up files, context, and processes over hours, and need to pause and pick up where they left off.</p></div>
+    <div class="card accent" style="color:var(--model)"><h3>Untrusted</h3><p>They run code that nobody reviewed, so every run needs a strict sandbox with limits.</p></div>
+    <div class="card accent" style="color:var(--gw)"><h3>Connected</h3><p>They call model APIs, tool servers, and repos, and need credentials they shouldn't hold.</p></div>
+    <div class="card accent" style="color:var(--budget)"><h3>Expensive</h3><p>Left alone in a loop, they burn compute and tokens, so somebody has to watch the meter.</p></div>
+  </div>
+  <div class="footer"><span>Introduction</span><span>And there will be millions of them per cluster</span></div>
+</section>
+
+<!-- Intro: what -->
+<section class="slide">
+  <div class="kicker">What AX is</div>
+  <h2>Declare it. AX runs it.</h2>
+  <p class="one-liner">You describe an agent's task, workspace, network, and model. AX <b>sandboxes it, wires up its workspace, and runs it at scale</b>.</p>
+  <div class="grid3">
+    <div class="card accent" style="color:var(--task)"><h3>Declarative</h3><p><code>ax.io/v1alpha1</code> manifests and a <code>kubectl</code>-shaped CLI: <code>apply</code>, <code>get</code>, <code>describe</code>, <code>delete</code>.</p></div>
+    <div class="card accent" style="color:var(--ws)"><h3>Sandboxed</h3><p>Every Task is an isolated Agent Substrate actor that can be suspended, snapshotted, and resumed.</p></div>
+    <div class="card accent" style="color:var(--agent)"><h3>Built for scale</h3><p>State lives in PostgreSQL, not etcd, so a cluster can hold millions of short-lived Tasks.</p></div>
+  </div>
+  <div class="footer"><span>Introduction</span><span>If you've used Kubernetes, <code>ax</code> will feel familiar</span></div>
+</section>
+
+<!-- Divider: architecture -->
+<section class="slide">
+  <div class="divider">
+    <div class="num">PART 1</div>
+    <h1>Architecture</h1>
+    <p class="muted" style="font-size:28px">A control plane, a store, and a sandbox runtime.</p>
+  </div>
+</section>
+
+<!-- Architecture -->
+<section class="slide">
+  <div class="kicker">Architecture</div>
+  <h2>One control plane, two backends.</h2>
+  <div class="map" style="flex:none;height:480px">
+    <svg viewBox="0 0 1120 480" preserveAspectRatio="none">
+      <g stroke="#3a4356" stroke-width="2" fill="none" stroke-dasharray="6 6">
+        <line x1="270" y1="75" x2="420" y2="75"/>
+        <line x1="500" y1="140" x2="200" y2="290"/>
+        <line x1="680" y1="140" x2="780" y2="230"/>
+      </g>
+    </svg>
+    <div class="box" style="color:var(--muted);left:0;top:20px;width:270px"><b style="color:var(--ink)">ax CLI</b><span>or the Go client, or AX Studio</span></div>
+    <div class="box" style="color:var(--task);left:420px;top:20px;width:340px"><b>ax-server</b><span>gRPC API · validation · locks · reconciles with Substrate</span></div>
+    <div class="box" style="color:var(--ws);left:0;top:290px;width:340px"><b>PostgreSQL</b><span>specs, AX-owned status, and lease-based locks</span></div>
+    <div class="box" style="color:var(--agent);left:460px;top:230px;width:660px;height:240px">
+      <b>Agent Substrate</b><span>atespaces · actors · workers · snapshots · egress</span>
+      <div class="grid3" style="margin-top:20px;gap:14px">
+        <div class="sandbox">Task<small>ax-runner + agent</small></div>
+        <div class="sandbox">Task<small>ax-runner + agent</small></div>
+        <div class="sandbox">Task<small>ax-runner + agent</small></div>
+      </div>
+    </div>
+  </div>
+  <div class="footer"><span>Architecture</span><span>ax-server serves the gRPC API and <code>/healthz</code> on :8080</span></div>
+</section>
+
+<!-- Postgres, not etcd -->
+<section class="slide">
+  <div class="kicker">Architecture</div>
+  <h2>PostgreSQL, not CRDs.</h2>
+  <p class="one-liner">Storing millions of short-lived Tasks as CRDs pushes etcd past its limits. AX <b>stores only what it owns and reads the rest live</b>.</p>
+  <div class="grid3">
+    <div class="card accent" style="color:var(--ws)"><h3>Stored in Postgres</h3><p>Specs, metadata, and AX's own status (templates, workspace setup), saved as protojson documents.</p></div>
+    <div class="card accent" style="color:var(--agent)"><h3>Read live from Substrate</h3><p>Actor state, actor UID, and the <code>Ready</code> condition. AX never keeps a copy that could drift.</p></div>
+    <div class="card accent" style="color:var(--task)"><h3>Distributed locks</h3><p>Lease rows in Postgres, and waiters poll. Nothing depends on <code>LISTEN/NOTIFY</code>, so any connection pooler works.</p></div>
+  </div>
+  <div class="footer"><span>Architecture</span><span>Storage sits behind the <code>store.Store</code> and <code>lock.Locker</code> interfaces (memory and Postgres)</span></div>
+</section>
+
+<!-- AX and Substrate -->
+<section class="slide">
+  <div class="kicker">Architecture</div>
+  <h2>AX on Agent Substrate.</h2>
+  <p class="one-liner">Substrate is the low-opinion compute layer. AX adds the <b>agent-shaped abstractions</b> on top.</p>
+  <table>
+    <tr><th style="width:50%">Agent Substrate does</th><th>AX does</th></tr>
+    <tr><td style="font-weight:400">Schedules actors onto workers and isolates them</td><td>Declarative API and <code>kubectl</code>-shaped CLI</td></tr>
+    <tr><td style="font-weight:400">Suspends, resumes, and snapshots actors</td><td>Tasks, Workspaces, Gateways, Models (plus Agents and Budgets)</td></tr>
+    <tr><td style="font-weight:400">Routes traffic to actors and wakes them on demand</td><td>Workspace setup and warm snapshots</td></tr>
+    <tr><td style="font-weight:400">Enforces egress policy and injects credentials</td><td>The in-sandbox runner, metadata server, and <code>ax ssh</code></td></tr>
+  </table>
+  <div class="footer"><span>Architecture</span><span>Only <code>internal/substrate</code> talks to the Substrate Control API</span></div>
+</section>
+
+<!-- Components -->
+<section class="slide">
+  <div class="kicker">Architecture</div>
+  <h2>What ships.</h2>
+  <table>
+    <tr><th>Component</th><th>Role</th></tr>
+    <tr><td style="color:var(--task)"><code>ax</code></td><td>Developer CLI: applies manifests, inspects resources, and tunnels to the cluster</td></tr>
+    <tr><td style="color:var(--task)"><code>ax-server</code></td><td>Control plane: validates, locks, reconciles with Substrate, and persists to Postgres</td></tr>
+    <tr><td style="color:var(--task)"><code>ax-runner</code></td><td>PID 1 in every sandbox: sets up the workspace, serves metadata, and supervises the agent</td></tr>
+    <tr><td style="color:var(--task)"><code>client/</code></td><td>Public Go client (alpha) for the AX gRPC API</td></tr>
+    <tr><td style="color:var(--agent)"><code>AgentService</code></td><td>Preview: a built-in agent on the Gemini Interactions API, with sessions, events, and permissions</td></tr>
+  </table>
+  <div class="footer"><span>Architecture</span><span>Plus <code>ax local</code> (Kind + Substrate + AX) and <code>ax install</code></span></div>
+</section>
+
+<!-- Divider: data model -->
+<section class="slide">
+  <div class="divider">
+    <div class="num">PART 2</div>
+    <h1>The data model</h1>
+    <p class="muted" style="font-size:28px">Six kinds that describe what an agent is, what it works on, and what it may do.</p>
   </div>
 </section>
 
@@ -130,7 +271,7 @@
     <tr><td style="color:var(--model)">What does it think with?</td><td><code>Model</code>: provider, model, and credentials</td></tr>
     <tr><td style="color:var(--budget)">How much can it spend?</td><td><code>Budget</code>: shared wall-clock and token limits</td></tr>
   </table>
-  <div class="footer"><span>AX data model</span><span>Everything lives in an atespace · stored in Postgres · runs on Substrate</span></div>
+  <div class="footer"><span>Data model</span><span>Everything lives in an atespace · stored in Postgres · runs on Substrate</span></div>
 </section>
 
 <!-- 3. Map -->
@@ -149,8 +290,8 @@
     <div class="agent-box">
       <b>Agent*</b>
       <div class="swarm">
-        <span>Task</span><span>Task</span><span>Task</span>
-        <span>Task</span><span>Task</span><span class="more">…</span>
+        <span>Task<i>harness</i></span><span>Task<i class="tools">tools</i></span><span>Task<i>harness</i></span>
+        <span>Task<i class="tools">tools</i></span><span>Task<i class="tools">tools</i></span><span class="more">…</span>
       </div>
     </div>
     <div class="node" style="color:var(--ws);left:0;top:70px"><b>Workspace</b><span>what every Task works on</span></div>
@@ -158,7 +299,7 @@
     <div class="node" style="color:var(--model);left:200px;top:370px"><b>Model</b><span>what the Agent thinks with</span></div>
     <div class="node" style="color:var(--budget);right:200px;top:370px"><b>Budget</b><span>what the swarm may spend</span></div>
   </div>
-  <div class="footer"><span>AX data model</span><span>One Agent · one Workspace · one Gateway · many Tasks</span></div>
+  <div class="footer"><span>Data model</span><span>One Agent · one Workspace · one Gateway · many Tasks</span></div>
 </section>
 
 <!-- 4. Agent -->
@@ -190,7 +331,7 @@
 <span class="k">spec:</span>
   agent: { name: ci-fixer }  <span class="c"># inherits all four</span></pre>
   </div>
-  <div class="footer"><span>AX data model</span><span>Shared environment at the Agent; isolation at each Task</span></div>
+  <div class="footer"><span>Data model</span><span>Shared environment at the Agent; isolation at each Task</span></div>
 </section>
 
 <!-- 4. Task -->
@@ -213,7 +354,7 @@
   <span class="k">goal:</span>      { text: <span class="s">"Fix the failing unit tests."</span> }
   <span class="k">config:</span>    { … }   <span class="c"># runner-defined, ≤16 KiB</span></pre>
   </div>
-  <div class="footer"><span>AX data model</span><span>An Agent spawns, suspends, and discards Tasks as it breaks the problem down</span></div>
+  <div class="footer"><span>Data model</span><span>An Agent spawns, suspends, and discards Tasks as it breaks the problem down</span></div>
 </section>
 
 <!-- 5. Workspace -->
@@ -241,7 +382,7 @@
       - name: git-tools
         endpoint: http://git-mcp:8080/mcp</pre>
   </div>
-  <div class="footer"><span>AX data model</span><span>Setup cost is paid once per Workspace, not once per Task</span></div>
+  <div class="footer"><span>Data model</span><span>Setup cost is paid once per Workspace, not once per Task</span></div>
 </section>
 
 <!-- 6. Gateway -->
@@ -265,7 +406,7 @@
     - https:
         hostnames: [github.com, <span class="s">"*.githubusercontent.com"</span>]</pre>
   </div>
-  <div class="footer"><span>AX data model</span><span>Default deny · secrets stay outside the sandbox</span></div>
+  <div class="footer"><span>Data model</span><span>Default deny · secrets stay outside the sandbox</span></div>
 </section>
 
 <!-- 7. Model -->
@@ -288,7 +429,7 @@
     temperature: 0.2
     maxOutputTokens: 8192</pre>
   </div>
-  <div class="footer"><span>AX data model</span><span><code>google</code> is the only provider today</span></div>
+  <div class="footer"><span>Data model</span><span><code>google</code> is the only provider today</span></div>
 </section>
 
 <!-- 9. Budget -->
@@ -317,7 +458,7 @@
 <span class="k">spec:</span>
   budget: { name: team-a-daily }</pre>
   </div>
-  <div class="footer"><span>AX data model</span><span>One place to set and audit spend for an Agent, not one per Task</span></div>
+  <div class="footer"><span>Data model</span><span>One place to set and audit spend for an Agent, not one per Task</span></div>
 </section>
 
 <!-- 10. Putting it together -->
@@ -353,7 +494,171 @@ task/ci-fixer-plan       Running
 task/ci-fixer-fix-1      Running
 task/ci-fixer-fix-2      Suspended</pre>
   </div>
-  <div class="footer"><span>AX data model</span><span>Illustrative: the Agent and Budget kinds are proposed</span></div>
+  <div class="footer"><span>Data model</span><span>Illustrative: the Agent and Budget kinds are proposed</span></div>
+</section>
+
+<!-- Divider: runtime -->
+<section class="slide">
+  <div class="divider">
+    <div class="num">PART 3</div>
+    <h1>Runtime</h1>
+    <p class="muted" style="font-size:28px">What happens after <code>ax apply</code>.</p>
+  </div>
+</section>
+
+<!-- Lifecycle -->
+<section class="slide">
+  <div class="kicker">Runtime</div>
+  <h2>A Task's life.</h2>
+  <div class="flow">
+    <div class="step" style="color:var(--muted)"><span style="color:var(--ink)">ax apply</span><small>template + actor provisioned</small></div>
+    <div class="arrow"></div>
+    <div class="step" style="color:var(--gw)">Suspended<small>nothing runs yet</small></div>
+    <div class="arrow">resume</div>
+    <div class="step" style="color:var(--ws)">Running<small>workspace ready, command started</small></div>
+    <div class="arrow">suspend</div>
+    <div class="step" style="color:var(--gw)">Suspended<small>checkpointed, <code>/workspace</code> kept</small></div>
+  </div>
+  <div class="grid3">
+    <div class="card"><h3>State is live</h3><p><code>status.state</code> mirrors the Substrate actor (Resuming, Running, Suspending, Crashed, and so on) and is never stored.</p></div>
+    <div class="card"><h3>Wait on <code>Ready</code></h3><p><code>WorkspaceReady</code> turns true once setup is done. <code>Ready</code> means running with the workspace ready.</p></div>
+    <div class="card"><h3>Cheap to pause</h3><p>Suspend frees the worker. Resume restores <code>/workspace</code> into a fresh container and restarts the command.</p></div>
+  </div>
+  <div class="footer"><span>Runtime</span><span><code>ax delete</code> tears down the actor and blocks until it's gone</span></div>
+</section>
+
+<!-- Warm start -->
+<section class="slide">
+  <div class="kicker">Runtime</div>
+  <h2>Warm starts from Workspace snapshots.</h2>
+  <p class="one-liner">Cloning repos and installing dependencies happens <b>once per Workspace</b>, not once per Task.</p>
+  <div class="flow">
+    <div class="step" style="color:var(--ws)">Setup actor<small>started from the Workspace profile</small></div>
+    <div class="arrow"></div>
+    <div class="step" style="color:var(--ws)">Run <code>spec.setup</code><small>git, files, skills, commands</small></div>
+    <div class="arrow"></div>
+    <div class="step" style="color:var(--ws)">Snapshot<small>suspend, tag, delete the actor</small></div>
+    <div class="arrow"></div>
+    <div class="step" style="color:var(--task)">Tasks start warm<small>from the snapshot tag</small></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>Same profile, warm path</h3><p>A Task that omits <code>spec.profile</code> uses the Workspace's profile and starts straight from its snapshot.</p></div>
+    <div class="card"><h3>Different profile, cold boot</h3><p>A Task with its own profile runs setup in its own sandbox first. Profiles are never merged field by field.</p></div>
+  </div>
+  <div class="footer"><span>Runtime</span><span><code>ax describe workspace</code> shows the <code>SnapshotReady</code> tag</span></div>
+</section>
+
+<!-- Inside the sandbox -->
+<section class="slide">
+  <div class="kicker">Runtime</div>
+  <h2>Inside the sandbox.</h2>
+  <div class="cols">
+    <div>
+      <p class="one-liner"><code>ax-runner</code> is PID 1 in every Task. It's mounted read-only, so <b>your image needs no AX binaries</b>.</p>
+      <ul>
+        <li>ax-server pushes the Task and Workspace to it on every resume</li>
+        <li>It prepares the workspace once and records a marker on the volume</li>
+        <li>It runs your command in its own process group and supervises it</li>
+        <li>It stays up after the command exits, so metadata and <code>ax ssh</code> keep working</li>
+      </ul>
+    </div>
+<pre><span class="k">/opt/ax/ax-runner</span>        <span class="c"># PID 1</span>
+├─ <span class="k">:80</span>
+│   /healthz  /readyz
+│   POST /runner/v1alpha1/task
+│   guest gRPC <span class="c"># only with spec.debug</span>
+├─ <span class="k">127.0.0.1:8099</span>         <span class="c"># loopback only</span>
+│   /metadata/v1alpha1/ax/task
+│   /metadata/v1alpha1/ax/workspace
+├─ <span class="k">/workspace</span>             <span class="c"># durable volume</span>
+└─ <span class="k">spec.commands</span>          <span class="c"># child process</span>
+     AX_METADATA_URL
+     AX_WORKSPACE
+     AX_SESSION_ID</pre>
+  </div>
+  <div class="footer"><span>Runtime</span><span>Your agent learns about itself without an SDK: <code>curl $AX_METADATA_URL/...</code></span></div>
+</section>
+
+<!-- Security -->
+<section class="slide">
+  <div class="kicker">Runtime</div>
+  <h2>Secure by default.</h2>
+  <div class="grid3">
+    <div class="card accent" style="color:var(--gw)"><h3>Default-deny egress</h3><p>A Task with no Gateway has no external network. Rules allow specific hosts and nothing else.</p></div>
+    <div class="card accent" style="color:var(--gw)"><h3>No secrets in the sandbox</h3><p>The egress gateway injects real credentials into headers outside the sandbox, in place of placeholders.</p></div>
+    <div class="card accent" style="color:var(--task)"><h3>Routed ingress</h3><p>Requests reach a Task through Substrate's atenet router with <code>ate-target-actor: atespace/task</code>, waking it first if it's suspended.</p></div>
+    <div class="card accent" style="color:var(--model)"><h3>Opt-in debugging</h3><p>Guest services (process exec, file access) and <code>ax ssh</code> work only when the Task sets <code>spec.debug: true</code>.</p></div>
+    <div class="card accent" style="color:var(--ws)"><h3>Pinned images</h3><p>Images must be pinned by digest. Tags could move and silently invalidate snapshots.</p></div>
+    <div class="card accent" style="color:var(--agent)"><h3>Atespace scoping</h3><p>Every resource lives in an atespace, and bindings never cross atespace boundaries.</p></div>
+  </div>
+  <div class="footer"><span>Runtime</span><span>Next on the roadmap: SPIFFE identity and least-privilege actors</span></div>
+</section>
+
+<!-- Bring your own agent -->
+<section class="slide">
+  <div class="kicker">Runtime</div>
+  <h2>Bring your own agent.</h2>
+  <p class="one-liner">AX runs <b>any harness</b>. Pick the shallowest level of customization that works for you.</p>
+  <div class="grid3">
+    <div class="card accent" style="color:var(--ws)"><h3>1. Extend the image</h3><p>Build <code>FROM</code> the default runner image and add your agent and tools. The runner's behavior stays the same.</p></div>
+    <div class="card accent" style="color:var(--task)"><h3>2. Embed the runner</h3><p>Import the <code>runner</code> Go package into your own binary and customize it, using your own ActorTemplate.</p></div>
+    <div class="card accent" style="color:var(--agent)"><h3>3. Write your own</h3><p>Any binary that honors the runner contract (probes on :80, the task push, and the metadata server) works.</p></div>
+  </div>
+  <p class="muted" style="font-size:22px;margin-top:30px">Prebuilt images such as Antigravity are published from <code>agentexecutor/images</code>, each with a ready-to-apply Gateway and Task.</p>
+  <div class="footer"><span>Runtime</span><span>Per-task runner settings go in <code>spec.config</code>, passed through unchanged</span></div>
+</section>
+
+<!-- Observability -->
+<section class="slide">
+  <div class="kicker">Runtime</div>
+  <h2>Observable out of the box.</h2>
+  <p class="one-liner">ax-server sets up OpenTelemetry itself, with <b>no sidecar</b>.</p>
+  <div class="grid2">
+    <div class="card"><h3>Metrics</h3><p>OTLP push, plus Prometheus <code>/metrics</code> on :9090.</p></div>
+    <div class="card"><h3>Traces</h3><p>OTLP, with 10% of new traces sampled. <code>ax --trace</code> traces a CLI command end to end.</p></div>
+    <div class="card"><h3>Logs and events</h3><p>JSON lines on stdout, or OTLP log records.</p></div>
+    <div class="card"><h3>Correlation</h3><p><code>status.actorUid</code> matches <code>ate.actor.uid</code> in Substrate telemetry.</p></div>
+  </div>
+  <div class="footer"><span>Runtime</span><span>Point <code>ax-otel-config</code> at the same collector as Substrate</span></div>
+</section>
+
+<!-- Developer experience -->
+<section class="slide">
+  <div class="kicker">Developer experience</div>
+  <h2>From laptop to cluster.</h2>
+  <div class="cols">
+    <div>
+      <p class="one-liner">The same manifests run locally and in production. <b>Promote, don't rewrite.</b></p>
+      <ul>
+        <li><code>ax local</code> brings up Kind, Substrate, and AX on your machine</li>
+        <li><code>ax install</code> sets up AX on any cluster running Substrate</li>
+        <li><code>ax</code> follows your kube context and tunnels to it automatically</li>
+        <li><code>ax promote</code> copies a Task and what it binds to another cluster</li>
+      </ul>
+    </div>
+<pre><span class="c">$</span> curl -fsSL …/install.sh | sh
+<span class="c">$</span> ax local start
+
+<span class="c">$</span> ax apply -f task.yaml
+<span class="c">$</span> ax resume task test
+<span class="c">$</span> ax get tasks
+NAME  ATESPACE  STATE    AGE
+test  default   Running  1m
+
+<span class="c">$</span> ax ssh test -- ls /workspace
+<span class="c">$</span> ax suspend task test
+<span class="c">$</span> ax promote task test --to prod</pre>
+  </div>
+  <div class="footer"><span>Developer experience</span><span>Prefer a UI? AX Studio runs AX and starts Tasks from a local app</span></div>
+</section>
+
+<!-- Divider: roadmap -->
+<section class="slide">
+  <div class="divider">
+    <div class="num">PART 4</div>
+    <h1>Roadmap</h1>
+    <p class="muted" style="font-size:28px">Where AX is heading.</p>
+  </div>
 </section>
 
 <!-- 11. Status -->
@@ -369,7 +674,35 @@ task/ci-fixer-fix-2      Suspended</pre>
     <tr><td style="color:var(--model)">Model</td><td></td><td>One place to rotate, pin, and tune</td></tr>
     <tr><td style="color:var(--budget)">Budget</td><td><span class="tag next" style="margin:0">Next</span></td><td>Standalone kind: shared wall-clock and token limits</td></tr>
   </table>
-  <div class="footer"><span>AX data model</span><span>docs/concepts.md · docs/manifests.md · docs/roadmap.md</span></div>
+  <div class="footer"><span>Roadmap</span><span>docs/concepts.md · docs/manifests.md · docs/roadmap.md</span></div>
+</section>
+
+<!-- What's next -->
+<section class="slide">
+  <div class="kicker">Roadmap</div>
+  <h2>What's next.</h2>
+  <div class="grid3">
+    <div class="card accent" style="color:var(--task)"><h3>Actor architecture</h3><p>Auto-suspend idle Tasks for density, fork running Tasks, and share Workspace state.</p></div>
+    <div class="card accent" style="color:var(--agent)"><h3>Agentic environment</h3><p>The <code>Agent*</code> spec, plus protocols to message, steer, and coordinate running Tasks.</p></div>
+    <div class="card accent" style="color:var(--gw)"><h3>Identity and governance</h3><p>SPIFFE identity per Task, least-privilege actors, budget guardrails, and audit.</p></div>
+    <div class="card accent" style="color:var(--ws)"><h3>Sessions and memory</h3><p>Sessions that persist across suspend and resume, and long-term memory shared across Tasks.</p></div>
+    <div class="card accent" style="color:var(--model)"><h3>Trajectories</h3><p>Prompts, model calls, tool calls, and lifecycle events collected at the runner, with no custom instrumentation.</p></div>
+    <div class="card accent" style="color:var(--budget)"><h3>Prebuilt runners</h3><p>Ready-to-run images for common harnesses (Antigravity, Claude Code) and frameworks like ADK.</p></div>
+  </div>
+  <div class="footer"><span>Roadmap</span><span>AX is in heavy development, so expect breaking changes before a stable release</span></div>
+</section>
+
+<!-- Closing -->
+<section class="slide">
+  <div class="title-wrap">
+    <div class="kicker">Try it</div>
+    <h1>Run your first agent.</h1>
+<pre style="max-width:900px;font-size:20px;margin-top:10px"><span class="c">$</span> curl -fsSL https://github.com/google/ax/releases/latest/download/install.sh | sh
+<span class="c">$</span> ax local start
+<span class="c">$</span> curl -fsSL …/examples/simple.yaml | ax apply -f -
+<span class="c">$</span> ax resume task simple-task</pre>
+    <p class="muted" style="font-size:24px;margin-top:30px">github.com/google/ax · docs/quickstart.md</p>
+  </div>
 </section>
 
 </div>
