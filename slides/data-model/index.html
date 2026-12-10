@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AX — The Data Model in Six Nouns</title>
+<style>
+  :root {
+    --bg: #0f1218;
+    --panel: #171b24;
+    --ink: #e8eaf0;
+    --muted: #9aa3b5;
+    --line: #2a3140;
+    --task: #8ab4f8;
+    --ws: #81c995;
+    --gw: #fdd663;
+    --model: #f28b82;
+    --agent: #c58af9;
+    --budget: #78d9ec;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: "Google Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--ink); font-family: var(--sans); }
+  body { display: grid; place-items: center; overflow: hidden; }
+
+  /* 16:9 stage, scaled to fit the window by JS */
+  #stage { position: relative; width: 1280px; height: 720px; transform-origin: center; }
+  .slide {
+    position: absolute; inset: 0; padding: 64px 80px;
+    background: radial-gradient(1200px 600px at 100% 0%, #1a2130 0%, var(--bg) 60%);
+    display: none; flex-direction: column;
+  }
+  .slide.active { display: flex; }
+  .kicker { font-size: 18px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+  h1 { font-size: 64px; line-height: 1.05; margin: 0 0 20px; font-weight: 600; }
+  h2 { font-size: 46px; margin: 0 0 28px; font-weight: 600; }
+  p, li { font-size: 24px; line-height: 1.45; color: var(--ink); }
+  ul { margin: 0; padding-left: 26px; }
+  li { margin: 6px 0; }
+  li::marker { color: var(--muted); }
+  .muted { color: var(--muted); }
+  code { font-family: var(--mono); font-size: .88em; background: #222836; padding: 2px 7px; border-radius: 6px; }
+  pre {
+    font-family: var(--mono); font-size: 17px; line-height: 1.5; margin: 0;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px 26px;
+    white-space: pre; overflow: hidden;
+  }
+  pre .k { color: var(--task); } pre .c { color: #6b7488; } pre .s { color: var(--ws); }
+  .cols { display: grid; grid-template-columns: 1.05fr 1fr; gap: 44px; flex: 1; align-items: start; }
+  .tag { display: inline-block; font-size: 15px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+         padding: 5px 12px; border-radius: 999px; border: 1px solid currentColor; margin-left: 14px; vertical-align: middle; }
+  .tag.shipped { color: var(--ws); } .tag.preview { color: var(--gw); } .tag.next { color: var(--budget); }
+  .one-liner { font-size: 30px; line-height: 1.35; margin: 0 0 28px; color: var(--ink); }
+  .one-liner b { font-weight: 600; }
+  .footer { position: absolute; left: 80px; right: 80px; bottom: 26px; display: flex; justify-content: space-between;
+            font-size: 15px; color: #5d6578; }
+  .bar { height: 6px; width: 72px; border-radius: 3px; margin-bottom: 22px; }
+
+  /* Title slide */
+  .title-wrap { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+  .chips { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 30px; }
+  .chip { font-size: 22px; padding: 10px 20px; border-radius: 999px; border: 1.5px solid currentColor; font-weight: 500; }
+
+  /* Map slide */
+  .map { position: relative; flex: 1; }
+  .node { position: absolute; width: 250px; padding: 16px 20px; border-radius: 16px; background: var(--panel);
+          border: 2px solid currentColor; }
+  .node b { display: block; font-size: 26px; margin-bottom: 4px; }
+  .node span { font-size: 18px; color: var(--muted); }
+  .node.center { width: 280px; text-align: center; left: 460px; top: 190px; padding: 26px; }
+  .node.center b { font-size: 34px; }
+  .map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .agent-box { position: absolute; left: 330px; top: 0; width: 460px; height: 300px; border: 2px solid var(--agent);
+               border-radius: 20px; background: rgba(197,138,249,.06); padding: 18px 24px; color: var(--agent); }
+  .agent-box > b { font-size: 32px; display: block; margin-bottom: 18px; }
+  .swarm { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .swarm span { border: 1.5px solid var(--task); color: var(--task); background: var(--panel); border-radius: 12px;
+                text-align: center; padding: 22px 0; font-size: 22px; font-weight: 500; }
+  .swarm span.more { border-style: dashed; color: var(--muted); border-color: var(--muted); }
+
+  /* Status table */
+  table { border-collapse: collapse; width: 100%; font-size: 22px; }
+  th, td { text-align: left; padding: 14px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 17px; letter-spacing: .08em; text-transform: uppercase; }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+
+  .hint { position: fixed; bottom: 10px; right: 14px; font-size: 12px; color: #444b5a; font-family: var(--sans); }
+
+  @media print {
+    @page { size: 1280px 720px; margin: 0; }
+    html, body { background: none; overflow: visible; display: block; }
+    #stage { transform: none !important; width: auto; height: auto; }
+    .slide { position: relative; display: flex !important; width: 1280px; height: 720px; page-break-after: always; }
+    .hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+
+<!-- 1. Title -->
+<section class="slide">
+  <div class="title-wrap">
+    <div class="kicker">ax.io/v1alpha1 · preview</div>
+    <h1>The AX data model,<br>in six nouns.</h1>
+    <p class="muted" style="font-size:26px;max-width:900px">Declarative, Kubernetes-shaped resources for running sandboxed agents on Agent Substrate.</p>
+    <div class="chips">
+      <span class="chip" style="color:var(--agent)">Agent</span>
+      <span class="chip" style="color:var(--task)">Task</span>
+      <span class="chip" style="color:var(--ws)">Workspace</span>
+      <span class="chip" style="color:var(--gw)">Gateway</span>
+      <span class="chip" style="color:var(--model)">Model</span>
+      <span class="chip" style="color:var(--budget)">Budget</span>
+    </div>
+  </div>
+</section>
+
+<!-- 2. Why -->
+<section class="slide">
+  <div class="kicker">Why a data model</div>
+  <h2>Agents need more than a sandbox.</h2>
+  <p class="one-liner">Every agent has to answer six questions. AX turns each answer into a <b>resource you can apply, reuse, and audit</b>.</p>
+  <table>
+    <tr><th>Question</th><th>Resource</th></tr>
+    <tr><td style="color:var(--agent)">Who does the work?</td><td><code>Agent</code>: a swarm of Tasks with a shared environment</td></tr>
+    <tr><td style="color:var(--task)">What runs, and where?</td><td><code>Task</code>: one sandboxed actor</td></tr>
+    <tr><td style="color:var(--ws)">What does it work on?</td><td><code>Workspace</code>: repos, files, skills, MCP</td></tr>
+    <tr><td style="color:var(--gw)">What can it reach?</td><td><code>Gateway</code>: egress allowlist and credential injection</td></tr>
+    <tr><td style="color:var(--model)">What does it think with?</td><td><code>Model</code>: provider, model, and credentials</td></tr>
+    <tr><td style="color:var(--budget)">How much can it spend?</td><td><code>Budget</code>: shared wall-clock and token limits</td></tr>
+  </table>
+  <div class="footer"><span>AX data model</span><span>Everything lives in an atespace · stored in Postgres · runs on Substrate</span></div>
+</section>
+
+<!-- 3. Map -->
+<section class="slide">
+  <div class="kicker">The big picture</div>
+  <h2>An Agent is a swarm of Tasks.</h2>
+  <div class="map" style="flex:none;height:470px">
+    <svg viewBox="0 0 1120 470" preserveAspectRatio="none">
+      <g stroke="#3a4356" stroke-width="2" fill="none" stroke-dasharray="6 6">
+        <line x1="250" y1="130" x2="330" y2="130"/>
+        <line x1="870" y1="130" x2="790" y2="130"/>
+        <line x1="330" y1="370" x2="440" y2="300"/>
+        <line x1="790" y1="370" x2="680" y2="300"/>
+      </g>
+    </svg>
+    <div class="agent-box">
+      <b>Agent</b>
+      <div class="swarm">
+        <span>Task</span><span>Task</span><span>Task</span>
+        <span>Task</span><span>Task</span><span class="more">…</span>
+      </div>
+    </div>
+    <div class="node" style="color:var(--ws);left:0;top:70px"><b>Workspace</b><span>what every Task works on</span></div>
+    <div class="node" style="color:var(--gw);right:0;top:70px"><b>Gateway</b><span>what every Task can reach</span></div>
+    <div class="node" style="color:var(--model);left:200px;top:370px"><b>Model</b><span>what the Agent thinks with</span></div>
+    <div class="node" style="color:var(--budget);right:200px;top:370px"><b>Budget</b><span>what the swarm may spend</span></div>
+  </div>
+  <div class="footer"><span>AX data model</span><span>One Agent · one Workspace · one Gateway · many Tasks</span></div>
+</section>
+
+<!-- 4. Agent -->
+<section class="slide">
+  <div class="bar" style="background:var(--agent)"></div>
+  <h2>Agent <span class="tag preview">Preview</span></h2>
+  <div class="cols">
+    <div>
+      <p class="one-liner">A <b>swarm of Tasks</b> that share one environment, and the top-level thing you run.</p>
+      <ul>
+        <li>Each Agent has one <code>Workspace</code>, one <code>Gateway</code>, and many Tasks</li>
+        <li>Every Task starts warm from the same Workspace snapshot, with the same egress rules</li>
+        <li>The Agent fans work out: it spawns, suspends, and discards Tasks as needed</li>
+        <li>It also binds a <code>Model</code> and a <code>Budget</code>, which covers the whole swarm</li>
+      </ul>
+    </div>
+<pre><span class="c"># Proposed: not accepted yet</span>
+<span class="k">kind:</span> Agent
+<span class="k">metadata:</span> { name: ci-fixer }
+<span class="k">spec:</span>
+  <span class="k">workspace:</span> { name: backend-ws }
+  <span class="k">gateway:</span>   { name: review-bot-gw }
+  <span class="k">model:</span>     { name: default-model }
+  <span class="k">budget:</span>    { name: team-a-daily }
+  <span class="k">instructions:</span> <span class="s">"Keep CI green."</span>
+---
+<span class="k">kind:</span> Task
+<span class="k">metadata:</span> { name: ci-fixer-fix-1 }
+<span class="k">spec:</span>
+  agent: { name: ci-fixer }  <span class="c"># inherits all four</span></pre>
+  </div>
+  <div class="footer"><span>AX data model</span><span>Shared environment at the Agent; isolation at each Task</span></div>
+</section>
+
+<!-- 4. Task -->
+<section class="slide">
+  <div class="bar" style="background:var(--task)"></div>
+  <h2>Task</h2>
+  <div class="cols">
+    <div>
+      <p class="one-liner">The smallest unit of isolated execution. It's <b>cheap to create, suspend, and throw away</b>.</p>
+    </div>
+<pre><span class="k">kind:</span> Task
+<span class="k">metadata:</span> { name: fix-tests }
+<span class="k">spec:</span>
+  <span class="k">profile:</span>
+    image: ghcr.io/org/agent@sha256:…
+    resources: { limits: { cpu: "2", memory: 4Gi } }
+  <span class="k">commands:</span> [python, agent.py]
+  <span class="k">workspace:</span> { name: backend-ws }
+  <span class="k">gateway:</span>   { name: review-bot-gw }
+  <span class="k">goal:</span>      { text: <span class="s">"Fix the failing unit tests."</span> }
+  <span class="k">config:</span>    { … }   <span class="c"># runner-defined, ≤16 KiB</span></pre>
+  </div>
+  <div class="footer"><span>AX data model</span><span>An Agent spawns, suspends, and discards Tasks as it breaks the problem down</span></div>
+</section>
+
+<!-- 5. Workspace -->
+<section class="slide">
+  <div class="bar" style="background:var(--ws)"></div>
+  <h2>Workspace</h2>
+  <div class="cols">
+    <div>
+      <p class="one-liner">The environment, <b>declared once and pre-warmed</b>. Bind it from as many Tasks as you like.</p>
+    </div>
+<pre><span class="k">kind:</span> Workspace
+<span class="k">metadata:</span> { name: backend-ws }
+<span class="k">spec:</span>
+  <span class="k">profile:</span> { image: ghcr.io/org/agent@sha256:… }
+  <span class="k">setup:</span>
+    git:
+      - repo: https://github.com/org/backend.git
+        ref: main
+    files:
+      - path: AGENTS.md
+        content: <span class="s">"Run make test first."</span>
+    commands: [<span class="s">"npm ci --prefer-offline"</span>]
+  <span class="k">mcp:</span>
+    servers:
+      - name: git-tools
+        endpoint: http://git-mcp:8080/mcp</pre>
+  </div>
+  <div class="footer"><span>AX data model</span><span>Setup cost is paid once per Workspace, not once per Task</span></div>
+</section>
+
+<!-- 6. Gateway -->
+<section class="slide">
+  <div class="bar" style="background:var(--gw)"></div>
+  <h2>Gateway</h2>
+  <div class="cols">
+    <div>
+      <p class="one-liner">An egress allowlist. <b>No Gateway means no network.</b></p>
+    </div>
+<pre><span class="k">kind:</span> Gateway
+<span class="k">metadata:</span> { name: review-bot-gw }
+<span class="k">spec:</span>
+  <span class="k">egress:</span>
+    - https:
+        hostnames: [api.anthropic.com]
+        effects:
+          replaceHeaders:
+            - header: x-api-key
+              credentialUri: <span class="s">ate-secret://k8s.io/…</span>
+    - https:
+        hostnames: [github.com, <span class="s">"*.githubusercontent.com"</span>]</pre>
+  </div>
+  <div class="footer"><span>AX data model</span><span>Default deny · secrets stay outside the sandbox</span></div>
+</section>
+
+<!-- 7. Model -->
+<section class="slide">
+  <div class="bar" style="background:var(--model)"></div>
+  <h2>Model</h2>
+  <div class="cols">
+    <div>
+      <p class="one-liner">Model configuration as a cluster resource, with <b>one place to rotate, pin, and tune</b>.</p>
+    </div>
+<pre><span class="k">kind:</span> Model
+<span class="k">metadata:</span> { name: default-model }
+<span class="k">spec:</span>
+  <span class="k">provider:</span> google
+  <span class="k">model:</span> gemini-3.8-flash
+  <span class="k">secretKey:</span>
+    name: gemini-api-secret
+    key: GEMINI_API_KEY
+  <span class="k">parameters:</span>
+    temperature: 0.2
+    maxOutputTokens: 8192</pre>
+  </div>
+  <div class="footer"><span>AX data model</span><span><code>google</code> is the only provider today</span></div>
+</section>
+
+<!-- 9. Budget -->
+<section class="slide">
+  <div class="bar" style="background:var(--budget)"></div>
+  <h2>Budget <span class="tag next">Next</span></h2>
+  <div class="cols">
+    <div>
+      <p class="one-liner">A standalone kind for spend limits. <b>Autonomous shouldn't mean unbounded.</b></p>
+      <ul>
+        <li>Declared once and bound by an Agent, like its <code>Gateway</code> and <code>Workspace</code></li>
+        <li><code>total</code>: a shared pool for the whole swarm, per time window</li>
+        <li>When a budget runs out, AX suspends the Task (checkpointed, so it can resume)</li>
+        <li>Builds on what exists: each agent input already reports <code>Usage</code> in tokens</li>
+      </ul>
+    </div>
+<pre><span class="c"># Proposed: not accepted yet</span>
+<span class="k">kind:</span> Budget
+<span class="k">metadata:</span> { name: team-a-daily }
+<span class="k">spec:</span>
+  <span class="k">total:</span>              <span class="c"># shared by the swarm</span>
+    maxTokens: 50000000
+    window: 24h
+  <span class="k">onExhausted:</span> Suspend
+---
+<span class="k">kind:</span> Agent
+<span class="k">spec:</span>
+  budget: { name: team-a-daily }</pre>
+  </div>
+  <div class="footer"><span>AX data model</span><span>One place to set and audit spend for an Agent, not one per Task</span></div>
+</section>
+
+<!-- 10. Putting it together -->
+<section class="slide">
+  <div class="kicker">Putting it together</div>
+  <h2>One file. One Agent. Many Tasks.</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr">
+<pre><span class="c"># agent.yaml: list dependencies first</span>
+<span class="k">kind:</span> Model      <span class="c"># what it thinks with</span>
+---
+<span class="k">kind:</span> Gateway    <span class="c"># what it can reach</span>
+---
+<span class="k">kind:</span> Workspace  <span class="c"># what it works on</span>
+---
+<span class="k">kind:</span> Budget     <span class="c"># what it may spend</span>
+---
+<span class="k">kind:</span> Agent      <span class="c"># binds all four</span>
+<span class="k">spec:</span>
+  model:     { name: default-model }
+  workspace: { name: backend-ws }
+  gateway:   { name: review-bot-gw }
+  budget:    { name: team-a-daily }</pre>
+<pre><span class="c">$</span> ax apply -f agent.yaml
+model/default-model      created
+gateway/review-bot-gw    created
+workspace/backend-ws     created  <span class="c"># pre-warmed</span>
+budget/team-a-daily      created
+agent/ci-fixer           created
+
+<span class="c"># Tasks the Agent spawns, all warm</span>
+<span class="c"># from the same Workspace snapshot</span>
+task/ci-fixer-plan       Running
+task/ci-fixer-fix-1      Running
+task/ci-fixer-fix-2      Suspended</pre>
+  </div>
+  <div class="footer"><span>AX data model</span><span>Illustrative: the Agent and Budget kinds are proposed</span></div>
+</section>
+
+<!-- 11. Status -->
+<section class="slide">
+  <div class="kicker">Where we are</div>
+  <h2>Four shipped, two on deck.</h2>
+  <table>
+    <tr><th>Resource</th><th>Status</th><th>One-liner</th></tr>
+    <tr><td style="color:var(--agent)">Agent</td><td><span class="tag preview" style="margin:0">Preview</span></td><td>A swarm of Tasks sharing a Workspace and Gateway</td></tr>
+    <tr><td style="color:var(--task)">Task</td><td></td><td>One sandbox, one actor, immutable spec</td></tr>
+    <tr><td style="color:var(--ws)">Workspace</td><td></td><td>Declared once, pre-warmed, shared</td></tr>
+    <tr><td style="color:var(--gw)">Gateway</td><td></td><td>Default deny, credentials injected outside</td></tr>
+    <tr><td style="color:var(--model)">Model</td><td></td><td>One place to rotate, pin, and tune</td></tr>
+    <tr><td style="color:var(--budget)">Budget</td><td><span class="tag next" style="margin:0">Next</span></td><td>Standalone kind: shared wall-clock and token limits</td></tr>
+  </table>
+  <div class="footer"><span>AX data model</span><span>docs/concepts.md · docs/manifests.md · docs/roadmap.md</span></div>
+</section>
+
+</div>
+<div class="hint">← / → or click · F for fullscreen · print to PDF</div>
+
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  let i = Math.max(0, Math.min(slides.length - 1, (parseInt(location.hash.slice(1), 10) || 1) - 1));
+  function show(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, k) => s.classList.toggle('active', k === i));
+    history.replaceState(null, '', '#' + (i + 1));
+  }
+  function fit() {
+    const s = Math.min(innerWidth / 1280, innerHeight / 720);
+    document.getElementById('stage').style.transform = `scale(${s})`;
+  }
+  addEventListener('keydown', e => {
+    if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) show(i + 1);
+    else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) show(i - 1);
+    else if (e.key === 'Home') show(0);
+    else if (e.key === 'End') show(slides.length - 1);
+    else if (e.key === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  });
+  addEventListener('click', e => show(e.clientX > innerWidth / 2 ? i + 1 : i - 1));
+  addEventListener('resize', fit);
+  fit(); show(i);
+</script>
+</body>
+</html>
