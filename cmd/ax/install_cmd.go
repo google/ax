@@ -176,7 +176,7 @@ func runLocal(axNamespace string, args []string) error {
 		if err != nil {
 			return err
 		}
-		// The Substrate that Step 2 installs names the registry that serves the
+		// The Substrate that Step 3 installs names the registry that serves the
 		// images of localhost to the cluster.
 		localRegistry, err := installsubstrate.LocalRegistryEndpoint()
 		if err != nil {
@@ -191,7 +191,16 @@ func runLocal(axNamespace string, args []string) error {
 		if err != nil {
 			return err
 		}
-		// Step 2: Bootstrap Agent Substrate (PKI, mTLS Postgres, control plane, and gVisor workers).
+		// Step 2: Start ax-postgres before Substrate bootstrap so its PVC
+		// provisioning, image pull, and database initialization overlap with Substrate.
+		if err := axdeploy.StartPostgres(ctx, axdeploy.PostgresOptions{
+			KubeContext: info.KubeContext,
+			Namespace:   axNamespace,
+			Out:         os.Stdout,
+		}); err != nil {
+			return err
+		}
+		// Step 3: Bootstrap Agent Substrate (PKI, mTLS Postgres, control plane, and gVisor workers).
 		if err := installsubstrate.Bootstrap(ctx, installsubstrate.BootstrapOptions{
 			KubeContext:    info.KubeContext,
 			AXNamespace:    axNamespace,
@@ -200,7 +209,7 @@ func runLocal(axNamespace string, args []string) error {
 		}); err != nil {
 			return err
 		}
-		// Step 3: Resolve AX image digests, register Substrate caller permissions, and deploy AX.
+		// Step 4: Resolve AX image digests, register Substrate caller permissions, and deploy AX.
 		if err := axdeploy.Install(ctx, axdeploy.InstallOptions{
 			KubeContext:       info.KubeContext,
 			Namespace:         axNamespace,
