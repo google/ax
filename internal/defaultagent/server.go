@@ -78,34 +78,60 @@ func NewServer(sessions store.Store) (*Server, error) {
 	}, nil
 }
 
+// CreateSession implements v1alpha1.AgentServiceServer.
+func (s *Server) CreateSession(ctx context.Context, req *v1alpha1.CreateSessionRequest) (*v1alpha1.Session, error) {
+	id := req.GetSessionId()
+	if id == "" {
+		id = uuid.NewString()
+	} else if err := uuid.Validate(id); err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "session_id: must be a UUID, got %q", id)
+	}
+	now := timestamppb.Now()
+	rec := &store.SessionRecord{Session: &v1alpha1.Session{
+		Id:         id,
+		Atespace:   atespaceOrDefault(req.GetAtespace()),
+		State:      v1alpha1.SessionState_SESSION_STATE_IDLE,
+		CreateTime: now,
+		UpdateTime: now,
+	}}
+	err := s.sessions.CreateSession(ctx, rec, nil, nil)
+	if errors.Is(err, store.ErrConflict) {
+		return nil, status.Errorf(codes.AlreadyExists, "session %q already exists", id)
+	}
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "creating session %q: %v", id, err)
+	}
+	return rec.Session, nil
+}
+
 // Send implements v1alpha1.AgentServiceServer synchronously, saving the turn's
 // events and updated history once Gemini returns.
 func (s *Server) Send(ctx context.Context, req *v1alpha1.SendRequest) (*v1alpha1.Session, error) {
+	id := req.GetSessionId()
+	if id == "" {
+		return nil, status.Error(codes.InvalidArgument, "session_id: required")
+	}
 	input := req.GetInput().GetText()
 	if strings.TrimSpace(input) == "" {
 		return nil, status.Error(codes.InvalidArgument, "input.text: must not be blank")
 	}
 	atespace := atespaceOrDefault(req.GetAtespace())
-	id := req.GetSessionId()
 
-	var rec *store.SessionRecord
+	rec, err := s.sessions.GetSession(ctx, atespace, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, status.Errorf(codes.NotFound, "session %q not found", id)
+	}
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "getting session %q: %v", id, err)
+	}
 	var history []ix.Step
-	if id != "" {
-		var err error
-		rec, err = s.sessions.GetSession(ctx, atespace, id)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			return nil, status.Errorf(codes.Internal, "getting session %q: %v", id, err)
-		}
-		if rec != nil {
-			raw, err := s.sessions.GetSessionState(ctx, atespace, id)
-			if err != nil {
-				return nil, status.Errorf(codes.Internal, "reading session state: %v", err)
-			}
-			if len(raw) > 0 {
-				if err := json.Unmarshal(raw, &history); err != nil {
-					return nil, status.Errorf(codes.Internal, "decoding session state: %v", err)
-				}
-			}
+	raw, err := s.sessions.GetSessionState(ctx, atespace, id)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "reading session state: %v", err)
+	}
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &history); err != nil {
+			return nil, status.Errorf(codes.Internal, "decoding session state: %v", err)
 		}
 	}
 	key, err := s.apiKey(ctx, atespace)
@@ -137,7 +163,7 @@ func (s *Server) Send(ctx context.Context, req *v1alpha1.SendRequest) (*v1alpha1
 
 	endTime := timestamppb.Now()
 	events := stamp(startTime,
-		statusEvent(&v1alpha1.StatusEvent{Status: v1alpha1.Status_STATUS_RUNNING}),
+		stateEvent(&v1alpha1.SessionStateEvent{State: v1alpha1.SessionState_SESSION_STATE_RUNNING}),
 		&v1alpha1.Event{Type: &v1alpha1.Event_Input{Input: &v1alpha1.InputEvent{Text: input}}},
 	)
 	outEvents, nextState, turnErr := turnOutcome(turnInput, resp, err)
@@ -145,29 +171,17 @@ func (s *Server) Send(ctx context.Context, req *v1alpha1.SendRequest) (*v1alpha1
 		msg := turnErr.Error()
 		outEvents = []*v1alpha1.Event{
 			{Type: &v1alpha1.Event_Error{Error: &v1alpha1.ErrorEvent{Text: msg}}},
-			statusEvent(&v1alpha1.StatusEvent{Status: v1alpha1.Status_STATUS_FAILED, Error: msg}),
+			stateEvent(&v1alpha1.SessionStateEvent{State: v1alpha1.SessionState_SESSION_STATE_IDLE, Error: msg}),
 		}
 		nextState = nil
 	}
-	events = append(events, stamp(endTime, append(outEvents, statusEvent(&v1alpha1.StatusEvent{Status: v1alpha1.Status_STATUS_IDLE}))...)...)
+	events = append(events, stamp(endTime, outEvents...)...)
 
-	if rec == nil {
-		if id == "" {
-			id = uuid.NewString()
-		}
-		rec = &store.SessionRecord{Session: &v1alpha1.Session{
-			Id:             id,
-			Atespace:       atespace,
-			PermissionMode: req.GetPermissionMode(),
-			Status:         v1alpha1.Status_STATUS_IDLE,
-			CreateTime:     startTime,
-			UpdateTime:     endTime,
-		}}
-		err = s.sessions.CreateSession(ctx, rec, events, nextState)
-	} else {
-		rec.Session.Status = v1alpha1.Status_STATUS_IDLE
-		rec.Session.UpdateTime = endTime
-		err = s.sessions.UpdateSession(ctx, rec, events, nextState)
+	rec.Session.State = v1alpha1.SessionState_SESSION_STATE_IDLE
+	rec.Session.UpdateTime = endTime
+	err = s.sessions.UpdateSession(ctx, rec, events, nextState)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, status.Errorf(codes.NotFound, "session %q was deleted", id)
 	}
 	if errors.Is(err, store.ErrConflict) {
 		return nil, status.Errorf(codes.Aborted, "session %q changed while it was saved; try again", id)
@@ -218,7 +232,7 @@ func (s *Server) StreamEvents(req *v1alpha1.StreamEventsRequest, stream grpc.Ser
 		case err == nil && created == nil:
 			created = rec.Session.GetCreateTime()
 		case errors.Is(err, store.ErrNotFound), err == nil && !proto.Equal(created, rec.Session.GetCreateTime()):
-			ev := statusEvent(&v1alpha1.StatusEvent{Status: v1alpha1.Status_STATUS_CLOSED})
+			ev := stateEvent(&v1alpha1.SessionStateEvent{State: v1alpha1.SessionState_SESSION_STATE_CLOSED})
 			ev.Seq, ev.Time = since+1, timestamppb.Now()
 			return stream.Send(ev)
 		case err != nil:
@@ -308,7 +322,7 @@ func turnOutcome(turnInput []ix.Step, resp *operations.CreateInteractionResponse
 			TotalTokens:  int64Val(u.TotalTokens),
 		}
 	}
-	return append(events, statusEvent(&v1alpha1.StatusEvent{Status: v1alpha1.Status_STATUS_COMPLETED, Usage: usage})), state, nil
+	return append(events, stateEvent(&v1alpha1.SessionStateEvent{State: v1alpha1.SessionState_SESSION_STATE_IDLE, Usage: usage})), state, nil
 }
 
 func atespaceOrDefault(atespace string) string {
@@ -318,8 +332,8 @@ func atespaceOrDefault(atespace string) string {
 	return atespace
 }
 
-func statusEvent(ev *v1alpha1.StatusEvent) *v1alpha1.Event {
-	return &v1alpha1.Event{Type: &v1alpha1.Event_Status{Status: ev}}
+func stateEvent(ev *v1alpha1.SessionStateEvent) *v1alpha1.Event {
+	return &v1alpha1.Event{Type: &v1alpha1.Event_State{State: ev}}
 }
 
 func stamp(now *timestamppb.Timestamp, events ...*v1alpha1.Event) []*v1alpha1.Event {

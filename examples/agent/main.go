@@ -15,8 +15,8 @@
 // Command agent chats with the default agent over AgentService.
 //
 // It reaches ax-server the way the ax CLI does, through the port-forward of the
-// current kubeconfig context. The first message creates a session, and each
-// later message is sent to the same session; after each Send, it follows the
+// current kubeconfig context. It creates a session, and each message is sent
+// to that session; after each Send, it follows the
 // session with StreamEvents and prints the agent's text events until the
 // session is idle again.
 //
@@ -64,7 +64,11 @@ func main() {
 	defer conn.Close()
 	agents := v1alpha1.NewAgentServiceClient(conn)
 
-	c := &chat{client: agents, atespace: *atespace}
+	session, err := agents.CreateSession(ctx, &v1alpha1.CreateSessionRequest{Atespace: *atespace})
+	if err != nil {
+		log.Fatalf("creating session: %v", err)
+	}
+	c := &chat{client: agents, atespace: *atespace, sessionID: session.GetId()}
 	in := bufio.NewScanner(os.Stdin)
 	for {
 		fmt.Print("> ")
@@ -91,16 +95,16 @@ func main() {
 type chat struct {
 	client   v1alpha1.AgentServiceClient
 	atespace string
-	// sessionID is the conversation's session, once the first message created it.
+	// sessionID is the conversation's session.
 	sessionID string
 	// seq is the seq of the last event of the session already handled.
 	seq int64
 }
 
 // send sends msg to the session and prints the agent's text as its events
-// are published. The first message creates the session.
+// are published.
 func (c *chat) send(ctx context.Context, msg string) error {
-	session, err := c.client.Send(ctx, &v1alpha1.SendRequest{
+	_, err := c.client.Send(ctx, &v1alpha1.SendRequest{
 		Atespace:  c.atespace,
 		SessionId: c.sessionID,
 		Input:     &v1alpha1.InputEvent{Text: msg},
@@ -108,7 +112,6 @@ func (c *chat) send(ctx context.Context, msg string) error {
 	if err != nil {
 		return err
 	}
-	c.sessionID = session.GetId()
 
 	// Follow the session until it is idle again. The stream itself goes on
 	// until the session is deleted, so stop it then.
@@ -122,7 +125,6 @@ func (c *chat) send(ctx context.Context, msg string) error {
 	if err != nil {
 		return err
 	}
-	var failure error
 	for {
 		ev, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
@@ -135,13 +137,13 @@ func (c *chat) send(ctx context.Context, msg string) error {
 		switch t := ev.GetType().(type) {
 		case *v1alpha1.Event_Output:
 			fmt.Print(t.Output.GetText())
-		case *v1alpha1.Event_Status:
-			switch t.Status.GetStatus() {
-			case v1alpha1.Status_STATUS_FAILED, v1alpha1.Status_STATUS_CANCELED:
-				failure = fmt.Errorf("input %s: %s", strings.ToLower(strings.TrimPrefix(t.Status.GetStatus().String(), "STATUS_")), t.Status.GetError())
-			case v1alpha1.Status_STATUS_IDLE:
+		case *v1alpha1.Event_State:
+			if t.State.GetState() == v1alpha1.SessionState_SESSION_STATE_IDLE {
 				fmt.Println()
-				return failure
+				if msg := t.State.GetError(); msg != "" {
+					return fmt.Errorf("input: %s", msg)
+				}
+				return nil
 			}
 		}
 	}

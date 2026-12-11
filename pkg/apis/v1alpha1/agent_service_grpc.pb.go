@@ -34,6 +34,7 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
+	AgentService_CreateSession_FullMethodName    = "/ax.v1alpha1.AgentService/CreateSession"
 	AgentService_Send_FullMethodName             = "/ax.v1alpha1.AgentService/Send"
 	AgentService_GetSession_FullMethodName       = "/ax.v1alpha1.AgentService/GetSession"
 	AgentService_StreamEvents_FullMethodName     = "/ax.v1alpha1.AgentService/StreamEvents"
@@ -52,30 +53,34 @@ const (
 // AgentService is a preview and is not stable yet: its RPCs and messages may
 // change in any release without a compatibility guarantee.
 //
-// A session is a conversation with one agent. Clients send inputs to a
-// session with Send; the agent processes one input at a time and the server
-// keeps the conversation. The agent's activity is published as events, which
-// StreamEvents replays and follows. One input produces:
+// A session is a conversation with one agent. Clients create a session with
+// CreateSession and send inputs to it with Send; the agent processes one
+// input at a time and the server keeps the conversation. The agent's activity
+// is published as events, which StreamEvents replays and follows. One input
+// produces:
 //
-//	status RUNNING, input, agent events (thinking, output, ...),
-//	status COMPLETED, status IDLE
+//	state RUNNING, input, agent events (thinking, output, ...), state IDLE
 type AgentServiceClient interface {
-	// Sends an input to a session, creating the session if it does not exist.
-	// It returns the session in STATUS_RUNNING without waiting for the agent;
-	// follow the input with StreamEvents or GetSession. A session that is
-	// already processing an input fails with FAILED_PRECONDITION.
+	// Creates an idle session. A session ID that is already in use fails with
+	// ALREADY_EXISTS.
+	CreateSession(ctx context.Context, in *CreateSessionRequest, opts ...grpc.CallOption) (*Session, error)
+	// Sends an input to an existing session. It returns the session in
+	// SESSION_STATE_RUNNING without waiting for the agent; follow the input with
+	// StreamEvents or GetSession. A session that does not exist fails with
+	// NOT_FOUND, and one that is already processing an input fails with
+	// FAILED_PRECONDITION.
 	Send(ctx context.Context, in *SendRequest, opts ...grpc.CallOption) (*Session, error)
 	// Gets a session.
 	GetSession(ctx context.Context, in *GetSessionRequest, opts ...grpc.CallOption) (*Session, error)
 	// Streams a session's events: first the retained events after since_seq,
 	// then new events as they are published. The stream ends after the
-	// session's STATUS_CLOSED event.
+	// session's SESSION_STATE_CLOSED event.
 	StreamEvents(ctx context.Context, in *StreamEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Event], error)
 	// Cancels the input or the compaction the session is processing. It ends
-	// with STATUS_CANCELED and the session becomes idle. A session that is
+	// with an error and the session becomes idle. A session that is
 	// processing nothing fails with FAILED_PRECONDITION.
 	Cancel(ctx context.Context, in *CancelRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	// Answers a pending permission request of a session in
+	// Answers a pending permission request of an input sent with
 	// PERMISSION_MODE_ASK.
 	AnswerPermission(ctx context.Context, in *AnswerPermissionRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// Asks the session's agent to replace its conversation so far with a
@@ -83,8 +88,8 @@ type AgentServiceClient interface {
 	// It returns when the agent is done.
 	CompactSession(ctx context.Context, in *CompactSessionRequest, opts ...grpc.CallOption) (*CompactionResponse, error)
 	// Closes the session: cancels the input or compaction in progress, denies
-	// its pending permission requests, publishes STATUS_CLOSED and removes the
-	// session.
+	// its pending permission requests, publishes SESSION_STATE_CLOSED and
+	// removes the session.
 	DeleteSession(ctx context.Context, in *DeleteSessionRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 }
 
@@ -94,6 +99,16 @@ type agentServiceClient struct {
 
 func NewAgentServiceClient(cc grpc.ClientConnInterface) AgentServiceClient {
 	return &agentServiceClient{cc}
+}
+
+func (c *agentServiceClient) CreateSession(ctx context.Context, in *CreateSessionRequest, opts ...grpc.CallOption) (*Session, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Session)
+	err := c.cc.Invoke(ctx, AgentService_CreateSession_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *agentServiceClient) Send(ctx context.Context, in *SendRequest, opts ...grpc.CallOption) (*Session, error) {
@@ -184,30 +199,34 @@ func (c *agentServiceClient) DeleteSession(ctx context.Context, in *DeleteSessio
 // AgentService is a preview and is not stable yet: its RPCs and messages may
 // change in any release without a compatibility guarantee.
 //
-// A session is a conversation with one agent. Clients send inputs to a
-// session with Send; the agent processes one input at a time and the server
-// keeps the conversation. The agent's activity is published as events, which
-// StreamEvents replays and follows. One input produces:
+// A session is a conversation with one agent. Clients create a session with
+// CreateSession and send inputs to it with Send; the agent processes one
+// input at a time and the server keeps the conversation. The agent's activity
+// is published as events, which StreamEvents replays and follows. One input
+// produces:
 //
-//	status RUNNING, input, agent events (thinking, output, ...),
-//	status COMPLETED, status IDLE
+//	state RUNNING, input, agent events (thinking, output, ...), state IDLE
 type AgentServiceServer interface {
-	// Sends an input to a session, creating the session if it does not exist.
-	// It returns the session in STATUS_RUNNING without waiting for the agent;
-	// follow the input with StreamEvents or GetSession. A session that is
-	// already processing an input fails with FAILED_PRECONDITION.
+	// Creates an idle session. A session ID that is already in use fails with
+	// ALREADY_EXISTS.
+	CreateSession(context.Context, *CreateSessionRequest) (*Session, error)
+	// Sends an input to an existing session. It returns the session in
+	// SESSION_STATE_RUNNING without waiting for the agent; follow the input with
+	// StreamEvents or GetSession. A session that does not exist fails with
+	// NOT_FOUND, and one that is already processing an input fails with
+	// FAILED_PRECONDITION.
 	Send(context.Context, *SendRequest) (*Session, error)
 	// Gets a session.
 	GetSession(context.Context, *GetSessionRequest) (*Session, error)
 	// Streams a session's events: first the retained events after since_seq,
 	// then new events as they are published. The stream ends after the
-	// session's STATUS_CLOSED event.
+	// session's SESSION_STATE_CLOSED event.
 	StreamEvents(*StreamEventsRequest, grpc.ServerStreamingServer[Event]) error
 	// Cancels the input or the compaction the session is processing. It ends
-	// with STATUS_CANCELED and the session becomes idle. A session that is
+	// with an error and the session becomes idle. A session that is
 	// processing nothing fails with FAILED_PRECONDITION.
 	Cancel(context.Context, *CancelRequest) (*emptypb.Empty, error)
-	// Answers a pending permission request of a session in
+	// Answers a pending permission request of an input sent with
 	// PERMISSION_MODE_ASK.
 	AnswerPermission(context.Context, *AnswerPermissionRequest) (*emptypb.Empty, error)
 	// Asks the session's agent to replace its conversation so far with a
@@ -215,8 +234,8 @@ type AgentServiceServer interface {
 	// It returns when the agent is done.
 	CompactSession(context.Context, *CompactSessionRequest) (*CompactionResponse, error)
 	// Closes the session: cancels the input or compaction in progress, denies
-	// its pending permission requests, publishes STATUS_CLOSED and removes the
-	// session.
+	// its pending permission requests, publishes SESSION_STATE_CLOSED and
+	// removes the session.
 	DeleteSession(context.Context, *DeleteSessionRequest) (*emptypb.Empty, error)
 	mustEmbedUnimplementedAgentServiceServer()
 }
@@ -228,6 +247,9 @@ type AgentServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedAgentServiceServer struct{}
 
+func (UnimplementedAgentServiceServer) CreateSession(context.Context, *CreateSessionRequest) (*Session, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateSession not implemented")
+}
 func (UnimplementedAgentServiceServer) Send(context.Context, *SendRequest) (*Session, error) {
 	return nil, status.Error(codes.Unimplemented, "method Send not implemented")
 }
@@ -268,6 +290,24 @@ func RegisterAgentServiceServer(s grpc.ServiceRegistrar, srv AgentServiceServer)
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&AgentService_ServiceDesc, srv)
+}
+
+func _AgentService_CreateSession_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateSessionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).CreateSession(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_CreateSession_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).CreateSession(ctx, req.(*CreateSessionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _AgentService_Send_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -396,6 +436,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "ax.v1alpha1.AgentService",
 	HandlerType: (*AgentServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "CreateSession",
+			Handler:    _AgentService_CreateSession_Handler,
+		},
 		{
 			MethodName: "Send",
 			Handler:    _AgentService_Send_Handler,

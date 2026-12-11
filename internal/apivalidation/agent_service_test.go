@@ -37,12 +37,13 @@ func TestValidateAgentServiceRequests(t *testing.T) {
 			errs: apivalidation.Validate_SendRequest(ctx, op, nil, &v1alpha1.SendRequest{SessionId: "s1", Input: &v1alpha1.InputEvent{Text: "Hi."}}, nil),
 		},
 		{
-			name: "send to the default agent",
+			name: "send missing session_id",
 			errs: apivalidation.Validate_SendRequest(ctx, op, nil, &v1alpha1.SendRequest{Input: &v1alpha1.InputEvent{Text: "Hi."}}, nil),
+			want: field.ErrorList{field.Required(field.NewPath("session_id"), "")},
 		},
 		{
 			name: "send missing input",
-			errs: apivalidation.Validate_SendRequest(ctx, op, nil, &v1alpha1.SendRequest{}, nil),
+			errs: apivalidation.Validate_SendRequest(ctx, op, nil, &v1alpha1.SendRequest{SessionId: "s1"}, nil),
 			want: field.ErrorList{field.Required(field.NewPath("input"), "")},
 		},
 		{

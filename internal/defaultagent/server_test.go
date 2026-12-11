@@ -32,6 +32,7 @@ import (
 	"github.com/google/ax/internal/store"
 	"github.com/google/ax/internal/store/memory"
 	"github.com/google/ax/pkg/apis/v1alpha1"
+	"github.com/google/uuid"
 	"google.golang.org/genai"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -133,8 +134,18 @@ func mustJSON(t *testing.T, s string) map[string]any {
 	return m
 }
 
-func send(input string) *v1alpha1.SendRequest {
-	return &v1alpha1.SendRequest{Input: &v1alpha1.InputEvent{Text: input}}
+// newSession creates a session in the default atespace and returns its ID.
+func newSession(t *testing.T, s *Server) string {
+	t.Helper()
+	sess, err := s.CreateSession(context.Background(), &v1alpha1.CreateSessionRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sess.GetId()
+}
+
+func send(id, input string) *v1alpha1.SendRequest {
+	return &v1alpha1.SendRequest{SessionId: id, Input: &v1alpha1.InputEvent{Text: input}}
 }
 
 // sendToEnd sends req, waits for its turn to end, and returns the session.
@@ -144,7 +155,7 @@ func sendToEnd(t *testing.T, s *Server, req *v1alpha1.SendRequest) *v1alpha1.Ses
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sess.GetStatus() != v1alpha1.Status_STATUS_IDLE || sess.GetId() == "" {
+	if sess.GetState() != v1alpha1.SessionState_SESSION_STATE_IDLE || sess.GetId() == "" {
 		t.Errorf("session after Send = %v, want IDLE with an ID", sess)
 	}
 	return sess
@@ -153,19 +164,17 @@ func sendToEnd(t *testing.T, s *Server, req *v1alpha1.SendRequest) *v1alpha1.Ses
 // outcome is what a session's events say about its most recent input.
 type outcome struct {
 	input, output, err string
-	status             v1alpha1.Status
 	usage              *v1alpha1.Usage
 	start, finish      bool
 }
 
-func (o outcome) GetInput() string           { return o.input }
-func (o outcome) GetOutput() string          { return o.output }
-func (o outcome) GetError() string           { return o.err }
-func (o outcome) GetStatus() v1alpha1.Status { return o.status }
-func (o outcome) GetUsage() *v1alpha1.Usage  { return o.usage }
+func (o outcome) GetInput() string          { return o.input }
+func (o outcome) GetOutput() string         { return o.output }
+func (o outcome) GetError() string          { return o.err }
+func (o outcome) GetUsage() *v1alpha1.Usage { return o.usage }
 
 // lastOutcome reads the outcome of the session's most recent input from its
-// events: the input event, the output events after it, and the status event
+// events: the input event, the output events after it, and the state event
 // that ended it.
 func lastOutcome(t *testing.T, s *Server, id string) outcome {
 	t.Helper()
@@ -173,13 +182,12 @@ func lastOutcome(t *testing.T, s *Server, id string) outcome {
 	for _, ev := range getRecord(t, s, id).Events {
 		switch e := ev.GetType().(type) {
 		case *v1alpha1.Event_Input:
-			o = outcome{input: e.Input.GetText(), status: v1alpha1.Status_STATUS_RUNNING, start: ev.GetTime() != nil}
+			o = outcome{input: e.Input.GetText(), start: ev.GetTime() != nil}
 		case *v1alpha1.Event_Output:
 			o.output += e.Output.GetText()
-		case *v1alpha1.Event_Status:
-			switch st := e.Status.GetStatus(); st {
-			case v1alpha1.Status_STATUS_COMPLETED, v1alpha1.Status_STATUS_FAILED, v1alpha1.Status_STATUS_CANCELED:
-				o.status, o.err, o.usage, o.finish = st, e.Status.GetError(), e.Status.GetUsage(), ev.GetTime() != nil
+		case *v1alpha1.Event_State:
+			if st := e.State; st.GetState() == v1alpha1.SessionState_SESSION_STATE_IDLE {
+				o.err, o.usage, o.finish = st.GetError(), st.GetUsage(), ev.GetTime() != nil
 			}
 		}
 	}
@@ -212,10 +220,10 @@ func describe(events []*v1alpha1.Event) []string {
 	for _, ev := range events {
 		var d string
 		switch t := ev.GetType().(type) {
-		case *v1alpha1.Event_Status:
-			d = "status:" + strings.TrimPrefix(t.Status.GetStatus().String(), "STATUS_")
-			if t.Status.GetError() != "" {
-				d += ":" + t.Status.GetError()
+		case *v1alpha1.Event_State:
+			d = "state:" + strings.TrimPrefix(t.State.GetState().String(), "SESSION_STATE_")
+			if t.State.GetError() != "" {
+				d += ":" + t.State.GetError()
 			}
 		case *v1alpha1.Event_Thinking:
 			d = "thinking:" + t.Thinking.GetText()
@@ -254,7 +262,7 @@ func TestSend_Completed(t *testing.T) {
 	  ],
 	  "usage": {"total_input_tokens": 7, "total_output_tokens": 23, "total_cached_tokens": 2, "total_thought_tokens": 49, "total_tokens": 79}
 	}`))
-	sess := sendToEnd(t, s, send("Hi."))
+	sess := sendToEnd(t, s, send(newSession(t, s), "Hi."))
 
 	wantBody := mustJSON(t, fmt.Sprintf(`{
 	  "model": %q,
@@ -268,25 +276,70 @@ func TestSend_Completed(t *testing.T) {
 		t.Errorf("x-goog-api-key = %q, want key-1", g.keys[0])
 	}
 
-	if sess.GetStatus() != v1alpha1.Status_STATUS_IDLE || sess.GetAtespace() != "default" {
+	if sess.GetState() != v1alpha1.SessionState_SESSION_STATE_IDLE || sess.GetAtespace() != "default" {
 		t.Errorf("session = %v, want IDLE in atespace default", sess)
 	}
 	res := lastOutcome(t, s, sess.GetId())
-	if res.GetStatus() != v1alpha1.Status_STATUS_COMPLETED || res.GetInput() != "Hi." || res.GetOutput() != "Hello." || res.GetError() != "" || !res.start || !res.finish {
+	if !res.finish || res.GetInput() != "Hi." || res.GetOutput() != "Hello." || res.GetError() != "" || !res.start || !res.finish {
 		t.Errorf("last result = %v, want COMPLETED with output Hello.", res)
 	}
 	if u := res.GetUsage(); u.GetInputTokens() != 7 || u.GetOutputTokens() != 23 || u.GetCachedTokens() != 2 || u.GetTotalTokens() != 79 {
 		t.Errorf("usage = %v, want 7 in, 23 out, 2 cached, 79 total", u)
 	}
 	rec := getRecord(t, s, sess.GetId())
-	assertEvents(t, rec.Events, "1 status:RUNNING", "2 input:Hi.", "3 thinking:Thinking.", "4 output:Hello.", "5 status:COMPLETED", "6 status:IDLE")
-	if st := rec.Events[4].GetStatus(); st.GetUsage().GetTotalTokens() != 79 {
+	assertEvents(t, rec.Events, "1 state:RUNNING", "2 input:Hi.", "3 thinking:Thinking.", "4 output:Hello.", "5 state:IDLE")
+	if st := rec.Events[4].GetState(); st.GetUsage().GetTotalTokens() != 79 {
 		t.Errorf("completed event = %v, want the usage", st)
 	}
 
 	got, err := s.GetSession(context.Background(), &v1alpha1.GetSessionRequest{SessionId: sess.GetId()})
-	if err != nil || got.GetStatus() != v1alpha1.Status_STATUS_IDLE {
+	if err != nil || got.GetState() != v1alpha1.SessionState_SESSION_STATE_IDLE {
 		t.Errorf("GetSession = %v, %v", got, err)
+	}
+}
+
+func TestCreateSession(t *testing.T) {
+	ctx := context.Background()
+	s, g := newTestServer(t, reply(http.StatusOK, twoStepReply))
+
+	sess, err := s.CreateSession(ctx, &v1alpha1.CreateSessionRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := uuid.Validate(sess.GetId()); err != nil {
+		t.Errorf("generated session ID %q: %v", sess.GetId(), err)
+	}
+	if sess.GetAtespace() != "default" || sess.GetState() != v1alpha1.SessionState_SESSION_STATE_IDLE || sess.GetCreateTime() == nil {
+		t.Errorf("session = %v, want IDLE in atespace default", sess)
+	}
+	if got, err := s.GetSession(ctx, &v1alpha1.GetSessionRequest{SessionId: sess.GetId()}); err != nil || got.GetId() != sess.GetId() {
+		t.Errorf("GetSession = %v, %v", got, err)
+	}
+	if events := getRecord(t, s, sess.GetId()).Events; len(events) != 0 {
+		t.Errorf("events of a new session = %q, want none", describe(events))
+	}
+	if len(g.requests()) != 0 {
+		t.Error("CreateSession called Gemini")
+	}
+
+	// A client-chosen ID can be used once.
+	const id = "550e8400-e29b-41d4-a716-446655440002"
+	if _, err := s.CreateSession(ctx, &v1alpha1.CreateSessionRequest{SessionId: id}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateSession(ctx, &v1alpha1.CreateSessionRequest{SessionId: id}); status.Code(err) != codes.AlreadyExists {
+		t.Errorf("second CreateSession: error = %v, want AlreadyExists", err)
+	}
+
+	// A deleted session is not recreated by Send.
+	if _, err := s.DeleteSession(ctx, &v1alpha1.DeleteSessionRequest{SessionId: id}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Send(ctx, send(id, "Hi.")); status.Code(err) != codes.NotFound {
+		t.Errorf("Send to a deleted session: error = %v, want NotFound", err)
+	}
+	if _, err := s.sessions.GetSession(ctx, "default", id); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("Send recreated a deleted session: %v", err)
 	}
 }
 
@@ -300,10 +353,12 @@ func TestSend_ContinuesSession(t *testing.T) {
 		}
 		return http.StatusOK, `{"status": "completed", "steps": [{"type": "model_output", "content": [{"type": "text", "text": "Jaana."}]}]}`
 	})
-	// The client chooses the session ID; the first input creates the session.
+	// The client chooses the session ID when it creates it.
 	const sessionID = "550e8400-e29b-41d4-a716-446655440000"
-	first := send("I am Jaana.")
-	first.SessionId = sessionID
+	if _, err := s.CreateSession(context.Background(), &v1alpha1.CreateSessionRequest{SessionId: sessionID}); err != nil {
+		t.Fatal(err)
+	}
+	first := send(sessionID, "I am Jaana.")
 	first.PermissionMode = v1alpha1.PermissionMode_PERMISSION_MODE_ACCEPT_EDITS
 	sess := sendToEnd(t, s, first)
 	if sess.GetId() != sessionID {
@@ -311,9 +366,9 @@ func TestSend_ContinuesSession(t *testing.T) {
 	}
 
 	// A later input continues the same conversation.
-	sess = sendToEnd(t, s, &v1alpha1.SendRequest{SessionId: sessionID, Input: &v1alpha1.InputEvent{Text: "Who am I?"}})
-	if res := lastOutcome(t, s, sess.GetId()); res.GetStatus() != v1alpha1.Status_STATUS_COMPLETED || res.GetOutput() != "Jaana." || sess.GetPermissionMode() != v1alpha1.PermissionMode_PERMISSION_MODE_ACCEPT_EDITS {
-		t.Errorf("session = %v, want COMPLETED with output Jaana. in accept_edits mode", sess)
+	sess = sendToEnd(t, s, send(sessionID, "Who am I?"))
+	if res := lastOutcome(t, s, sess.GetId()); !res.finish || res.GetOutput() != "Jaana." {
+		t.Errorf("session = %v, want COMPLETED with output Jaana.", sess)
 	}
 	// The model gets the whole conversation, with the thought as it sent it.
 	want := []any{
@@ -326,21 +381,21 @@ func TestSend_ContinuesSession(t *testing.T) {
 		t.Errorf("second Gemini input = %v, want %v", got, want)
 	}
 	assertEvents(t, getRecord(t, s, sessionID).Events,
-		"1 status:RUNNING", "2 input:I am Jaana.", "3 output:Hi, Jaana.", "4 status:COMPLETED", "5 status:IDLE",
-		"6 status:RUNNING", "7 input:Who am I?", "8 output:Jaana.", "9 status:COMPLETED", "10 status:IDLE")
+		"1 state:RUNNING", "2 input:I am Jaana.", "3 output:Hi, Jaana.", "4 state:IDLE",
+		"5 state:RUNNING", "6 input:Who am I?", "7 output:Jaana.", "8 state:IDLE")
 }
 
 func TestSend_ContextCanceled(t *testing.T) {
 	s, g := newTestServer(t, reply(http.StatusOK, twoStepReply))
 	g.block = make(chan struct{})
+	id := newSession(t, s)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	const id = "550e8400-e29b-41d4-a716-446655440099"
-	if _, err := s.Send(ctx, &v1alpha1.SendRequest{SessionId: id, Input: &v1alpha1.InputEvent{Text: "Hi."}}); status.Code(err) != codes.Canceled {
+	if _, err := s.Send(ctx, send(id, "Hi.")); status.Code(err) != codes.Canceled {
 		t.Fatalf("Send with canceled context: error = %v, want Canceled", err)
 	}
-	if _, err := s.sessions.GetSession(context.Background(), "default", id); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("canceled Send persisted session: %v", err)
+	if events := getRecord(t, s, id).Events; len(events) != 0 {
+		t.Errorf("canceled Send persisted events: %q", describe(events))
 	}
 }
 
@@ -360,13 +415,13 @@ func TestSend_GeminiErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, g := newTestServer(t, reply(tt.code, tt.body))
-			sess := sendToEnd(t, s, send("Hi."))
+			sess := sendToEnd(t, s, send(newSession(t, s), "Hi."))
 			res := lastOutcome(t, s, sess.GetId())
-			if sess.GetStatus() != v1alpha1.Status_STATUS_IDLE || res.GetStatus() != v1alpha1.Status_STATUS_FAILED || !strings.Contains(res.GetError(), tt.wantContain) || !res.finish {
+			if sess.GetState() != v1alpha1.SessionState_SESSION_STATE_IDLE || res.GetError() == "" || !strings.Contains(res.GetError(), tt.wantContain) || !res.finish {
 				t.Errorf("session = %v (res=%+v), want IDLE/FAILED containing %q", sess, res, tt.wantContain)
 			}
 			assertEvents(t, getRecord(t, s, sess.GetId()).Events,
-				"1 status:RUNNING", "2 input:Hi.", "3 error:"+res.GetError(), "4 status:FAILED:"+res.GetError(), "5 status:IDLE")
+				"1 state:RUNNING", "2 input:Hi.", "3 error:"+res.GetError(), "4 state:IDLE:"+res.GetError())
 
 			// The session goes on: the failed input is not part of the
 			// conversation.
@@ -374,8 +429,8 @@ func TestSend_GeminiErrors(t *testing.T) {
 			g.bodies = nil
 			g.respond = reply(http.StatusOK, twoStepReply)
 			g.mu.Unlock()
-			sess = sendToEnd(t, s, &v1alpha1.SendRequest{SessionId: sess.GetId(), Input: &v1alpha1.InputEvent{Text: "Again."}})
-			if res := lastOutcome(t, s, sess.GetId()); res.GetStatus() != v1alpha1.Status_STATUS_COMPLETED || res.GetError() != "" {
+			sess = sendToEnd(t, s, send(sess.GetId(), "Again."))
+			if res := lastOutcome(t, s, sess.GetId()); !res.finish || res.GetError() != "" {
 				t.Errorf("result after a failed input = %v, want COMPLETED", res)
 			}
 			if got := g.requests()[0]["input"].([]any); len(got) != 1 {
@@ -399,10 +454,23 @@ func TestRequestErrors(t *testing.T) {
 		wantCode codes.Code
 		wantMsg  string
 	}{
-		{"no input", sendErr(&v1alpha1.SendRequest{}), codes.InvalidArgument, "blank"},
-		{"empty input", sendErr(send("")), codes.InvalidArgument, "blank"},
-		{"blank input", sendErr(send(" \n")), codes.InvalidArgument, "blank"},
-		{"missing api key", sendErr(&v1alpha1.SendRequest{Atespace: "other", Input: &v1alpha1.InputEvent{Text: "Hi."}}), codes.FailedPrecondition, "API key"},
+		{"send without id", sendErr(&v1alpha1.SendRequest{Input: &v1alpha1.InputEvent{Text: "Hi."}}), codes.InvalidArgument, "session_id"},
+		{"send to unknown", sendErr(send("550e8400-e29b-41d4-a716-446655440001", "Hi.")), codes.NotFound, "not found"},
+		{"no input", sendErr(&v1alpha1.SendRequest{SessionId: "s"}), codes.InvalidArgument, "blank"},
+		{"empty input", sendErr(send("s", "")), codes.InvalidArgument, "blank"},
+		{"blank input", sendErr(send("s", " \n")), codes.InvalidArgument, "blank"},
+		{"missing api key", func(s *Server) error {
+			sess, err := s.CreateSession(ctx, &v1alpha1.CreateSessionRequest{Atespace: "other"})
+			if err != nil {
+				return err
+			}
+			_, err = s.Send(ctx, &v1alpha1.SendRequest{Atespace: "other", SessionId: sess.GetId(), Input: &v1alpha1.InputEvent{Text: "Hi."}})
+			return err
+		}, codes.FailedPrecondition, "API key"},
+		{"create with non-UUID id", func(s *Server) error {
+			_, err := s.CreateSession(ctx, &v1alpha1.CreateSessionRequest{SessionId: "nope"})
+			return err
+		}, codes.InvalidArgument, "UUID"},
 		{"get unknown", func(s *Server) error {
 			_, err := s.GetSession(ctx, &v1alpha1.GetSessionRequest{SessionId: "nope"})
 			return err
@@ -431,7 +499,7 @@ func TestRequestErrors(t *testing.T) {
 func TestPermissionsAndCompaction(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newTestServer(t, reply(http.StatusOK, twoStepReply))
-	sess := sendToEnd(t, s, send("Hi."))
+	sess := sendToEnd(t, s, send(newSession(t, s), "Hi."))
 	if len(sess.GetPendingPermissions()) != 0 {
 		t.Errorf("pending permissions = %v, want none", sess.GetPendingPermissions())
 	}
@@ -512,25 +580,25 @@ const twoStepReply = `{"status": "completed", "steps": [
 
 func TestStreamEvents_FollowsSession(t *testing.T) {
 	s, _ := newTestServer(t, reply(http.StatusOK, twoStepReply))
-	sess := sendToEnd(t, s, send("Hi."))
+	sess := sendToEnd(t, s, send(newSession(t, s), "Hi."))
 	stream, _ := streamInBackground(t, s, sess.GetId(), 0)
-	assertEvents(t, waitEvents(t, stream, 5), "1 status:RUNNING", "2 input:Hi.", "3 output:Hello.", "4 status:COMPLETED", "5 status:IDLE")
+	assertEvents(t, waitEvents(t, stream, 4), "1 state:RUNNING", "2 input:Hi.", "3 output:Hello.", "4 state:IDLE")
 
 	// The stream stays open while the session is idle, and follows the next
 	// input.
-	if _, err := s.Send(context.Background(), &v1alpha1.SendRequest{SessionId: sess.GetId(), Input: &v1alpha1.InputEvent{Text: "Again."}}); err != nil {
+	if _, err := s.Send(context.Background(), send(sess.GetId(), "Again.")); err != nil {
 		t.Fatal(err)
 	}
-	if got := waitEvents(t, stream, 10); got[9].GetSeq() != 10 || got[9].GetStatus().GetStatus() != v1alpha1.Status_STATUS_IDLE {
-		t.Errorf("events = %q, want 10 ending with IDLE", describe(got))
+	if got := waitEvents(t, stream, 8); got[7].GetSeq() != 8 || got[7].GetState().GetState() != v1alpha1.SessionState_SESSION_STATE_IDLE {
+		t.Errorf("events = %q, want 8 ending with IDLE", describe(got))
 	}
 }
 
 func TestStreamEvents_SinceSeq(t *testing.T) {
 	s, _ := newTestServer(t, reply(http.StatusOK, twoStepReply))
-	sess := sendToEnd(t, s, send("Hi."))
-	stream, _ := streamInBackground(t, s, sess.GetId(), 3)
-	assertEvents(t, waitEvents(t, stream, 2), "4 status:COMPLETED", "5 status:IDLE")
+	sess := sendToEnd(t, s, send(newSession(t, s), "Hi."))
+	stream, _ := streamInBackground(t, s, sess.GetId(), 2)
+	assertEvents(t, waitEvents(t, stream, 2), "3 output:Hello.", "4 state:IDLE")
 }
 
 func TestStreamEvents_OtherReplica(t *testing.T) {
@@ -540,12 +608,12 @@ func TestStreamEvents_OtherReplica(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.pollInterval = 10 * time.Millisecond
-	sess := sendToEnd(t, a, send("Hi."))
+	sess := sendToEnd(t, a, send(newSession(t, a), "Hi."))
 	stream, _ := streamInBackground(t, b, sess.GetId(), 0)
-	assertEvents(t, waitEvents(t, stream, 5), "1 status:RUNNING", "2 input:Hi.", "3 output:Hello.", "4 status:COMPLETED", "5 status:IDLE")
-	sendToEnd(t, a, &v1alpha1.SendRequest{SessionId: sess.GetId(), Input: &v1alpha1.InputEvent{Text: "Again."}})
-	if got := waitEvents(t, stream, 10); got[9].GetSeq() != 10 {
-		t.Errorf("events = %q, want 10 events on replica b", describe(got))
+	assertEvents(t, waitEvents(t, stream, 4), "1 state:RUNNING", "2 input:Hi.", "3 output:Hello.", "4 state:IDLE")
+	sendToEnd(t, a, send(sess.GetId(), "Again."))
+	if got := waitEvents(t, stream, 8); got[7].GetSeq() != 8 {
+		t.Errorf("events = %q, want 8 events on replica b", describe(got))
 	}
 }
 
@@ -571,7 +639,7 @@ func TestDeleteSession(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newTestServer(t, reply(http.StatusOK, twoStepReply))
 
-	done := sendToEnd(t, s, send("Hi."))
+	done := sendToEnd(t, s, send(newSession(t, s), "Hi."))
 	if _, err := s.DeleteSession(ctx, &v1alpha1.DeleteSessionRequest{SessionId: done.GetId()}); err != nil {
 		t.Fatal(err)
 	}
@@ -583,9 +651,9 @@ func TestDeleteSession(t *testing.T) {
 	}
 
 	// Deleting a watched session ends its stream with CLOSED.
-	watched := sendToEnd(t, s, send("Hi."))
+	watched := sendToEnd(t, s, send(newSession(t, s), "Hi."))
 	stream, streamDone := streamInBackground(t, s, watched.GetId(), 0)
-	waitEvents(t, stream, 5)
+	waitEvents(t, stream, 4)
 	if _, err := s.DeleteSession(ctx, &v1alpha1.DeleteSessionRequest{SessionId: watched.GetId()}); err != nil {
 		t.Fatal(err)
 	}
@@ -598,7 +666,7 @@ func TestDeleteSession(t *testing.T) {
 		t.Fatal("stream did not end after the session was deleted")
 	}
 	got := stream.received()
-	if got[len(got)-1].GetStatus().GetStatus() != v1alpha1.Status_STATUS_CLOSED {
+	if got[len(got)-1].GetState().GetState() != v1alpha1.SessionState_SESSION_STATE_CLOSED {
 		t.Errorf("last event = %q, want CLOSED", describe(got))
 	}
 

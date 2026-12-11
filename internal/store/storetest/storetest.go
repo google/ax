@@ -31,12 +31,12 @@ import (
 func TestSessions(t *testing.T, s store.Store) {
 	t.Helper()
 	ctx := context.Background()
-	newSession := func(atespace, id string, status v1alpha1.Status) (*store.SessionRecord, []*v1alpha1.Event, []byte) {
+	newSession := func(atespace, id string, state v1alpha1.SessionState) (*store.SessionRecord, []*v1alpha1.Event, []byte) {
 		rec := &store.SessionRecord{
-			Session: &v1alpha1.Session{Id: id, Atespace: atespace, Status: status},
+			Session: &v1alpha1.Session{Id: id, Atespace: atespace, State: state},
 		}
 		events := []*v1alpha1.Event{
-			{Type: &v1alpha1.Event_Status{Status: &v1alpha1.StatusEvent{Status: status, Error: "Hi."}}},
+			{Type: &v1alpha1.Event_State{State: &v1alpha1.SessionStateEvent{State: state}}},
 		}
 		return rec, events, []byte(`[{"type":"user_input"}]`)
 	}
@@ -47,25 +47,25 @@ func TestSessions(t *testing.T, s store.Store) {
 		return slices.EqualFunc(a, b, func(x, y *v1alpha1.Event) bool { return proto.Equal(x, y) })
 	}
 
-	rec, ev1, state1 := newSession("default", "s1", v1alpha1.Status_STATUS_RUNNING)
+	rec, ev1, state1 := newSession("default", "s1", v1alpha1.SessionState_SESSION_STATE_RUNNING)
 	if err := s.CreateSession(ctx, rec, ev1, state1); err != nil {
 		t.Fatal(err)
 	}
 	if rec.Version != 1 || rec.LastSeq != 1 || ev1[0].GetSeq() != 1 {
 		t.Errorf("after create: version=%d lastSeq=%d seq=%d, want 1/1/1", rec.Version, rec.LastSeq, ev1[0].GetSeq())
 	}
-	dupRec, dupEv, dupState := newSession("default", "s1", v1alpha1.Status_STATUS_IDLE)
+	dupRec, dupEv, dupState := newSession("default", "s1", v1alpha1.SessionState_SESSION_STATE_IDLE)
 	if err := s.CreateSession(ctx, dupRec, dupEv, dupState); !errors.Is(err, store.ErrConflict) {
 		t.Errorf("creating an existing session: error = %v, want ErrConflict", err)
 	}
 	for _, seed := range []struct {
 		atespace, id string
-		status       v1alpha1.Status
+		state        v1alpha1.SessionState
 	}{
-		{"other", "s1", v1alpha1.Status_STATUS_RUNNING},
-		{"default", "s2", v1alpha1.Status_STATUS_IDLE},
+		{"other", "s1", v1alpha1.SessionState_SESSION_STATE_RUNNING},
+		{"default", "s2", v1alpha1.SessionState_SESSION_STATE_IDLE},
 	} {
-		r, e, _ := newSession(seed.atespace, seed.id, seed.status)
+		r, e, _ := newSession(seed.atespace, seed.id, seed.state)
 		if err := s.CreateSession(ctx, r, e, nil); err != nil {
 			t.Fatal(err)
 		}
@@ -94,7 +94,7 @@ func TestSessions(t *testing.T, s store.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got.Session.Status = v1alpha1.Status_STATUS_IDLE
+	got.Session.State = v1alpha1.SessionState_SESSION_STATE_IDLE
 	ev2 := []*v1alpha1.Event{{Type: &v1alpha1.Event_Output{Output: &v1alpha1.OutputEvent{Text: "Hello."}}}}
 	if err := s.UpdateSession(ctx, got, ev2, nil); err != nil {
 		t.Fatal(err)
@@ -107,12 +107,12 @@ func TestSessions(t *testing.T, s store.Store) {
 	}
 
 	// A stale version conflicts without appending events or changing state.
-	stale.Session.Status = v1alpha1.Status_STATUS_RUNNING
+	stale.Session.State = v1alpha1.SessionState_SESSION_STATE_RUNNING
 	staleEv := []*v1alpha1.Event{{Type: &v1alpha1.Event_Output{Output: &v1alpha1.OutputEvent{Text: "Stale."}}}}
 	if err := s.UpdateSession(ctx, stale, staleEv, []byte("stale")); !errors.Is(err, store.ErrConflict) {
 		t.Errorf("stale UpdateSession: error = %v, want ErrConflict", err)
 	}
-	missingRec, _, _ := newSession("default", "nope", v1alpha1.Status_STATUS_RUNNING)
+	missingRec, _, _ := newSession("default", "nope", v1alpha1.SessionState_SESSION_STATE_RUNNING)
 	if err := s.UpdateSession(ctx, missingRec, nil, nil); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("UpdateSession of a missing session: error = %v, want ErrNotFound", err)
 	}
