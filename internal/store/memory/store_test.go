@@ -22,6 +22,7 @@ import (
 
 	"github.com/google/ax/internal/store"
 	"github.com/google/ax/internal/store/memory"
+	"github.com/google/ax/internal/store/storetest"
 	"github.com/google/ax/pkg/apis/v1alpha1"
 )
 
@@ -171,6 +172,10 @@ func TestSaveAndUpdateTask(t *testing.T) {
 	if got.GetStatus().GetState() != v1alpha1.TaskState_TASK_STATE_SUSPENDED {
 		t.Fatalf("stored state after update = %v, want SUSPENDED", got.GetStatus().GetState())
 	}
+}
+
+func TestSessions(t *testing.T) {
+	storetest.TestSessions(t, memory.NewStore())
 }
 
 func TestListTaskNamesByWorkspaceAndGateway(t *testing.T) {

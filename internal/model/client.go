@@ -39,7 +39,7 @@ import (
 const (
 	ProviderGoogle = "google"
 
-	DefaultModel             = "gemini-3.8-flash"
+	DefaultModel             = "gemini-4-hydrogen"
 	DefaultModelResourceName = "default-model"
 	DefaultAtespace          = "default"
 	DefaultSecretName        = "gemini-api-secret"
@@ -111,7 +111,7 @@ func ConfigFromCRD(m *v1alpha1.Model) Config {
 	return cfg
 }
 
-// DefaultConfig returns the default configuration targeting "default-model" with Gemini 3.8 Flash.
+// DefaultConfig returns the default configuration targeting "default-model" with gemini-4-hydrogen.
 func DefaultConfig() Config {
 	return Config{
 		Name:     DefaultModelResourceName,
@@ -398,7 +398,7 @@ func NewClientFromCRD(m *v1alpha1.Model, opts ...Option) *Client {
 	return NewClient(ConfigFromCRD(m), opts...)
 }
 
-// NewDefaultClient creates a model client configured with the "default-model" resource and Gemini 3.8 Flash.
+// NewDefaultClient creates a model client configured with the "default-model" resource and gemini-4-hydrogen.
 func NewDefaultClient(opts ...Option) *Client {
 	return NewClient(DefaultConfig(), opts...)
 }

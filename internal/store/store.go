@@ -23,7 +23,24 @@ import (
 
 var (
 	ErrNotFound = errors.New("resource not found")
+	// ErrConflict reports that a resource changed since it was read.
+	ErrConflict = errors.New("resource changed since it was read")
 )
+
+// SessionRecord holds an AgentService session's metadata and optimistic
+// concurrency counters. Events live in an append-only log (ListSessionEvents),
+// and agent-private state is stored separately as opaque bytes
+// (GetSessionState).
+type SessionRecord struct {
+	// Session is the session metadata.
+	Session *v1alpha1.Session
+	// Version is 1 when the session is created and increments on every
+	// UpdateSession.
+	Version int64
+	// LastSeq is the sequence number of the session's last event, or 0 if it
+	// has none.
+	LastSeq int64
+}
 
 // TODO(jbd): Better pagination.
 
@@ -57,6 +74,32 @@ type Store interface {
 	ListModels(ctx context.Context, atespace string) ([]*v1alpha1.Model, error)
 	// DeleteModel returns ErrNotFound if the model does not exist.
 	DeleteModel(ctx context.Context, atespace, name string) error
+
+	// CreateSession stores a new session, keyed by rec.Session's atespace and
+	// id, appends events numbered sequentially from 1, and stores state when
+	// non-nil. On success it sets rec.Version to 1, rec.LastSeq to len(events),
+	// and each event's Seq. It returns ErrConflict if the session exists.
+	CreateSession(ctx context.Context, rec *SessionRecord, events []*v1alpha1.Event, state []byte) error
+	// GetSession returns the session's metadata, or ErrNotFound if it does not
+	// exist.
+	GetSession(ctx context.Context, atespace, id string) (*SessionRecord, error)
+	// UpdateSession updates rec conditionally when the stored version still
+	// equals rec.Version, atomically appending events (numbered sequentially
+	// after the stored LastSeq) and replacing state when non-nil (leaving it
+	// unchanged when nil). On success it increments rec.Version, updates
+	// rec.LastSeq, and sets each appended event's Seq. It returns ErrNotFound
+	// if the session does not exist, or ErrConflict if it changed since it was
+	// read.
+	UpdateSession(ctx context.Context, rec *SessionRecord, events []*v1alpha1.Event, state []byte) error
+	// ListSessionEvents returns the session's events with seq greater than
+	// sinceSeq, oldest first, or nil if none match.
+	ListSessionEvents(ctx context.Context, atespace, id string, sinceSeq int64) ([]*v1alpha1.Event, error)
+	// GetSessionState returns the opaque agent state stored for the session, or
+	// nil if none has been saved.
+	GetSessionState(ctx context.Context, atespace, id string) ([]byte, error)
+	// DeleteSession removes the session, its events, and its state. It returns
+	// ErrNotFound if the session does not exist.
+	DeleteSession(ctx context.Context, atespace, id string) error
 
 	Close() error
 }
