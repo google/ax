@@ -6,29 +6,32 @@
 <title>AX</title>
 <style>
   :root {
-    --bg: #0f1218;
-    --panel: #171b24;
-    --ink: #e8eaf0;
-    --muted: #9aa3b5;
-    --line: #2a3140;
-    --task: #8ab4f8;
-    --ws: #81c995;
-    --gw: #fdd663;
-    --model: #f28b82;
-    --agent: #c58af9;
-    --budget: #78d9ec;
+    --bg: #ffffff;
+    --panel: #ffffff;
+    --ink: #202124;
+    --muted: #5f6368;
+    --line: #dadce0;
+    --task: #1a73e8;
+    --ws: #1e8e3e;
+    --gw: #e37400;
+    --model: #d93025;
+    --agent: #9334e6;
+    --budget: #12a4af;
+    --g-blue: #4285f4; --g-red: #ea4335; --g-yellow: #fbbc04; --g-green: #34a853;
+    --shadow: 0 1px 2px rgba(60,64,67,.3), 0 1px 3px 1px rgba(60,64,67,.15);
+    --code-bg: #ffffff;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --sans: "Google Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #000; color: var(--ink); font-family: var(--sans); }
+  html, body { margin: 0; height: 100%; background: #fff; color: var(--ink); font-family: var(--sans); }
   body { display: grid; place-items: center; overflow: hidden; }
 
   /* 16:9 stage, scaled to fit the window by JS */
   #stage { position: relative; width: 1280px; height: 720px; transform-origin: center; }
   .slide {
-    position: absolute; inset: 0; padding: 64px 80px;
-    background: radial-gradient(1200px 600px at 100% 0%, #1a2130 0%, var(--bg) 60%);
+    position: absolute; inset: 0; padding: 64px calc((100% - 1120px) / 2);
+    background: var(--bg);
     display: none; flex-direction: column;
   }
   .slide.active { display: flex; }
@@ -40,21 +43,21 @@
   li { margin: 6px 0; }
   li::marker { color: var(--muted); }
   .muted { color: var(--muted); }
-  code { font-family: var(--mono); font-size: .88em; background: #222836; padding: 2px 7px; border-radius: 6px; }
+  code { font-family: var(--mono); font-size: .88em; background: #f1f3f4; color: #174ea6; padding: 2px 7px; border-radius: 6px; }
   pre {
     font-family: var(--mono); font-size: 17px; line-height: 1.5; margin: 0;
-    background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px 26px;
+    background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; padding: 22px 26px;
     white-space: pre; overflow: hidden;
   }
-  pre .k { color: var(--task); } pre .c { color: #6b7488; } pre .s { color: var(--ws); }
+  pre .k { color: var(--task); } pre .c { color: #80868b; } pre .s { color: var(--ws); }
   .cols { display: grid; grid-template-columns: 1.05fr 1fr; gap: 44px; flex: 1; align-items: start; }
   .tag { display: inline-block; font-size: 15px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
          padding: 5px 12px; border-radius: 999px; border: 1px solid currentColor; margin-left: 14px; vertical-align: middle; }
   .tag.shipped { color: var(--ws); } .tag.preview { color: var(--gw); } .tag.next { color: var(--budget); }
   .one-liner { font-size: 30px; line-height: 1.35; margin: 0 0 28px; color: var(--ink); }
   .one-liner b { font-weight: 600; }
-  .footer { position: absolute; left: 80px; right: 80px; bottom: 26px; display: flex; justify-content: space-between;
-            font-size: 15px; color: #5d6578; }
+  .footer { position: absolute; left: calc((100% - 1120px) / 2); right: calc((100% - 1120px) / 2); bottom: 26px; display: flex; justify-content: space-between;
+            font-size: 15px; color: #80868b; border-top: 1px solid var(--line); padding-top: 12px; }
   .bar { height: 6px; width: 72px; border-radius: 3px; margin-bottom: 22px; }
 
   /* Title slide */
@@ -72,14 +75,14 @@
   .node.center b { font-size: 34px; }
   .map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .agent-box { position: absolute; left: 330px; top: 0; width: 460px; height: 300px; border: 2px solid var(--agent);
-               border-radius: 20px; background: rgba(197,138,249,.06); padding: 18px 24px; color: var(--agent); }
+               border-radius: 20px; background: #fff; padding: 18px 24px; color: var(--agent); }
   .agent-box > b { font-size: 32px; display: block; margin-bottom: 18px; }
   .swarm { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
   .swarm span { border: 1.5px solid var(--task); color: var(--task); background: var(--panel); border-radius: 12px;
                 text-align: center; padding: 10px 10px 12px; font-size: 20px; font-weight: 500; height: 96px; }
   .swarm span i { display: block; font-style: normal; margin-top: 8px; padding: 6px 0; font-size: 15px; font-weight: 500;
-                  color: var(--agent); border: 1px solid var(--agent); border-radius: 8px; background: rgba(197,138,249,.08); }
-  .swarm span i.tools { color: var(--muted); border-color: var(--muted); background: rgba(154,163,181,.08); }
+                  color: var(--agent); border: 1px solid var(--agent); border-radius: 8px; background: #fff; }
+  .swarm span i.tools { color: var(--muted); border-color: var(--muted); background: #fff; }
   .swarm span.more { border-style: dashed; color: var(--muted); border-color: var(--muted); display: grid; place-items: center; }
 
   /* Status table */
@@ -108,15 +111,76 @@
   .box b { display: block; font-size: 26px; margin-bottom: 4px; }
   .box span { font-size: 17px; color: var(--muted); }
   .sandbox { border: 1.5px solid var(--task); border-radius: 12px; padding: 12px; text-align: center; color: var(--task);
-             font-size: 19px; font-weight: 600; background: #141820; }
+             font-size: 19px; font-weight: 600; background: #fff; box-shadow: var(--shadow); }
   .sandbox small { display: block; font-size: 14px; color: var(--muted); font-weight: 400; margin-top: 4px; }
 
-  .hint { position: fixed; bottom: 10px; right: 14px; font-size: 12px; color: #444b5a; font-family: var(--sans); }
+
+  /* Light, Google Cloud-style theme */
+  .slide::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 6px;
+    background: linear-gradient(90deg, var(--g-blue) 0 25%, var(--g-red) 25% 50%, var(--g-yellow) 50% 75%, var(--g-green) 75% 100%); }
+  .kicker { color: var(--task) !important; font-weight: 500; }
+  h1, h2 { color: var(--ink); letter-spacing: -.01em; }
+  .card, .node, .box, .flow .step, .swarm span { box-shadow: var(--shadow); }
+  .card { border-color: transparent; }
+  .card p { color: var(--muted); }
+  .node, .box, .flow .step { border-width: 1.5px; }
+  .chip { background: #fff; box-shadow: var(--shadow); border-width: 1px; }
+  .slide.section { background: #1a73e8; }
+  .slide.section::before { background: rgba(255,255,255,.25); }
+  .slide.section h1, .slide.section .num, .slide.section p { color: #fff !important; }
+  .slide.section .num { opacity: .8; }
+  .slide.section code { background: rgba(255,255,255,.18); color: #fff; }
+  .title-wrap h1 { font-size: 96px; }
+
+  table.compact td, table.compact th { padding-top: 9px; padding-bottom: 9px; }
+  .tight li { font-size: 22px; margin: 4px 0; }
+  .tight .one-liner { margin-bottom: 18px; }
+
+
+  /* Animated architecture slide */
+  .arch { position: relative; width: 1120px; height: 410px; flex: none; }
+  .arch svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .arch .wires polyline { fill: none; stroke: #dadce0; stroke-width: 2; stroke-dasharray: 5 5; }
+  .arch #trail { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+  .a-box { position: absolute; background: #fff; border: 1.5px solid currentColor; border-radius: 12px; padding: 10px 14px;
+           box-shadow: var(--shadow); transition: box-shadow .3s, transform .3s; z-index: 1; }
+  .a-box b { display: block; font-size: 21px; font-weight: 600; }
+  .a-box span { display: block; font-size: 14px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+  .a-box.sm { padding: 6px 12px; display: flex; flex-direction: column; justify-content: center; }
+  .a-box.sm b { font-size: 18px; }
+  .a-box.ext { border-style: dashed; }
+  .a-rows { display: grid; gap: 6px; margin-top: 8px; }
+  .a-rows i { font-style: normal; font-size: 14px; color: var(--ink); background: #f8f9fa; border-radius: 6px; padding: 5px 9px;
+              border: 1px solid transparent; transition: background .3s, border-color .3s; }
+  .a-rows.sbx { margin-top: 0; gap: 6px; }
+  .a-rows.sbx i { font-size: 15px; padding: 5px 10px; }
+  .a-rows i.hl { background: #e8f0fe; border-color: var(--task); }
+  .a-frame { position: absolute; border: 1.5px dashed var(--agent); border-radius: 16px; background: #fbf8fe; }
+  .a-frame.inner { border-color: #c4c7c5; background: #fff; }
+  .a-frame em { position: absolute; top: 8px; left: 14px; font-style: normal; font-size: 15px; font-weight: 600; color: var(--agent); }
+  .a-frame.inner em { color: var(--muted); top: 4px; font-size: 13px; }
+  .a-label { position: absolute; font-size: 14px; color: var(--muted); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  .a-box.hl { box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 22%, transparent), var(--shadow); transform: translateY(-2px); }
+  .a-dot { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; z-index: 3; opacity: 0;
+           box-shadow: 0 0 0 5px color-mix(in srgb, currentColor 25%, transparent); background: currentColor; }
+  .arch-bar { display: flex; align-items: center; gap: 14px; margin-top: 14px; min-height: 44px; }
+  .arch-btn { width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--task); color: #fff; font-size: 13px;
+              cursor: pointer; box-shadow: var(--shadow); flex: none; display: grid; place-items: center; padding: 0; }
+  .arch-btn svg { width: 16px; height: 16px; fill: #fff; }
+  .arch-btn:hover { background: #1765cc; }
+  .arch-num { flex: none; width: 30px; height: 30px; border-radius: 50%; background: #e8f0fe; color: var(--task); font-weight: 600;
+              display: grid; place-items: center; font-size: 15px; }
+  .arch-cap { flex: 1; font-size: 20px; color: var(--ink); }
+  .arch-steps { display: flex; gap: 6px; flex: none; }
+  .arch-steps b { width: 8px; height: 8px; border-radius: 50%; background: #dadce0; cursor: pointer; }
+  .arch-steps b.on { background: var(--task); }
+
+  .hint { position: fixed; bottom: 10px; right: 14px; font-size: 12px; color: #9aa0a6; font-family: var(--sans); }
 
   @media print {
     @page { size: 1280px 720px; margin: 0; }
     html, body { background: none; overflow: visible; display: block; }
-    #stage { transform: none !important; width: auto; height: auto; }
+    #stage { transform: none !important; width: 1280px !important; height: auto !important; }
     .slide { position: relative; display: flex !important; width: 1280px; height: 720px; page-break-after: always; }
     .hint { display: none; }
   }
@@ -170,7 +234,7 @@
 </section>
 
 <!-- Divider: architecture -->
-<section class="slide">
+<section class="slide section">
   <div class="divider">
     <div class="num">PART 1</div>
     <h1>Architecture</h1>
@@ -178,31 +242,58 @@
   </div>
 </section>
 
-<!-- Architecture -->
-<section class="slide">
+<!-- Architecture (animated) -->
+<section class="slide" id="arch-slide">
   <div class="kicker">Architecture</div>
-  <h2>One control plane, two backends.</h2>
-  <div class="map" style="flex:none;height:480px">
-    <svg viewBox="0 0 1120 480" preserveAspectRatio="none">
-      <g stroke="#3a4356" stroke-width="2" fill="none" stroke-dasharray="6 6">
-        <line x1="270" y1="75" x2="420" y2="75"/>
-        <line x1="500" y1="140" x2="200" y2="290"/>
-        <line x1="680" y1="140" x2="780" y2="230"/>
+  <h2 style="margin-bottom:18px">One control plane, two backends.</h2>
+  <div class="arch" id="arch">
+    <svg viewBox="0 0 1120 410" preserveAspectRatio="none">
+      <g class="wires">
+        <polyline id="p1" points="170,58 220,58"/>
+        <polyline id="p2" points="350,190 350,290"/>
+        <polyline id="p3" points="480,62 536,62"/>
+        <polyline id="p4" points="634,90 634,172"/>
+        <polyline id="p5" points="846,90 846,172"/>
+        <polyline id="p6" points="480,150 508,150 508,119 740,119 740,190"/>
+        <polyline id="p7" points="740,288 740,355 944,355 985,302"/>
+        <polyline id="p8" points="536,80 480,100"/>
+        <polyline id="p9" points="900,172 900,90"/>
       </g>
+      <polyline id="trail" points=""/>
     </svg>
-    <div class="box" style="color:var(--muted);left:0;top:20px;width:270px"><b style="color:var(--ink)">ax CLI</b><span>or the Go client, or AX Studio</span></div>
-    <div class="box" style="color:var(--task);left:420px;top:20px;width:340px"><b>ax-server</b><span>gRPC API · validation · locks · reconciles with Substrate</span></div>
-    <div class="box" style="color:var(--ws);left:0;top:290px;width:340px"><b>PostgreSQL</b><span>specs, AX-owned status, and lease-based locks</span></div>
-    <div class="box" style="color:var(--agent);left:460px;top:230px;width:660px;height:240px">
-      <b>Agent Substrate</b><span>atespaces · actors · workers · snapshots · egress</span>
-      <div class="grid3" style="margin-top:20px;gap:14px">
-        <div class="sandbox">Task<small>ax-runner + agent</small></div>
-        <div class="sandbox">Task<small>ax-runner + agent</small></div>
-        <div class="sandbox">Task<small>ax-runner + agent</small></div>
-      </div>
-    </div>
+
+    <div class="a-box" id="a-cli" style="left:0;top:20px;width:170px;height:76px;color:var(--muted)">
+      <b style="color:var(--ink)">ax CLI</b><span>Go client · AX Studio</span></div>
+
+    <div class="a-box" id="a-srv" style="left:220px;top:0;width:260px;height:190px;color:var(--task)">
+      <b>ax-server</b>
+      <div class="a-rows"><i>gRPC API · :8080</i><i>apivalidation</i><i>controller</i><i>lock.Locker</i></div></div>
+
+    <div class="a-box" id="a-pg" style="left:220px;top:290px;width:260px;height:110px;color:var(--ws)">
+      <b>PostgreSQL</b><span>specs · AX-owned status<br>lease-based locks</span></div>
+
+    <div class="a-frame" style="left:520px;top:0;width:440px;height:405px"><em>Agent Substrate</em></div>
+    <div class="a-box sm" id="a-ctl" style="left:536px;top:40px;width:196px;height:50px;color:var(--agent)"><b>Control API</b></div>
+    <div class="a-box sm" id="a-snap" style="left:748px;top:40px;width:196px;height:50px;color:var(--agent)"><b>Snapshots</b></div>
+    <div class="a-box sm" id="a-rt" style="left:536px;top:102px;width:408px;height:34px;color:var(--agent)"><b>atenet router</b></div>
+    <div class="a-frame inner" style="left:536px;top:146px;width:408px;height:160px"><em>worker</em></div>
+    <div class="a-box" id="a-sbx" style="left:552px;top:172px;width:376px;height:124px;color:var(--task);padding:8px 12px">
+      <div class="a-rows sbx"><i id="a-runner">ax-runner · PID 1</i><i id="a-agent">agent: harness + tools</i><i id="a-ws">/workspace (durable)</i></div></div>
+    <div class="a-box sm" id="a-egr" style="left:536px;top:318px;width:408px;height:74px;color:var(--gw)">
+      <b>egress gateway</b><span>Gateway rules · credential injection</span></div>
+
+    <div class="a-label" style="left:985px;top:250px">Internet</div>
+    <div class="a-box sm ext" id="a-api" style="left:985px;top:276px;width:135px;height:52px;color:var(--model)"><b>Model API</b></div>
+    <div class="a-box sm ext" id="a-gh" style="left:985px;top:340px;width:135px;height:52px;color:var(--model)"><b>GitHub</b></div>
+
+    <div class="a-dot" id="a-dot"></div>
   </div>
-  <div class="footer"><span>Architecture</span><span>ax-server serves the gRPC API and <code>/healthz</code> on :8080</span></div>
+  <div class="arch-bar">
+    <button class="arch-btn" id="arch-btn" title="Pause (P)" aria-label="Pause"></button>
+    <span class="arch-num" id="arch-num">1</span>
+    <span class="arch-cap" id="arch-cap"></span>
+    <span class="arch-steps" id="arch-steps"></span>
+  </div>
 </section>
 
 <!-- Postgres, not etcd -->
@@ -249,7 +340,7 @@
 </section>
 
 <!-- Divider: data model -->
-<section class="slide">
+<section class="slide section">
   <div class="divider">
     <div class="num">PART 2</div>
     <h1>The data model</h1>
@@ -261,8 +352,8 @@
 <section class="slide">
   <div class="kicker">Why a data model</div>
   <h2>Agents need more than a sandbox.</h2>
-  <p class="one-liner">Every agent has to answer six questions. AX turns each answer into a <b>resource you can apply, reuse, and audit</b>.</p>
-  <table>
+  <p class="one-liner" style="margin-bottom:18px">Every agent has to answer six questions. AX turns each answer into a <b>resource you can apply, reuse, and audit</b>.</p>
+  <table class="compact">
     <tr><th>Question</th><th>Resource</th></tr>
     <tr><td style="color:var(--agent)">Who does the work?</td><td><code>Agent*</code>: a swarm of Tasks with a shared environment</td></tr>
     <tr><td style="color:var(--task)">What runs, and where?</td><td><code>Task</code>: one sandboxed, stateful unit of execution</td></tr>
@@ -280,11 +371,11 @@
   <h2>An Agent* is a swarm of Tasks.</h2>
   <div class="map" style="flex:none;height:470px">
     <svg viewBox="0 0 1120 470" preserveAspectRatio="none">
-      <g stroke="#3a4356" stroke-width="2" fill="none" stroke-dasharray="6 6">
+      <g stroke="#bdc1c6" stroke-width="2" fill="none" stroke-dasharray="6 6">
         <line x1="250" y1="130" x2="330" y2="130"/>
         <line x1="870" y1="130" x2="790" y2="130"/>
-        <line x1="330" y1="370" x2="440" y2="300"/>
-        <line x1="790" y1="370" x2="680" y2="300"/>
+        <line x1="330" y1="340" x2="440" y2="300"/>
+        <line x1="790" y1="340" x2="680" y2="300"/>
       </g>
     </svg>
     <div class="agent-box">
@@ -296,8 +387,8 @@
     </div>
     <div class="node" style="color:var(--ws);left:0;top:70px"><b>Workspace</b><span>what every Task works on</span></div>
     <div class="node" style="color:var(--gw);right:0;top:70px"><b>Gateway</b><span>what every Task can reach</span></div>
-    <div class="node" style="color:var(--model);left:200px;top:370px"><b>Model</b><span>what the Agent thinks with</span></div>
-    <div class="node" style="color:var(--budget);right:200px;top:370px"><b>Budget</b><span>what the swarm may spend</span></div>
+    <div class="node" style="color:var(--model);left:200px;top:340px"><b>Model</b><span>what the Agent thinks with</span></div>
+    <div class="node" style="color:var(--budget);right:200px;top:340px"><b>Budget</b><span>what the swarm may spend</span></div>
   </div>
   <div class="footer"><span>Data model</span><span>One Agent · one Workspace · one Gateway · many Tasks</span></div>
 </section>
@@ -306,7 +397,7 @@
 <section class="slide">
   <div class="bar" style="background:var(--agent)"></div>
   <h2>Agent* <span class="tag preview">Preview</span></h2>
-  <div class="cols">
+  <div class="cols tight">
     <div>
       <p class="one-liner">A <b>swarm of Tasks</b> that share one environment, and the top-level thing you run.</p>
       <ul>
@@ -498,7 +589,7 @@ task/ci-fixer-fix-2      Suspended</pre>
 </section>
 
 <!-- Divider: runtime -->
-<section class="slide">
+<section class="slide section">
   <div class="divider">
     <div class="num">PART 3</div>
     <h1>Runtime</h1>
@@ -653,7 +744,7 @@ test  default   Running  1m
 </section>
 
 <!-- Divider: roadmap -->
-<section class="slide">
+<section class="slide section">
   <div class="divider">
     <div class="num">PART 4</div>
     <h1>Roadmap</h1>
@@ -717,8 +808,13 @@ test  default   Running  1m
     history.replaceState(null, '', '#' + (i + 1));
   }
   function fit() {
-    const s = Math.min(innerWidth / 1280, innerHeight / 720);
-    document.getElementById('stage').style.transform = `scale(${s})`;
+    // Fill the whole window: grow the stage to the window's aspect ratio and keep
+    // the 1120px content column centered, so there are no side bars.
+    const st = document.getElementById('stage'), W = innerWidth, H = innerHeight;
+    let sw = 1280, sh = 720;
+    if (W / H > 16 / 9) sw = 720 * W / H; else sh = 1280 * H / W;
+    st.style.width = sw + 'px'; st.style.height = sh + 'px';
+    st.style.transform = `scale(${W / sw})`;
   }
   addEventListener('keydown', e => {
     if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) show(i + 1);
@@ -730,6 +826,84 @@ test  default   Running  1m
   addEventListener('click', e => show(e.clientX > innerWidth / 2 ? i + 1 : i - 1));
   addEventListener('resize', fit);
   fit(); show(i);
+
+  // Animated architecture slide
+  (function () {
+    const steps = [
+      { p: 'p1', c: '--task',  hl: ['a-cli', 'a-srv'], rows: ['gRPC API'], t: '<code>ax apply -f task.yaml</code> sends the manifest to ax-server over gRPC.' },
+      { p: 'p2', c: '--ws',    hl: ['a-srv', 'a-pg'], rows: ['apivalidation', 'lock.Locker'], t: 'ax-server validates it, takes a lease lock, and stores the spec in PostgreSQL.' },
+      { p: 'p3', c: '--agent', hl: ['a-srv', 'a-ctl'], rows: ['controller'], t: 'The controller asks the Substrate Control API for an ActorTemplate and an Actor, created Suspended.' },
+      { p: 'p4', c: '--agent', hl: ['a-ctl', 'a-sbx'], rows: [], t: '<code>ax resume</code>: Substrate schedules the actor onto a worker…' },
+      { p: 'p5', c: '--agent', hl: ['a-snap', 'a-sbx'], rows: ['/workspace'], t: '…and restores <code>/workspace</code> from the Workspace\'s warm snapshot.' },
+      { p: 'p6', c: '--task',  hl: ['a-srv', 'a-rt', 'a-sbx'], rows: ['ax-runner', 'controller'], t: 'ax-server pushes the Task to ax-runner on :80 through the atenet router. The agent starts.' },
+      { p: 'p7', c: '--gw',    hl: ['a-sbx', 'a-egr', 'a-api'], rows: ['agent'], t: 'The agent calls its model. The egress gateway allows the host and injects the API key outside the sandbox.' },
+      { p: 'p8', c: '--agent', hl: ['a-ctl', 'a-srv'], rows: ['gRPC API'], t: '<code>ax get</code> reads actor state live from Substrate. It is never stored in PostgreSQL.' },
+      { p: 'p9', c: '--agent', hl: ['a-sbx', 'a-snap'], rows: ['/workspace'], t: '<code>ax suspend</code> checkpoints the sandbox to a snapshot and frees the worker.' },
+    ];
+    const STEP = 3200, MOVE = 1300;
+    const PAUSE = '<svg viewBox="0 0 16 16"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg>';
+    const PLAY = '<svg viewBox="0 0 16 16"><path d="M4 2.5v11a.8.8 0 0 0 1.2.7l9-5.5a.8.8 0 0 0 0-1.4l-9-5.5A.8.8 0 0 0 4 2.5z"/></svg>';
+    const slide = document.getElementById('arch-slide');
+    const dot = document.getElementById('a-dot'), trail = document.getElementById('trail');
+    const cap = document.getElementById('arch-cap'), num = document.getElementById('arch-num');
+    const btn = document.getElementById('arch-btn'), dots = document.getElementById('arch-steps');
+    const css = getComputedStyle(document.documentElement);
+    const pts = id => document.getElementById(id).getAttribute('points').trim().split(/\s+/).map(q => q.split(',').map(Number));
+    steps.forEach((st, k) => {
+      st.pts = pts(st.p);
+      st.segs = []; st.len = 0;
+      for (let j = 1; j < st.pts.length; j++) {
+        const [x1, y1] = st.pts[j - 1], [x2, y2] = st.pts[j], l = Math.hypot(x2 - x1, y2 - y1);
+        st.segs.push({ x1, y1, x2, y2, l }); st.len += l;
+      }
+      const b = document.createElement('b');
+      b.addEventListener('click', e => { e.stopPropagation(); go(k); });
+      dots.appendChild(b);
+    });
+    let k = -1, t = 0, playing = true, last = null;
+    function at(st, d) {
+      const out = [st.pts[0]];
+      for (const s of st.segs) {
+        if (d >= s.l) { out.push([s.x2, s.y2]); d -= s.l; continue; }
+        out.push([s.x1 + (s.x2 - s.x1) * d / s.l, s.y1 + (s.y2 - s.y1) * d / s.l]); break;
+      }
+      return out;
+    }
+    function go(n) {
+      k = (n + steps.length) % steps.length; t = 0;
+      const st = steps[k], col = css.getPropertyValue(st.c).trim();
+      slide.querySelectorAll('.hl').forEach(e => e.classList.remove('hl'));
+      st.hl.forEach(id => document.getElementById(id).classList.add('hl'));
+      slide.querySelectorAll('.a-rows i').forEach(e => { if (st.rows.some(r => e.textContent.startsWith(r))) e.classList.add('hl'); });
+      cap.innerHTML = st.t; num.textContent = k + 1;
+      [...dots.children].forEach((b, j) => b.classList.toggle('on', j === k));
+      dot.style.color = col; trail.style.stroke = col;
+      draw(0);
+    }
+    function draw(tt) {
+      const st = steps[k], e = Math.min(1, tt / MOVE), d = st.len * (1 - Math.pow(1 - e, 3));
+      const p = at(st, d), [x, y] = p[p.length - 1];
+      trail.setAttribute('points', p.map(q => q.join(',')).join(' '));
+      dot.style.left = x + 'px'; dot.style.top = y + 'px'; dot.style.opacity = 1;
+    }
+    function frame(now) {
+      const dt = last == null ? 0 : now - last; last = now;
+      if (slide.classList.contains('active')) {
+        if (k < 0) go(0);
+        if (playing) { t += dt; if (t >= STEP) go(k + 1); else draw(t); }
+      }
+      requestAnimationFrame(frame);
+    }
+    function setPlaying(v) {
+      playing = v;
+      btn.innerHTML = v ? PAUSE : PLAY;
+      btn.title = v ? 'Pause (P)' : 'Play (P)'; btn.setAttribute('aria-label', v ? 'Pause' : 'Play');
+    }
+    btn.addEventListener('click', e => { e.stopPropagation(); setPlaying(!playing); });
+    addEventListener('keydown', e => { if ((e.key === 'p' || e.key === 'P') && slide.classList.contains('active')) setPlaying(!playing); });
+    setPlaying(true);
+    requestAnimationFrame(frame);
+  })();
 </script>
 </body>
 </html>
