@@ -255,3 +255,26 @@ func TestEnsureServerURLStartsOneTunnel(t *testing.T) {
 		t.Errorf("%d port-forwards were started for 8 calls at once, want 1", n)
 	}
 }
+
+func TestIsTransientPortForwardErr(t *testing.T) {
+	cases := []struct {
+		msg  string
+		want bool
+	}{
+		// The timeout from issue #737: kubectl printed nothing within 5 seconds.
+		{`timeout waiting for kubectl port-forward on context "kind-ax-smoke": `, true},
+		{`timeout waiting for kubectl port-forward on context "kind-ax-smoke": some kubectl output`, true},
+		// Errors that were already retried.
+		{`kubectl port-forward exited for context "c": error: connection refused`, true},
+		{"tunnel started on port 1234 but health check failed for context \"c\"", true},
+		// Real failures must not be retried.
+		{`kubectl port-forward exited for context "c": Error from server (NotFound): services "ax-server" not found`, false},
+		{`kubectl port-forward exited for context "c": Error from server (Forbidden): pods is forbidden`, false},
+	}
+
+	for _, c := range cases {
+		if got := isTransientPortForwardErr(c.msg); got != c.want {
+			t.Errorf("isTransientPortForwardErr(%q) = %v; want %v", c.msg, got, c.want)
+		}
+	}
+}
