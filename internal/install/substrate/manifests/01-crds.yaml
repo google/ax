@@ -18,127 +18,6 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.20.1
-  name: csidriverconfigs.ate.dev
-spec:
-  group: ate.dev
-  names:
-    kind: CSIDriverConfig
-    listKind: CSIDriverConfigList
-    plural: csidriverconfigs
-    shortNames:
-    - csidriverconfig
-    singular: csidriverconfig
-  scope: Cluster
-  versions:
-  - additionalPrinterColumns:
-    - jsonPath: .spec.driverName
-      name: Driver
-      type: string
-    - jsonPath: .metadata.creationTimestamp
-      name: Age
-      type: date
-    name: v1
-    schema:
-      openAPIV3Schema:
-        description: CSIDriverConfig is the Schema for the csidriverconfigs API
-        properties:
-          apiVersion:
-            description: |-
-              APIVersion defines the versioned schema of this representation of an object.
-              Servers should convert recognized schemas to the latest internal value, and
-              may reject unrecognized values.
-              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
-            type: string
-          kind:
-            description: |-
-              Kind is a string value representing the REST resource this object represents.
-              Servers may infer this from the endpoint the client submits requests to.
-              Cannot be updated.
-              In CamelCase.
-              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
-            type: string
-          metadata:
-            type: object
-          spec:
-            description: spec defines the desired state of CSIDriverConfig
-            properties:
-              controllerEndpoint:
-                description: |-
-                  controllerEndpoint is the gRPC endpoint for the CSI Controller service.
-                  Must be a valid network URI (e.g. dns:///csi-service:9000 or tcp://127.0.0.1:9000).
-                pattern: ^(tcp|dns)://.+$
-                type: string
-              driverName:
-                description: |-
-                  driverName is the standard CSI driver name (e.g. "hostpath.csi.k8s.io").
-                  Matches the StorageClass referenced in ActorTemplate volume definitions.
-                maxLength: 63
-                minLength: 1
-                pattern: ^(substrate\.io/)?([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)$
-                type: string
-              nodeSocketOverride:
-                description: |-
-                  nodeSocketOverride is an optional override for the CSI Node service socket
-                  on the worker nodes. If empty, ATE defaults to unix:///var/lib/kubelet/plugins/[DriverName]/csi.sock.
-                pattern: ^unix://.+$
-                type: string
-              tls:
-                description: tls configures TLS/mTLS for the connection to the ControllerEndpoint.
-                properties:
-                  enabled:
-                    description: enabled controls whether TLS is used.
-                    type: boolean
-                  serverName:
-                    description: |-
-                      serverName specifies the expected server name (SAN) for TLS certificate verification.
-                      Required when TLS is enabled.
-                    type: string
-                  usePodIdentity:
-                    description: usePodIdentity indicates whether to reuse Substrate's
-                      Pod Identity (SPIFFE) certificates.
-                    type: boolean
-                required:
-                - enabled
-                type: object
-                x-kubernetes-validations:
-                - message: tls.usePodIdentity must be true when tls.enabled is true;
-                    manual certificates are not yet supported
-                  rule: '!self.enabled || (has(self.usePodIdentity) && self.usePodIdentity)'
-                - message: tls.serverName is required when tls.enabled is true
-                  rule: '!self.enabled || (has(self.serverName) && size(self.serverName)
-                    > 0)'
-            required:
-            - controllerEndpoint
-            - driverName
-            type: object
-        required:
-        - spec
-        type: object
-    served: true
-    storage: true
-    subresources: {}
-
----
-# Copyright 2026 The Agent Substrate Authors
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
----
-apiVersion: apiextensions.k8s.io/v1
-kind: CustomResourceDefinition
-metadata:
-  annotations:
-    controller-gen.kubebuilder.io/version: v0.20.1
   name: sandboxconfigs.ate.dev
 spec:
   group: ate.dev
@@ -470,7 +349,7 @@ spec:
                     properties:
                       preferredDuringSchedulingIgnoredDuringExecution:
                         description: |-
-                          The scheduler will prefer to schedule pods to nodes that satisfy
+                          preferredDuringSchedulingIgnoredDuringExecution specifies that the scheduler will prefer to schedule pods to nodes that satisfy
                           the affinity expressions specified by this field, but it may choose
                           a node that violates one or more of the expressions. The node that is
                           most preferred is the one with the greatest sum of weights, i.e.
@@ -485,29 +364,29 @@ spec:
                             (i.e. it's a no-op). A null preferred scheduling term matches no objects (i.e. is also a no-op).
                           properties:
                             preference:
-                              description: A node selector term, associated with the
-                                corresponding weight.
+                              description: preference is a node selector term, associated
+                                with the corresponding weight.
                               properties:
                                 matchExpressions:
-                                  description: A list of node selector requirements
-                                    by node's labels.
+                                  description: matchExpressions is a list of node
+                                    selector requirements by node's labels.
                                   items:
                                     description: |-
                                       A node selector requirement is a selector that contains values, a key, and an operator
                                       that relates the key and values.
                                     properties:
                                       key:
-                                        description: The label key that the selector
-                                          applies to.
+                                        description: key is the label key that the
+                                          selector applies to.
                                         type: string
                                       operator:
                                         description: |-
-                                          Represents a key's relationship to a set of values.
+                                          operator represents a key's relationship to a set of values.
                                           Valid operators are In, NotIn, Exists, DoesNotExist. Gt, and Lt.
                                         type: string
                                       values:
                                         description: |-
-                                          An array of string values. If the operator is In or NotIn,
+                                          values is an array of string values. If the operator is In or NotIn,
                                           the values array must be non-empty. If the operator is Exists or DoesNotExist,
                                           the values array must be empty. If the operator is Gt or Lt, the values
                                           array must have a single element, which will be interpreted as an integer.
@@ -523,25 +402,25 @@ spec:
                                   type: array
                                   x-kubernetes-list-type: atomic
                                 matchFields:
-                                  description: A list of node selector requirements
-                                    by node's fields.
+                                  description: matchFields is a list of node selector
+                                    requirements by node's fields.
                                   items:
                                     description: |-
                                       A node selector requirement is a selector that contains values, a key, and an operator
                                       that relates the key and values.
                                     properties:
                                       key:
-                                        description: The label key that the selector
-                                          applies to.
+                                        description: key is the label key that the
+                                          selector applies to.
                                         type: string
                                       operator:
                                         description: |-
-                                          Represents a key's relationship to a set of values.
+                                          operator represents a key's relationship to a set of values.
                                           Valid operators are In, NotIn, Exists, DoesNotExist. Gt, and Lt.
                                         type: string
                                       values:
                                         description: |-
-                                          An array of string values. If the operator is In or NotIn,
+                                          values is an array of string values. If the operator is In or NotIn,
                                           the values array must be non-empty. If the operator is Exists or DoesNotExist,
                                           the values array must be empty. If the operator is Gt or Lt, the values
                                           array must have a single element, which will be interpreted as an integer.
@@ -559,8 +438,8 @@ spec:
                               type: object
                               x-kubernetes-map-type: atomic
                             weight:
-                              description: Weight associated with matching the corresponding
-                                nodeSelectorTerm, in the range 1-100.
+                              description: weight is the weight associated with matching
+                                the corresponding nodeSelectorTerm, in the range 1-100.
                               format: int32
                               type: integer
                           required:
@@ -571,15 +450,16 @@ spec:
                         x-kubernetes-list-type: atomic
                       requiredDuringSchedulingIgnoredDuringExecution:
                         description: |-
-                          If the affinity requirements specified by this field are not met at
+                          requiredDuringSchedulingIgnoredDuringExecution specifies that if the affinity requirements specified by this field are not met at
                           scheduling time, the pod will not be scheduled onto the node.
                           If the affinity requirements specified by this field cease to be met
                           at some point during pod execution (e.g. due to an update), the system
                           may or may not try to eventually evict the pod from its node.
                         properties:
                           nodeSelectorTerms:
-                            description: Required. A list of node selector terms.
-                              The terms are ORed.
+                            description: |-
+                              nodeSelectorTerms is a list of node selector terms. The terms are ORed.
+                              Required. A list of node selector terms. The terms are ORed.
                             items:
                               description: |-
                                 A null or empty node selector term matches no objects. The requirements of
@@ -587,25 +467,25 @@ spec:
                                 The TopologySelectorTerm type implements a subset of the NodeSelectorTerm.
                               properties:
                                 matchExpressions:
-                                  description: A list of node selector requirements
-                                    by node's labels.
+                                  description: matchExpressions is a list of node
+                                    selector requirements by node's labels.
                                   items:
                                     description: |-
                                       A node selector requirement is a selector that contains values, a key, and an operator
                                       that relates the key and values.
                                     properties:
                                       key:
-                                        description: The label key that the selector
-                                          applies to.
+                                        description: key is the label key that the
+                                          selector applies to.
                                         type: string
                                       operator:
                                         description: |-
-                                          Represents a key's relationship to a set of values.
+                                          operator represents a key's relationship to a set of values.
                                           Valid operators are In, NotIn, Exists, DoesNotExist. Gt, and Lt.
                                         type: string
                                       values:
                                         description: |-
-                                          An array of string values. If the operator is In or NotIn,
+                                          values is an array of string values. If the operator is In or NotIn,
                                           the values array must be non-empty. If the operator is Exists or DoesNotExist,
                                           the values array must be empty. If the operator is Gt or Lt, the values
                                           array must have a single element, which will be interpreted as an integer.
@@ -621,25 +501,25 @@ spec:
                                   type: array
                                   x-kubernetes-list-type: atomic
                                 matchFields:
-                                  description: A list of node selector requirements
-                                    by node's fields.
+                                  description: matchFields is a list of node selector
+                                    requirements by node's fields.
                                   items:
                                     description: |-
                                       A node selector requirement is a selector that contains values, a key, and an operator
                                       that relates the key and values.
                                     properties:
                                       key:
-                                        description: The label key that the selector
-                                          applies to.
+                                        description: key is the label key that the
+                                          selector applies to.
                                         type: string
                                       operator:
                                         description: |-
-                                          Represents a key's relationship to a set of values.
+                                          operator represents a key's relationship to a set of values.
                                           Valid operators are In, NotIn, Exists, DoesNotExist. Gt, and Lt.
                                         type: string
                                       values:
                                         description: |-
-                                          An array of string values. If the operator is In or NotIn,
+                                          values is an array of string values. If the operator is In or NotIn,
                                           the values array must be non-empty. If the operator is Exists or DoesNotExist,
                                           the values array must be empty. If the operator is Gt or Lt, the values
                                           array must have a single element, which will be interpreted as an integer.
@@ -678,11 +558,8 @@ spec:
                     properties:
                       claims:
                         description: |-
-                          Claims lists the names of resources, defined in spec.resourceClaims,
+                          claims lists the names of resources, defined in spec.resourceClaims,
                           that are used by this container.
-
-                          This field depends on the
-                          DynamicResourceAllocation feature gate.
 
                           This field is immutable. It can only be set for containers.
                         items:
@@ -690,13 +567,13 @@ spec:
                           properties:
                             name:
                               description: |-
-                                Name must match the name of one entry in pod.spec.resourceClaims of
+                                name must match the name of one entry in pod.spec.resourceClaims of
                                 the Pod where this field is used. It makes that resource available
                                 inside a container.
                               type: string
                             request:
                               description: |-
-                                Request is the name chosen for a request in the referenced claim.
+                                request is the name chosen for a request in the referenced claim.
                                 If empty, everything from the claim is made available, otherwise
                                 only the result of this request.
                               type: string
@@ -715,8 +592,12 @@ spec:
                           pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                           x-kubernetes-int-or-string: true
                         description: |-
-                          Limits describes the maximum amount of compute resources allowed.
-                          More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+                          limits describes the maximum amount of compute resources allowed.
+                          For kubelet cgroup enforcement:
+                          - cpu and memory: a limit of 0 is treated the same as an unspecified limit. If
+                            neither the container nor the pod specifies a limit, the resource is not limited.
+                          - hugepages: an unspecified limit is treated the same as a limit of 0.
+                          More details: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
                         type: object
                       requests:
                         additionalProperties:
@@ -726,7 +607,7 @@ spec:
                           pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                           x-kubernetes-int-or-string: true
                         description: |-
-                          Requests describes the minimum amount of compute resources required.
+                          requests describes the minimum amount of compute resources required.
                           If Requests is omitted for a container, it defaults to Limits if that is explicitly specified,
                           otherwise to an implementation-defined value. Requests cannot exceed Limits.
                           More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
@@ -736,7 +617,8 @@ spec:
                     description: |-
                       serviceAccountName for the worker pods. The ServiceAccount must exist
                       in the WorkerPool's namespace. When omitted, the pods run as the
-                      "ateworker" ServiceAccount, which the controller creates.
+                      "ateworker" ServiceAccount, which the controller creates. Worker pods
+                      never get a ServiceAccount token, whichever ServiceAccount they use.
                     minLength: 1
                     type: string
                   tolerations:
@@ -748,17 +630,17 @@ spec:
                       properties:
                         effect:
                           description: |-
-                            Effect indicates the taint effect to match. Empty means match all taint effects.
+                            effect indicates the taint effect to match. Empty means match all taint effects.
                             When specified, allowed values are NoSchedule, PreferNoSchedule and NoExecute.
                           type: string
                         key:
                           description: |-
-                            Key is the taint key that the toleration applies to. Empty means match all taint keys.
+                            key is the taint key that the toleration applies to. Empty means match all taint keys.
                             If the key is empty, operator must be Exists; this combination means to match all values and all keys.
                           type: string
                         operator:
                           description: |-
-                            Operator represents a key's relationship to the value.
+                            operator represents a key's relationship to the value.
                             Valid operators are Exists, Equal, Lt, and Gt. Defaults to Equal.
                             Exists is equivalent to wildcard for value, so that a pod can
                             tolerate all taints of a particular category.
@@ -766,7 +648,7 @@ spec:
                           type: string
                         tolerationSeconds:
                           description: |-
-                            TolerationSeconds represents the period of time the toleration (which must be
+                            tolerationSeconds represents the period of time the toleration (which must be
                             of effect NoExecute, otherwise this field is ignored) tolerates the taint. By default,
                             it is not set, which means tolerate the taint forever (do not evict). Zero and
                             negative values will be treated as 0 (evict immediately) by the system.
@@ -774,7 +656,7 @@ spec:
                           type: integer
                         value:
                           description: |-
-                            Value is the taint value the toleration matches to.
+                            value is the taint value the toleration matches to.
                             If the operator is Exists, the value should be empty, otherwise just a regular string.
                           type: string
                       type: object

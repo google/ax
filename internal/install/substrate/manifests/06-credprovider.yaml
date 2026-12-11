@@ -71,7 +71,7 @@ spec:
         runAsNonRoot: true
       containers:
       - name: k8s-credential-provider
-        image: ghcr.io/agent-substrate/substrate/kubernetes-secrets:v1.0.0@sha256:21d494e2461d920bb03a66a0cdf574835c7d2e019b7941acef675ecff5702344
+        image: ghcr.io/agent-substrate/substrate/kubernetes-secrets:v1.1.0-rc.1@sha256:7990da33e31956ac539096062bc157560e84f215a11e4f476f7c1074f77eaa5d
         args:
         - "--listen-address=:50051"
         - "--metrics-address=:9090"
@@ -89,6 +89,29 @@ spec:
         # Enforce the atespace→namespace authorization policy (default-deny).
         - "--namespace-policy-file=/etc/k8s-credential-provider/namespace-policy.yaml"
         - "--log-level=info"
+        env:
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: POD_UID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.uid
+        - name: OTEL_RESOURCE_ATTRIBUTES
+          value: k8s.namespace.name=$(POD_NAMESPACE),k8s.pod.name=$(POD_NAME),k8s.pod.uid=$(POD_UID),service.instance.id=$(POD_UID)
+        # OTLP exporter settings shared by every control plane component; see
+        # manifests/ate-install/ate-otel-config.yaml. Without this the SDK
+        # falls back to localhost:4317 and the provider's metrics are lost:
+        # the NetworkPolicy below admits no scraper, so the OTLP push is the
+        # only path they have off the pod.
+        envFrom:
+        - configMapRef:
+            name: ate-otel-config
         ports:
         - name: grpc
           containerPort: 50051

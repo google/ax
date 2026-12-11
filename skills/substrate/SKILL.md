@@ -18,7 +18,7 @@ and `hack/setup-e2e-kind.sh` if they look stale.
 
 | Module | Pinned | Provides | Imported by |
 |---|---|---|---|
-| `go.ate.dev/substrate` | `v1.0.0` | Control API protos `api/ateapi/v1` (atespaces, actor templates, actors, tags, snapshot fidelity, suspend/resume, egress rules) and `pkg/postgressetup` | `internal/substrate`, `internal/substrate/substratetest`, `internal/install/substrate`, `internal/server`, `internal/controller`, `internal/apivalidation`, `test/e2e`, `pkg/apis/v1alpha1` (its `.proto` files import `ateapi.proto`) |
+| `go.ate.dev/substrate` | `v1.1.0-rc.1` | Control API protos `api/ateapi/v1` (atespaces, actor templates, actors, tags, snapshot fidelity, suspend/resume, egress rules) and `pkg/postgressetup` | `internal/substrate`, `internal/substrate/substratetest`, `internal/install/substrate`, `internal/server`, `internal/controller`, `internal/apivalidation`, `test/e2e`, `pkg/apis/v1alpha1` (its `.proto` files import `ateapi.proto`) |
 | `github.com/agent-substrate/env` | `v0.0.11-0.20260912052224-4468a200b170` (pseudo-version) | Guest services served inside the sandbox (process exec + file system gRPC) and `proto/ateenv/v1alpha` | `internal/guest`, `internal/metadata` |
 
 There is no `replace` directive for either module. Local hacking against a
@@ -276,6 +276,16 @@ reports only the workloads in `substrateWorkloads`
 manifests. `alreadyHealthy` and the rollout waits of `Bootstrap`
 (`internal/install/substrate/bootstrap.go`) name workloads too and have no
 such test.
+
+On a cluster that an `ax` with another Substrate version installed,
+`Bootstrap` finds a different `ax.io/substrate-version` annotation and applies
+every manifest again, in its own order rather than the order of Substrate's
+upgrade guide. Kubernetes refuses an apply that changes a Job's pod template,
+so `Bootstrap` deletes `rustfs-bucket-init` first;
+`TestBootstrapDeletesJobsBeforeApply` fails when a bump adds a Job that it
+does not delete. The workers are replaced: a running task crashes, so
+`ax resume` reverts it to its last snapshot, and a suspended task keeps its
+workspace.
 
 `go.ate.dev/substrate` must stay on a release tag: E2E installs that
 release's published images, and a pseudo-version fails E2E setup.
