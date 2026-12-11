@@ -15,6 +15,7 @@
 package metadata
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -24,7 +25,6 @@ import (
 	"net/http"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/agent-substrate/env/guest"
 	"github.com/google/ax/pkg/apis/v1alpha1"
@@ -35,42 +35,48 @@ import (
 
 // Server is the cloud-style metadata server running inside the task actor container.
 // It runs two listeners. The probe listener on all interfaces serves /healthz and
-// /readyz, the push endpoints when ServerOptions.AcceptPushes is set, and the
-// guest gRPC services when debug is enabled, all multiplexed on one port. The
-// metadata listener serves the /metadata endpoints on loopback only, so they are
-// reachable from inside the container and nowhere else.
+// /readyz, the push endpoints when ServerOptions.OnSetup or OnTask is set, and
+// the guest gRPC services when debug is enabled, all multiplexed on one port.
+// The metadata listener serves the /metadata endpoints on loopback only, so they
+// are reachable from inside the container and nowhere else.
 type Server struct {
-	server              *http.Server
-	metadataServer      *http.Server
-	probeAddr           string // bound address of the probe listener, set by Start
-	metadataAddr        string // bound address of the metadata listener, set by Start
-	grpcServer          *grpc.Server
-	grpcCleanup         func()
-	guestCfg            guest.Config
-	mu                  sync.RWMutex
-	task                *v1alpha1.Task
-	workspace           *v1alpha1.Workspace
-	goalText            string
-	workspaceReady      bool
-	workspaceCheckReady bool
-	setupFailure        string
-	acceptPushes        bool
-	pushedSetup         *v1alpha1.Workspace
-	pushedTask          *v1alpha1.Task
-	pushes              chan Push
-	assignmentCh        chan struct{}
-	assignmentOnce      sync.Once
+	server         *http.Server
+	metadataServer *http.Server
+	probeAddr      string // bound address of the probe listener, set by Start
+	metadataAddr   string // bound address of the metadata listener, set by Start
+	grpcServer     *grpc.Server
+	grpcCleanup    func()
+	guestCfg       guest.Config
+	mu             sync.RWMutex
+	task           *v1alpha1.Task
+	workspace      *v1alpha1.Workspace
+	goalText       string
+	workspaceReady bool
+	onSetup        func(*v1alpha1.Workspace) error
+	onTask         func(*v1alpha1.Task, *v1alpha1.Workspace) error
+	setupJob       *pushJob
+	taskJob        *pushJob
+	stopped        bool
+	pushWG         sync.WaitGroup
 }
 
-// Push is work ax-server pushed to the runner (see v1alpha1.RunnerSetupPath and
-// v1alpha1.RunnerTaskPath).
-type Push struct {
-	// Task is the task to run, or nil when the push asks only for Workspace's
-	// setup to run.
-	Task *v1alpha1.Task
-	// Workspace is the Workspace to set up, or the task's bound Workspace,
-	// which is nil when the task binds none.
-	Workspace *v1alpha1.Workspace
+// pushJob tracks an in-flight or completed push so concurrent requests for the
+// same object are rejected while an active caller is waiting, a disconnected
+// caller can reconnect to in-progress work, and later retries get the outcome.
+type pushJob struct {
+	meta   *v1alpha1.ObjectMeta
+	done   chan struct{}
+	err    error
+	active bool
+}
+
+func (j *pushJob) isDone() bool {
+	select {
+	case <-j.done:
+		return true
+	default:
+		return false
+	}
 }
 
 // ServerOptions configures optional settings for the metadata and guest server.
@@ -80,10 +86,12 @@ type ServerOptions struct {
 	// MetadataPort is the loopback port for the /metadata endpoints. Zero picks
 	// a free port; read the result from MetadataURL after Start.
 	MetadataPort int
-	// AcceptPushes serves the push endpoints and delivers what they accept on
-	// Pushes. The first setup push and the first task push are accepted;
-	// repeating either is acknowledged again, and different work is refused.
-	AcceptPushes bool
+	// OnSetup serves POST /runner/v1alpha1/setup when non-nil. The push blocks
+	// until OnSetup returns and replies 200 on nil error or 500 with the error.
+	OnSetup func(*v1alpha1.Workspace) error
+	// OnTask serves POST /runner/v1alpha1/task when non-nil. The push blocks
+	// until OnTask returns and replies 200 on nil error or 500 with the error.
+	OnTask func(*v1alpha1.Task, *v1alpha1.Workspace) error
 }
 
 // NewServer creates a new metadata and guest server serving the task and its
@@ -104,17 +112,12 @@ func NewServer(port int, task *v1alpha1.Task, ws *v1alpha1.Workspace, opts ...Se
 	}
 
 	s := &Server{
-		guestCfg:            guestCfg,
-		task:                task,
-		workspace:           ws,
-		goalText:            task.GetSpec().GetGoal().GetText(),
-		workspaceCheckReady: true,
-		acceptPushes:        opt.AcceptPushes,
-		pushes:              make(chan Push, 2),
-		assignmentCh:        make(chan struct{}),
-	}
-	if task != nil {
-		s.assignmentOnce.Do(func() { close(s.assignmentCh) })
+		guestCfg:  guestCfg,
+		task:      task,
+		workspace: ws,
+		goalText:  task.GetSpec().GetGoal().GetText(),
+		onSetup:   opt.OnSetup,
+		onTask:    opt.OnTask,
 	}
 
 	// Guest services expose process execution and file access inside the container,
@@ -129,8 +132,10 @@ func NewServer(port int, task *v1alpha1.Task, ws *v1alpha1.Workspace, opts ...Se
 	probeMux := http.NewServeMux()
 	probeMux.HandleFunc("/healthz", s.handleHealthz)
 	probeMux.HandleFunc("/readyz", s.handleReadyz)
-	if opt.AcceptPushes {
+	if opt.OnSetup != nil {
 		probeMux.HandleFunc("POST "+v1alpha1.RunnerSetupPath, s.handleSetupPush)
+	}
+	if opt.OnTask != nil {
 		probeMux.HandleFunc("POST "+v1alpha1.RunnerTaskPath, s.handleTaskPush)
 	}
 
@@ -139,20 +144,6 @@ func NewServer(port int, task *v1alpha1.Task, ws *v1alpha1.Workspace, opts ...Se
 		s.mu.RLock()
 		grpcSrv := s.grpcServer
 		s.mu.RUnlock()
-		// A runner waiting for its task enables guest services once the task
-		// arrives, so give a guest call racing the task push a moment.
-		if grpcSrv == nil && isGRPC && s.acceptPushes {
-			timer := time.NewTimer(10 * time.Second)
-			select {
-			case <-s.assignmentCh:
-			case <-r.Context().Done():
-			case <-timer.C:
-			}
-			timer.Stop()
-			s.mu.RLock()
-			grpcSrv = s.grpcServer
-			s.mu.RUnlock()
-		}
 		if grpcSrv != nil && isGRPC {
 			grpcSrv.ServeHTTP(w, r)
 			return
@@ -225,9 +216,11 @@ func (s *Server) Start() error {
 	return nil
 }
 
-// Stop gracefully stops the probe, guest, and metadata servers.
+// Stop gracefully stops the probe, guest, and metadata servers and waits for
+// any in-flight push callbacks to finish (bounded by ctx).
 func (s *Server) Stop(ctx context.Context) error {
 	s.mu.Lock()
+	s.stopped = true
 	cleanup := s.grpcCleanup
 	s.grpcCleanup = nil
 	s.mu.Unlock()
@@ -241,6 +234,18 @@ func (s *Server) Stop(ctx context.Context) error {
 	wg.Go(func() { probeErr = s.server.Shutdown(ctx) })
 	wg.Go(func() { metadataErr = s.metadataServer.Shutdown(ctx) })
 	wg.Wait()
+
+	// Wait for any detached push goroutines (e.g. whose HTTP caller dropped
+	// before Stop) so callers can safely tear down resources afterwards.
+	pushDone := make(chan struct{})
+	go func() {
+		s.pushWG.Wait()
+		close(pushDone)
+	}()
+	select {
+	case <-pushDone:
+	case <-ctx.Done():
+	}
 	return errors.Join(probeErr, metadataErr)
 }
 
@@ -262,9 +267,6 @@ func (s *Server) UpdateAssignment(task *v1alpha1.Task, ws *v1alpha1.Workspace, g
 	}
 	if task.GetSpec().GetDebug() {
 		s.ensureGuestServerLocked()
-	}
-	if task != nil {
-		s.assignmentOnce.Do(func() { close(s.assignmentCh) })
 	}
 }
 
@@ -289,30 +291,6 @@ func (s *Server) SetWorkspaceReady(ready bool) {
 	s.workspaceReady = ready
 }
 
-// SetWorkspaceCheckReady updates whether /readyz?check=workspace reports ready.
-// A runner waiting for a push enables /readyz immediately for Substrate's
-// WakeupProbe and holds /readyz?check=workspace at 503 until the pushed work's
-// workspace setup finishes.
-func (s *Server) SetWorkspaceCheckReady(ready bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.workspaceCheckReady = ready
-}
-
-// SetSetupFailed makes /readyz?check=workspace report that workspace setup
-// failed, with err as the reason.
-func (s *Server) SetSetupFailed(err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.setupFailure = err.Error()
-}
-
-// Pushes delivers the work the push endpoints accept, at most one setup push
-// and one task push. Only a server with ServerOptions.AcceptPushes gets any.
-func (s *Server) Pushes() <-chan Push {
-	return s.pushes
-}
-
 func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte("ok\n"))
@@ -321,16 +299,9 @@ func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleReadyz(w http.ResponseWriter, r *http.Request) {
 	s.mu.RLock()
 	ready := s.workspaceReady
-	checkReady := s.workspaceCheckReady
-	failure := s.setupFailure
 	s.mu.RUnlock()
 
-	checkWorkspace := r.URL.Query().Get("check") == "workspace"
-	if checkWorkspace && failure != "" {
-		http.Error(w, failure, http.StatusInternalServerError)
-		return
-	}
-	if !ready || (checkWorkspace && !checkReady) {
+	if !ready {
 		http.Error(w, "workspace initializing", http.StatusServiceUnavailable)
 		return
 	}
@@ -339,34 +310,36 @@ func (s *Server) handleReadyz(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte("ok\n"))
 }
 
-// handleSetupPush accepts a Workspace to set up. It replies 202 when it accepts
-// the Workspace, 200 when it already has, and 409 when the runner holds other
-// work.
+// handleSetupPush accepts a Workspace to set up and blocks until setup finishes.
+// It replies 200 on success, 500 with the reason on failure, 400 on bad YAML,
+// and 409 when the runner holds other work or another connection is already
+// waiting on the same setup.
 func (s *Server) handleSetupPush(w http.ResponseWriter, r *http.Request) {
 	var ws v1alpha1.Workspace
 	if _, err := decodePush(r, &ws); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	switch {
-	case s.pushedTask != nil:
-		http.Error(w, "runner is running a task", http.StatusConflict)
-	case s.pushedSetup != nil && sameObject(s.pushedSetup.GetMetadata(), ws.GetMetadata()):
-		w.WriteHeader(http.StatusOK)
-	case s.pushedSetup != nil:
-		http.Error(w, "runner is setting up another workspace", http.StatusConflict)
-	default:
-		s.pushedSetup = &ws
-		s.pushes <- Push{Workspace: &ws}
-		w.WriteHeader(http.StatusAccepted)
-	}
+	s.runOrAttachPush(w, r, ws.GetMetadata(), func() (*pushJob, string) {
+		if s.taskJob != nil {
+			return nil, "runner is running a task"
+		}
+		if s.setupJob != nil && !sameObject(s.setupJob.meta, ws.GetMetadata()) {
+			return nil, "runner is setting up another workspace"
+		}
+		return s.setupJob, ""
+	}, func(job *pushJob) {
+		s.setupJob = job
+	}, func() error {
+		return s.onSetup(&ws)
+	})
 }
 
-// handleTaskPush accepts a Task, optionally followed by its bound Workspace. It
-// replies 202 when it accepts the Task, 200 when it already has, and 409 when
-// the runner holds another task.
+// handleTaskPush accepts a Task, optionally followed by its bound Workspace,
+// and blocks until workspace setup finishes and the task command has started.
+// It replies 200 on success, 500 with the reason on failure, 400 on bad YAML,
+// and 409 when the runner holds another task or another connection is already
+// waiting on the same task.
 func (s *Server) handleTaskPush(w http.ResponseWriter, r *http.Request) {
 	var task v1alpha1.Task
 	var ws v1alpha1.Workspace
@@ -375,33 +348,122 @@ func (s *Server) handleTaskPush(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	push := Push{Task: &task}
+	var boundWS *v1alpha1.Workspace
 	if n > 1 {
-		push.Workspace = &ws
+		boundWS = &ws
 	}
+	s.runOrAttachPush(w, r, task.GetMetadata(), func() (*pushJob, string) {
+		if s.setupJob != nil && !s.setupJob.isDone() {
+			return nil, "runner is setting up a workspace"
+		}
+		if s.taskJob != nil && !sameObject(s.taskJob.meta, task.GetMetadata()) {
+			return nil, "runner is running another task"
+		}
+		return s.taskJob, ""
+	}, func(job *pushJob) {
+		s.taskJob = job
+	}, func() error {
+		return s.onTask(&task, boundWS)
+	})
+}
+
+// runOrAttachPush starts, re-attaches to, or rejects a push under s.mu, then
+// waits for the job to finish or the caller's HTTP connection to drop.
+func (s *Server) runOrAttachPush(
+	w http.ResponseWriter,
+	r *http.Request,
+	meta *v1alpha1.ObjectMeta,
+	lookup func() (existing *pushJob, conflict string),
+	store func(*pushJob),
+	run func() error,
+) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	switch {
-	case s.pushedTask != nil && sameObject(s.pushedTask.GetMetadata(), task.GetMetadata()):
-		w.WriteHeader(http.StatusOK)
-	case s.pushedTask != nil:
-		http.Error(w, "runner is running another task", http.StatusConflict)
-	default:
-		s.pushedTask = &task
-		s.pushes <- push
-		w.WriteHeader(http.StatusAccepted)
+	if s.stopped {
+		s.mu.Unlock()
+		http.Error(w, "server is shutting down", http.StatusServiceUnavailable)
+		return
 	}
+	job, conflict := lookup()
+	if conflict != "" {
+		s.mu.Unlock()
+		http.Error(w, conflict, http.StatusConflict)
+		return
+	}
+	if job != nil {
+		if job.isDone() {
+			err := job.err
+			s.mu.Unlock()
+			writePushResult(w, err)
+			return
+		}
+		if job.active {
+			s.mu.Unlock()
+			http.Error(w, "push already in progress", http.StatusConflict)
+			return
+		}
+		job.active = true
+		s.mu.Unlock()
+	} else {
+		job = &pushJob{
+			meta:   meta,
+			done:   make(chan struct{}),
+			active: true,
+		}
+		store(job)
+		s.pushWG.Add(1)
+		s.mu.Unlock()
+		go func() {
+			defer s.pushWG.Done()
+			job.err = run()
+			close(job.done)
+		}()
+	}
+
+	defer func() {
+		s.mu.Lock()
+		job.active = false
+		s.mu.Unlock()
+	}()
+
+	select {
+	case <-job.done:
+		writePushResult(w, job.err)
+	case <-r.Context().Done():
+		// Caller disconnected or timed out; leave the job running so a
+		// subsequent push for the same object can reconnect to it.
+	}
+}
+
+func writePushResult(w http.ResponseWriter, err error) {
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
 }
 
 // maxPushBytes caps the size of a push body.
 const maxPushBytes = 4 << 20
 
-// decodePush decodes the YAML documents of a push body into objs in order and
-// returns how many it decoded. The first is required; later ones are optional.
-// Unknown fields are ignored, so an older runner accepts what a newer
-// ax-server sends.
+// decodePush reads and decodes the YAML documents of a push body into objs in
+// order and returns how many it decoded. The first is required; later ones are
+// optional. Reading the body to EOF before decoding ensures Go's HTTP/1.1
+// server starts background disconnect detection so r.Context() cancels promptly
+// if the caller drops while waiting. Unknown fields are ignored, so an older
+// runner accepts what a newer ax-server sends.
 func decodePush(r *http.Request, objs ...proto.Message) (int, error) {
-	dec := yaml.NewDecoder(io.LimitReader(r.Body, maxPushBytes))
+	// Drain r.Body to io.EOF rather than streaming straight into yaml.NewDecoder:
+	// Go's HTTP/1.1 server only starts its background disconnect-detection read
+	// once the request body reaches EOF, and yaml.NewDecoder can stop before EOF.
+	// Without this, r.Context().Done() would not fire when a waiting caller drops.
+	data, err := io.ReadAll(io.LimitReader(r.Body, maxPushBytes+1))
+	if err != nil {
+		return 0, fmt.Errorf("reading push: %w", err)
+	}
+	if len(data) > maxPushBytes {
+		return 0, fmt.Errorf("push body exceeds %d bytes", maxPushBytes)
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(data))
 	for i, obj := range objs {
 		var doc yaml.Node
 		if err := dec.Decode(&doc); err != nil {

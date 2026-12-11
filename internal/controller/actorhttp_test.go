@@ -28,42 +28,34 @@ import (
 	"github.com/google/ax/pkg/apis/v1alpha1"
 )
 
-// fakeRunner serves the runner's push and workspace check endpoints.
+// fakeRunner serves the runner's blocking setup push endpoint.
 type fakeRunner struct {
-	pushCode  int    // reply to the setup push; 0 means 202
-	busyPolls int32  // how many workspace checks answer 503 first
-	result    int    // workspace check reply after busyPolls; 0 means 200
-	reason    string // body of a failed workspace check
-	pushes    atomic.Int32
-	polls     atomic.Int32
-	body      atomic.Value
-	target    atomic.Value // ate-target-actor header of the setup push
+	transientErrors int32  // how many pushes answer 503 first
+	pushCode        int    // reply to the setup push after transientErrors; 0 means 200
+	reason          string // body of a failed push
+	pushes          atomic.Int32
+	body            atomic.Value
+	target          atomic.Value // ate-target-actor header of the setup push
 }
 
 func (f *fakeRunner) start(t *testing.T) string {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+v1alpha1.RunnerSetupPath, func(w http.ResponseWriter, r *http.Request) {
-		f.pushes.Add(1)
+		attempt := f.pushes.Add(1)
 		b, _ := io.ReadAll(r.Body)
 		f.body.Store(string(b))
 		f.target.Store(r.Header.Get("ate-target-actor"))
-		if f.pushCode != 0 {
-			http.Error(w, "busy with other work", f.pushCode)
-			return
-		}
-		w.WriteHeader(http.StatusAccepted)
-	})
-	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("check") != "workspace" {
-			t.Errorf("readyz polled without check=workspace")
-		}
-		if f.polls.Add(1) <= f.busyPolls {
+		if attempt <= f.transientErrors {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
-		if f.result != 0 && f.result != http.StatusOK {
-			http.Error(w, f.reason, f.result)
+		if f.pushCode != 0 && f.pushCode != http.StatusOK {
+			msg := f.reason
+			if msg == "" {
+				msg = "busy with other work"
+			}
+			http.Error(w, msg, f.pushCode)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
@@ -75,7 +67,6 @@ func (f *fakeRunner) start(t *testing.T) string {
 
 func newTestSetupRunner(routerURL string) *controller.HTTPSetupRunner {
 	r := controller.NewHTTPSetupRunner(routerURL)
-	r.AcceptTimeout = 2 * time.Second
 	r.PollInterval = 10 * time.Millisecond
 	return r
 }
@@ -88,7 +79,7 @@ func setupWorkspace() *v1alpha1.Workspace {
 }
 
 func TestHTTPSetupRunner_PushesAndWaits(t *testing.T) {
-	f := &fakeRunner{busyPolls: 2}
+	f := &fakeRunner{transientErrors: 2}
 	runner := newTestSetupRunner(f.start(t))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -96,11 +87,8 @@ func TestHTTPSetupRunner_PushesAndWaits(t *testing.T) {
 	if err := runner.RunSetup(ctx, "default", "setup-1", setupWorkspace()); err != nil {
 		t.Fatalf("RunSetup: %v", err)
 	}
-	if got := f.pushes.Load(); got != 1 {
-		t.Errorf("pushes = %d, want 1", got)
-	}
-	if got := f.polls.Load(); got != 3 {
-		t.Errorf("workspace checks = %d, want 3", got)
+	if got := f.pushes.Load(); got != 3 {
+		t.Errorf("pushes = %d, want 3", got)
 	}
 	if body, _ := f.body.Load().(string); !strings.Contains(body, "name: repo") {
 		t.Errorf("pushed body %q does not carry the Workspace", body)
@@ -111,7 +99,7 @@ func TestHTTPSetupRunner_PushesAndWaits(t *testing.T) {
 }
 
 func TestHTTPSetupRunner_SetupFailed(t *testing.T) {
-	f := &fakeRunner{result: http.StatusInternalServerError, reason: "git clone failed"}
+	f := &fakeRunner{pushCode: http.StatusInternalServerError, reason: "git clone failed"}
 	runner := newTestSetupRunner(f.start(t))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -119,6 +107,9 @@ func TestHTTPSetupRunner_SetupFailed(t *testing.T) {
 	err := runner.RunSetup(ctx, "default", "setup-1", setupWorkspace())
 	if err == nil || !strings.Contains(err.Error(), "git clone failed") {
 		t.Fatalf("RunSetup error = %v, want the runner's reason", err)
+	}
+	if got := f.pushes.Load(); got != 1 {
+		t.Errorf("pushes = %d, want 1 (a 500 setup failure is not retried)", got)
 	}
 }
 
@@ -135,9 +126,6 @@ func TestHTTPSetupRunner_RejectedPushIsNotRetried(t *testing.T) {
 	if got := f.pushes.Load(); got != 1 {
 		t.Errorf("pushes = %d, want 1 (a 4xx is not retried)", got)
 	}
-	if got := f.polls.Load(); got != 0 {
-		t.Errorf("workspace checks = %d, want 0 after a rejected push", got)
-	}
 }
 
 func TestHTTPSetupRunner_NoRouter(t *testing.T) {
@@ -148,5 +136,32 @@ func TestHTTPSetupRunner_NoRouter(t *testing.T) {
 	}
 	if time.Since(start) > time.Second {
 		t.Errorf("RunSetup took %v; without a router URL it must fail at once", time.Since(start))
+	}
+}
+
+func TestHTTPSetupRunner_RetriesInProgressConflictAfterTransientError(t *testing.T) {
+	var attempts atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST "+v1alpha1.RunnerSetupPath, func(w http.ResponseWriter, r *http.Request) {
+		switch attempts.Add(1) {
+		case 1:
+			w.WriteHeader(http.StatusGatewayTimeout)
+		case 2:
+			http.Error(w, "push already in progress", http.StatusConflict)
+		default:
+			w.WriteHeader(http.StatusOK)
+		}
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	runner := newTestSetupRunner(srv.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := runner.RunSetup(ctx, "default", "setup-1", setupWorkspace()); err != nil {
+		t.Fatalf("RunSetup = %v, want nil after retrying 409 in-progress following 504", err)
+	}
+	if got := attempts.Load(); got != 3 {
+		t.Errorf("attempts = %d, want 3", got)
 	}
 }

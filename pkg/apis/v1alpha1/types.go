@@ -345,10 +345,10 @@ const EgressTrustBundlePath = "/run/ate/egress-trust-bundle/trust-bundle.pem"
 const RunnerMountPath = "/opt/ax"
 
 // The runner's endpoints on its probe port (80), where ax-server pushes work
-// after it resumes an actor that started from a shared ActorTemplate.
-// /readyz?check=workspace then reports the outcome: 503 while the work is
-// pending, 200 once the workspace is ready, and 500 with the reason when setup
-// failed.
+// after it resumes an actor that started from a shared ActorTemplate. Each push
+// blocks until the pushed work completes and replies 200 on success, 500 with
+// the reason on setup or start failure, 409 on conflict or concurrent push, and
+// 400 on a malformed body.
 const (
 	// RunnerSetupPath takes a Workspace as YAML and runs its spec.setup. It is
 	// how a temporary workspace setup actor is told what to prepare.

@@ -422,25 +422,6 @@ func pushYAML(t *testing.T, port int, path, body string) int {
 	return resp.StatusCode
 }
 
-// waitWorkspaceCheck polls /readyz?check=workspace until it answers other than
-// 503 and returns that status.
-func waitWorkspaceCheck(t *testing.T, port int) int {
-	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/readyz?check=workspace", port))
-		if err == nil {
-			resp.Body.Close()
-			if resp.StatusCode != http.StatusServiceUnavailable {
-				return resp.StatusCode
-			}
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.Fatal("workspace check never settled")
-	return 0
-}
-
 func newPushHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t)
@@ -482,8 +463,8 @@ spec:
   setup:
     files: [{path: hello.txt, content: hi}]
 `, h.wsPath, outFile)
-	if code := pushYAML(t, h.cfg.Port, v1alpha1.RunnerTaskPath, body); code != http.StatusAccepted {
-		t.Fatalf("task push = %d, want 202", code)
+	if code := pushYAML(t, h.cfg.Port, v1alpha1.RunnerTaskPath, body); code != http.StatusOK {
+		t.Fatalf("task push = %d, want 200", code)
 	}
 	if exit := h.waitExit(t); exit.Err != nil {
 		t.Fatalf("pushed command failed: %+v", exit)
@@ -493,9 +474,6 @@ spec:
 	}
 	if got, _ := os.ReadFile(filepath.Join(h.wsPath, "hello.txt")); string(got) != "hi" {
 		t.Errorf("hello.txt = %q, want the pushed workspace's file", got)
-	}
-	if code := waitWorkspaceCheck(t, h.cfg.Port); code != http.StatusOK {
-		t.Errorf("workspace check = %d, want 200", code)
 	}
 	// ax-server repeats the push on every resume.
 	if code := pushYAML(t, h.cfg.Port, v1alpha1.RunnerTaskPath, body); code != http.StatusOK {
@@ -519,11 +497,8 @@ func TestRun_AwaitPushSetsUpPushedWorkspace(t *testing.T) {
 	waitHealthy(t, h.cfg.Port)
 
 	body := "metadata: {atespace: default, name: code, uid: w1}\nspec:\n  setup:\n    files: [{path: hello.txt, content: hi}]\n    commands: ['echo \"$GIT_SSL_CAINFO|$GIT_ASKPASS|$AX_WORKSPACE\" > env.txt']\n"
-	if code := pushYAML(t, h.cfg.Port, v1alpha1.RunnerSetupPath, body); code != http.StatusAccepted {
-		t.Fatalf("setup push = %d, want 202", code)
-	}
-	if code := waitWorkspaceCheck(t, h.cfg.Port); code != http.StatusOK {
-		t.Fatalf("workspace check = %d, want 200", code)
+	if code := pushYAML(t, h.cfg.Port, v1alpha1.RunnerSetupPath, body); code != http.StatusOK {
+		t.Fatalf("setup push = %d, want 200", code)
 	}
 	if got, _ := os.ReadFile(filepath.Join(h.wsPath, "hello.txt")); string(got) != "hi" {
 		t.Errorf("hello.txt = %q, want the pushed workspace's file", got)
@@ -541,10 +516,7 @@ func TestRun_AwaitPushReportsSetupFailure(t *testing.T) {
 	waitHealthy(t, h.cfg.Port)
 
 	body := "metadata: {atespace: default, name: code, uid: w1}\nspec:\n  setup:\n    commands: ['exit 7']\n"
-	if code := pushYAML(t, h.cfg.Port, v1alpha1.RunnerSetupPath, body); code != http.StatusAccepted {
-		t.Fatalf("setup push = %d, want 202", code)
-	}
-	if code := waitWorkspaceCheck(t, h.cfg.Port); code != http.StatusInternalServerError {
-		t.Fatalf("workspace check = %d, want 500", code)
+	if code := pushYAML(t, h.cfg.Port, v1alpha1.RunnerSetupPath, body); code != http.StatusInternalServerError {
+		t.Fatalf("setup push = %d, want 500", code)
 	}
 }
