@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Package defaultagent serves ax.v1alpha1.AgentService by running uniharness in
+// a per-session AX Task (session-<uuid>).
 package defaultagent
 
 import (
@@ -242,6 +244,13 @@ func newRouterDialer(routerURL string, tlsCfg *tls.Config) ActorDialer {
 		}
 		return v1alpha1.NewAgentServiceClient(conn), func() { _ = conn.Close() }, nil
 	}
+}
+
+func atespaceOrDefault(atespace string) string {
+	if atespace == "" {
+		return v1alpha1.DefaultAtespace
+	}
+	return atespace
 }
 
 func sessionKey(atespace, id string) string {

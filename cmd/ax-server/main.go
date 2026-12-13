@@ -165,28 +165,19 @@ func main() {
 		Locker:           backend,
 		WorkspaceManager: workspaces,
 	})
-	if uniharnessImage != "" {
-		agents := defaultagent.NewUniharnessServer(backend, srv, defaultagent.UniharnessOptions{
-			Image:              uniharnessImage,
-			RouterURL:          routerURL,
-			RouterTLS:          controller.RouterTLSConfig(),
-			IdleSuspendTimeout: sessionIdleTimeout,
-		})
-		defer agents.Close()
-		v1alpha1.RegisterAgentServiceServer(srv.GRPCServer(), agents)
-		recoverCtx, recoverCancel := context.WithTimeout(context.Background(), time.Minute)
-		if err := agents.Recover(recoverCtx); err != nil {
-			slog.Warn("recovering uniharness sessions", "error", err)
-		}
-		recoverCancel()
-	} else {
-		agents, err := defaultagent.NewServer(backend)
-		if err != nil {
-			slog.Error("initializing default agent", "error", err)
-			os.Exit(1)
-		}
-		v1alpha1.RegisterAgentServiceServer(srv.GRPCServer(), agents)
+	agents := defaultagent.NewUniharnessServer(backend, srv, defaultagent.UniharnessOptions{
+		Image:              uniharnessImage,
+		RouterURL:          routerURL,
+		RouterTLS:          controller.RouterTLSConfig(),
+		IdleSuspendTimeout: sessionIdleTimeout,
+	})
+	defer agents.Close()
+	v1alpha1.RegisterAgentServiceServer(srv.GRPCServer(), agents)
+	recoverCtx, recoverCancel := context.WithTimeout(context.Background(), time.Minute)
+	if err := agents.Recover(recoverCtx); err != nil {
+		slog.Warn("recovering uniharness sessions", "error", err)
 	}
+	recoverCancel()
 
 	httpServer := &http.Server{
 		Addr:    listenAddr,
