@@ -44,8 +44,8 @@ import (
 )
 
 const (
-	// uniharnessBinary is the ax-uniharness server path inside Dockerfile.uniharness.
-	uniharnessBinary = "/usr/local/bin/ax-uniharness"
+	// uniharnessBinary is the ax-server binary path inside Dockerfile.uniharness.
+	uniharnessBinary = "/usr/local/bin/ax-server"
 	// sessionTaskPrefix prefixes every per-session Task name.
 	sessionTaskPrefix = "session-"
 	// defaultAgentName is the harness used when CreateSessionRequest.agent is empty.
@@ -317,6 +317,7 @@ func (s *UniharnessServer) CreateSession(ctx context.Context, req *v1alpha1.Crea
 	taskName := SessionTaskName(id)
 	cmd := []string{
 		uniharnessBinary,
+		"uniharness",
 		"-addr", metadata.DefaultAgentServiceAddr,
 		"-agent", profile.name,
 		"-disallow-ui",

@@ -112,7 +112,7 @@ push-uniharness: check-image-repo
 		echo "error: neither podman nor docker found in PATH (or set CONTAINER_CLI)"; exit 1; \
 	fi
 	@mkdir -p bin/linux_$(IMAGE_ARCH)
-	GOOS=linux GOARCH=$(IMAGE_ARCH) CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/linux_$(IMAGE_ARCH)/ax-uniharness ./cmd/ax-uniharness
+	GOOS=linux GOARCH=$(IMAGE_ARCH) CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/linux_$(IMAGE_ARCH)/ax-server ./cmd/ax-server
 	$(CONTAINER_CLI) build --platform linux/$(IMAGE_ARCH) --build-arg TARGETARCH=$(IMAGE_ARCH) -t $(AX_UNIHARNESS_BUILD_IMAGE) -f Dockerfile.uniharness .
 	$(call push_image,$(AX_UNIHARNESS_BUILD_IMAGE),ax-uniharness)
 	@echo "==> Pushed digest: $(AX_UNIHARNESS_BUILD_IMAGE)@$$(cat bin/ax-uniharness.digest)"

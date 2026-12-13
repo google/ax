@@ -39,7 +39,7 @@ RUN set -eux; \
       npm cache clean --force; \
     fi
 
-COPY bin/linux_${TARGETARCH:-amd64}/ax-uniharness /usr/local/bin/ax-uniharness
+COPY bin/linux_${TARGETARCH:-amd64}/ax-server /usr/local/bin/ax-server
 
 # Run as a non-root user (Claude Code also requires non-root for bypass mode).
 RUN useradd -m -s /bin/bash uniharness \
@@ -58,4 +58,4 @@ WORKDIR /workspace
 
 EXPOSE 7777
 
-ENTRYPOINT ["/usr/local/bin/ax-uniharness", "-addr", "127.0.0.1:7777"]
+ENTRYPOINT ["/usr/local/bin/ax-server", "uniharness", "-addr", "127.0.0.1:7777"]

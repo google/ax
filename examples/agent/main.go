@@ -121,10 +121,10 @@ func send(ctx context.Context, client v1alpha1.AgentServiceClient, atespace, ses
 		case *v1alpha1.Event_Output:
 			fmt.Print(t.Output.GetText())
 		case *v1alpha1.Event_ToolUse:
-			fmt.Fprintf(os.Stderr, "\n🔧 %s: %s\n", t.ToolUse.GetTool(), t.ToolUse.GetText())
+			fmt.Fprintf(os.Stderr, "\n[🔧 tool] %s: %s\n", t.ToolUse.GetTool(), t.ToolUse.GetText())
 		case *v1alpha1.Event_PermissionRequest:
 			req := t.PermissionRequest.GetRequest()
-			fmt.Fprintf(os.Stderr, "✅ %s: %s\n", req.GetTool(), req.GetTitle())
+			fmt.Fprintf(os.Stderr, "[✅ approval] %s: %s\n", req.GetTool(), req.GetTitle())
 			if _, err := client.AnswerPermission(ctx, &v1alpha1.AnswerPermissionRequest{
 				Atespace:  atespace,
 				SessionId: sessionID,

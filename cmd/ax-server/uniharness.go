@@ -12,8 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Command ax-uniharness runs the uniharness server: an ax.v1alpha1.AgentService
-// gRPC API in front of a coding agent CLI (Antigravity, Claude Code or Codex).
 package main
 
 import (
@@ -38,27 +36,23 @@ import (
 	"google.golang.org/grpc/credentials"
 )
 
-func main() {
-	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "uniharness:", err)
-		os.Exit(1)
-	}
-}
-
-func run() error {
+func runUniharness(args []string) error {
+	fs := flag.NewFlagSet("uniharness", flag.ExitOnError)
 	var (
-		addr             = flag.String("addr", "127.0.0.1:7777", "listen address; the API has no authentication, so keep it on loopback")
-		agentName        = flag.String("agent", "agy", "default agent for gRPC AgentService sessions: agy, claude or codex")
-		allowBypass      = flag.Bool("allow-bypass", false, `allow sessions with PERMISSION_MODE_BYPASS (agent runs tools without approval)`)
-		agentIdleTimeout = flag.Duration("agent-idle-timeout", 10*time.Minute, "stop a session's agent process after it has been idle this long (it restarts on the next input)")
-		runTimeout       = flag.Duration("run-timeout", 30*time.Minute, "maximum time an agent may spend on one run (input or compaction)")
-		configDir        = flag.String("config-dir", "", `directory where uniharness keeps its files, such as sessions (default "~/.uniharness"; "none" keeps everything in memory)`)
-		tlsCert          = flag.String("tls-cert", "", "TLS certificate file")
-		tlsKey           = flag.String("tls-key", "", "TLS key file")
-		workDir          = flag.String("workdir", "", "directory the agent works in (default: current directory)")
-		disallowUI       = flag.Bool("disallow-ui", false, "do not serve the web UI under /ui/")
+		addr             = fs.String("addr", "127.0.0.1:7777", "listen address; the API has no authentication, so keep it on loopback")
+		agentName        = fs.String("agent", "agy", "default agent for gRPC AgentService sessions: agy, claude or codex")
+		allowBypass      = fs.Bool("allow-bypass", false, `allow sessions with PERMISSION_MODE_BYPASS (agent runs tools without approval)`)
+		agentIdleTimeout = fs.Duration("agent-idle-timeout", 10*time.Minute, "stop a session's agent process after it has been idle this long (it restarts on the next input)")
+		runTimeout       = fs.Duration("run-timeout", 30*time.Minute, "maximum time an agent may spend on one run (input or compaction)")
+		configDir        = fs.String("config-dir", "", `directory where uniharness keeps its files, such as sessions (default "~/.uniharness"; "none" keeps everything in memory)`)
+		tlsCert          = fs.String("tls-cert", "", "TLS certificate file")
+		tlsKey           = fs.String("tls-key", "", "TLS key file")
+		workDir          = fs.String("workdir", "", "directory the agent works in (default: current directory)")
+		disallowUI       = fs.Bool("disallow-ui", false, "do not serve the web UI under /ui/")
 	)
-	flag.Parse()
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(log)
