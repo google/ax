@@ -43,6 +43,7 @@ done
 
 sed -e "s|\${AX_SERVER_IMAGE}|${AX_SERVER_IMAGE}|g" \
   -e "s|\${AX_RUNNER_VOLUME_IMAGE}|${AX_RUNNER_VOLUME_REF}|g" \
+  -e "s|\${AX_UNIHARNESS_IMAGE}|${AX_UNIHARNESS_IMAGE:-}|g" \
   "${ROOT}/deploy/ax-server.yaml" > "${OUT}/ax-server.yaml"
 cp "${ROOT}/deploy/postgres.yaml" "${OUT}/postgres.yaml"
 
