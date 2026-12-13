@@ -40,6 +40,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"time"
 
 	"github.com/google/ax/client"
 	"github.com/google/ax/pkg/apis/v1alpha1"
@@ -48,6 +49,7 @@ import (
 func main() {
 	var (
 		atespace  = flag.String("atespace", "default", "atespace of the session")
+		agent     = flag.String("agent", "", "agent harness to run (agy, claude, or codex; default: agy)")
 		gateway   = flag.String("gateway", "", "optional Gateway name for the session")
 		kubeCtx   = flag.String("context", "", "kubeconfig context (default: current context)")
 		serverURL = flag.String("server", "", "ax-server address, such as http://127.0.0.1:8080, instead of a port-forward")
@@ -65,7 +67,7 @@ func main() {
 	defer conn.Close()
 	agents := v1alpha1.NewAgentServiceClient(conn)
 
-	createReq := &v1alpha1.CreateSessionRequest{Atespace: *atespace}
+	createReq := &v1alpha1.CreateSessionRequest{Atespace: *atespace, Agent: *agent}
 	if *gateway != "" {
 		createReq.Gateway = &v1alpha1.GatewayRef{Name: *gateway}
 	}
@@ -73,8 +75,22 @@ func main() {
 	if err != nil {
 		log.Fatalf("creating session: %v", err)
 	}
-	c := &chat{client: agents, atespace: *atespace, sessionID: session.GetId()}
+	defer func() {
+		delCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		if _, err := agents.DeleteSession(delCtx, &v1alpha1.DeleteSessionRequest{
+			Atespace:  *atespace,
+			SessionId: session.GetId(),
+		}); err != nil {
+			log.Printf("deleting session %s: %v", session.GetId(), err)
+		}
+	}()
 	in := bufio.NewScanner(os.Stdin)
+	c := &chat{
+		client:    agents,
+		atespace:  *atespace,
+		sessionID: session.GetId(),
+	}
 	for {
 		fmt.Print("> ")
 		if !in.Scan() {
@@ -142,6 +158,19 @@ func (c *chat) send(ctx context.Context, msg string) error {
 		switch t := ev.GetType().(type) {
 		case *v1alpha1.Event_Output:
 			fmt.Print(t.Output.GetText())
+		case *v1alpha1.Event_ToolUse:
+			fmt.Fprintf(os.Stderr, "\n[tool] %s: %s\n", t.ToolUse.GetTool(), t.ToolUse.GetText())
+		case *v1alpha1.Event_PermissionRequest:
+			req := t.PermissionRequest.GetRequest()
+			fmt.Fprintf(os.Stderr, "[approve] %s: %s\n", req.GetTool(), req.GetTitle())
+			if _, err := c.client.AnswerPermission(ctx, &v1alpha1.AnswerPermissionRequest{
+				Atespace:  c.atespace,
+				SessionId: c.sessionID,
+				Id:        req.GetId(),
+				Decision:  v1alpha1.PermissionDecision_PERMISSION_DECISION_ALLOW,
+			}); err != nil {
+				return fmt.Errorf("answering permission %s: %w", req.GetId(), err)
+			}
 		case *v1alpha1.Event_State:
 			if t.State.GetState() == v1alpha1.SessionState_SESSION_STATE_IDLE {
 				fmt.Println()

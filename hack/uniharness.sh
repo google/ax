@@ -104,17 +104,7 @@ kubectl create secret generic gemini-api-secret \
   --dry-run=client -o yaml | kubectl apply -f -
 kubectl label secret gemini-api-secret ax.io/credential=true --overwrite
 
-tasks_before="$("${AX}" get tasks 2> /dev/null | awk 'NR>1 {print $1}' || true)"
-
 cleanup() {
-  local tasks_after task
-  tasks_after="$("${AX}" get tasks 2> /dev/null | awk 'NR>1 {print $1}' || true)"
-  for task in ${tasks_after}; do
-    if ! printf '%s\n' "${tasks_before}" | grep -Fxq "${task}"; then
-      log "Deleting demo session Task '${task}'..."
-      "${AX}" delete task "${task}" || true
-    fi
-  done
   log "Deleting Gateway '${GATEWAY_NAME}'..."
   "${AX}" delete gateway "${GATEWAY_NAME}" || true
 }
@@ -140,8 +130,12 @@ log "Talking to AgentService via examples/agent (-gateway ${GATEWAY_NAME})..."
 if [[ "${INTERACTIVE:-false}" == "true" ]]; then
   go run ./examples/agent -gateway "${GATEWAY_NAME}"
 else
-  printf 'What is the capital of France? Answer in one short sentence.\nAnd of Italy?\n\n' \
-    | go run ./examples/agent -gateway "${GATEWAY_NAME}"
+  cat <<'EOF' | go run ./examples/agent -gateway "${GATEWAY_NAME}"
+Create a Node.js script /workspace/fib.js that prints the first 10 Fibonacci numbers (comma-separated), run it with node, and tell me the output.
+Now update /workspace/fib.js to accept N as an optional CLI argument (default 10), add a unit test file /workspace/fib.test.js using node:test that tests N=10 and N=1, and run the tests with node --test.
+List the files in /workspace and summarize what you built in two short sentences.
+
+EOF
 fi
 
 log "Active session Tasks:"

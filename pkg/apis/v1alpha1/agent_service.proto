@@ -250,13 +250,16 @@ message PermissionResponseEvent {
 message CreateSessionRequest {
   // Atespace of the session. Defaults to "default".
   string atespace = 1;
+  // Agent harness to run for this session (agy, claude, or codex).
+  // Defaults to "agy".
+  string agent = 2;
   // ID of the new session. Must be a UUID. Empty generates one.
-  string session_id = 2;
+  string session_id = 3;
   // Gateway whose rules allow the session's external network traffic, in the
   // session's atespace.
   //
   // +k8s:optional
-  GatewayRef gateway = 3;
+  GatewayRef gateway = 4;
 }
 
 message SendRequest {

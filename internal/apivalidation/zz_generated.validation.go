@@ -230,6 +230,7 @@ func Validate_CreateSessionRequest(
 	obj, oldObj *v1alpha1.CreateSessionRequest) (errs field.ErrorList) {
 
 	// field v1alpha1.CreateSessionRequest.Atespace has no validation
+	// field v1alpha1.CreateSessionRequest.Agent has no validation
 	// field v1alpha1.CreateSessionRequest.SessionId has no validation
 
 	{ // field v1alpha1.CreateSessionRequest.Gateway

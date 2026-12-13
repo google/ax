@@ -33,7 +33,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -44,9 +43,8 @@ import (
 var Version = "0.1.0-dev"
 
 const (
-	defaultAtespace  = "default"
-	agentMetadataKey = "x-agent"
-	maxBodyBytes     = 2 << 20 // inputs are capped at 1 MiB; leave headroom for framing
+	defaultAtespace = "default"
+	maxBodyBytes    = 2 << 20 // inputs are capped at 1 MiB; leave headroom for framing
 )
 
 // Config configures the server.
@@ -129,15 +127,10 @@ func isGRPCContentType(ct string) bool {
 
 // ---- AgentService RPCs ------------------------------------------------------
 
-// CreateSession creates a new idle session. Callers may set the incoming gRPC
-// metadata header "x-agent" to choose a registered harness instead of the
-// server's default.
-func (s *Server) CreateSession(ctx context.Context, req *v1alpha1.CreateSessionRequest) (*v1alpha1.Session, error) {
-	agent, err := agentFromContext(ctx)
-	if err != nil {
-		return nil, err
-	}
-	pb, _, err := s.createSession(req, agent)
+// CreateSession creates a new idle session. Callers may set req.Agent to
+// choose a registered harness instead of the server's default.
+func (s *Server) CreateSession(_ context.Context, req *v1alpha1.CreateSessionRequest) (*v1alpha1.Session, error) {
+	pb, _, err := s.createSession(req, req.GetAgent())
 	return pb, err
 }
 
@@ -161,35 +154,10 @@ func (s *Server) createSession(req *v1alpha1.CreateSessionRequest, agent string)
 }
 
 // Send sends an input to an existing session and returns the session in
-// SESSION_STATE_RUNNING without waiting for the agent. Callers may set the
-// incoming gRPC metadata header "x-agent" to switch an idle session to another
-// registered harness.
-func (s *Server) Send(ctx context.Context, req *v1alpha1.SendRequest) (*v1alpha1.Session, error) {
-	agent, err := agentFromContext(ctx)
-	if err != nil {
-		return nil, err
-	}
-	pb, _, err := s.send(req, agent)
+// SESSION_STATE_RUNNING without waiting for the agent.
+func (s *Server) Send(_ context.Context, req *v1alpha1.SendRequest) (*v1alpha1.Session, error) {
+	pb, _, err := s.send(req, "")
 	return pb, err
-}
-
-func agentFromContext(ctx context.Context) (string, error) {
-	md, ok := metadata.FromIncomingContext(ctx)
-	if !ok {
-		return "", nil
-	}
-	vals := md.Get(agentMetadataKey)
-	if len(vals) == 0 {
-		return "", nil
-	}
-	if len(vals) > 1 {
-		return "", status.Error(codes.InvalidArgument, "x-agent metadata must appear at most once")
-	}
-	agent := strings.TrimSpace(vals[0])
-	if agent == "" {
-		return "", status.Error(codes.InvalidArgument, "x-agent metadata must not be blank")
-	}
-	return agent, nil
 }
 
 func (s *Server) send(req *v1alpha1.SendRequest, agent string) (*v1alpha1.Session, string, error) {

@@ -1170,13 +1170,16 @@ type CreateSessionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Atespace of the session. Defaults to "default".
 	Atespace string `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
+	// Agent harness to run for this session (agy, claude, or codex).
+	// Defaults to "agy".
+	Agent string `protobuf:"bytes,2,opt,name=agent,proto3" json:"agent,omitempty"`
 	// ID of the new session. Must be a UUID. Empty generates one.
-	SessionId string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	SessionId string `protobuf:"bytes,3,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	// Gateway whose rules allow the session's external network traffic, in the
 	// session's atespace.
 	//
 	// +k8s:optional
-	Gateway       *GatewayRef `protobuf:"bytes,3,opt,name=gateway,proto3" json:"gateway,omitempty"`
+	Gateway       *GatewayRef `protobuf:"bytes,4,opt,name=gateway,proto3" json:"gateway,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1214,6 +1217,13 @@ func (*CreateSessionRequest) Descriptor() ([]byte, []int) {
 func (x *CreateSessionRequest) GetAtespace() string {
 	if x != nil {
 		return x.Atespace
+	}
+	return ""
+}
+
+func (x *CreateSessionRequest) GetAgent() string {
+	if x != nil {
+		return x.Agent
 	}
 	return ""
 }
@@ -1814,12 +1824,13 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04tool\x18\x02 \x01(\tR\x04tool\x12;\n" +
 	"\bdecision\x18\x03 \x01(\x0e2\x1f.ax.v1alpha1.PermissionDecisionR\bdecision\x12\x18\n" +
-	"\amessage\x18\x04 \x01(\tR\amessage\"\x84\x01\n" +
+	"\amessage\x18\x04 \x01(\tR\amessage\"\x9a\x01\n" +
 	"\x14CreateSessionRequest\x12\x1a\n" +
-	"\batespace\x18\x01 \x01(\tR\batespace\x12\x1d\n" +
+	"\batespace\x18\x01 \x01(\tR\batespace\x12\x14\n" +
+	"\x05agent\x18\x02 \x01(\tR\x05agent\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x02 \x01(\tR\tsessionId\x121\n" +
-	"\agateway\x18\x03 \x01(\v2\x17.ax.v1alpha1.GatewayRefR\agateway\"\xbd\x01\n" +
+	"session_id\x18\x03 \x01(\tR\tsessionId\x121\n" +
+	"\agateway\x18\x04 \x01(\v2\x17.ax.v1alpha1.GatewayRefR\agateway\"\xbd\x01\n" +
 	"\vSendRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x1d\n" +
 	"\n" +

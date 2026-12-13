@@ -33,7 +33,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
@@ -676,7 +675,7 @@ func TestUIBridgeAndMetadataAgentSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Send via gRPC without x-agent stays on claude.
+	// Send via gRPC stays on claude and supports per-turn permission_mode.
 	if _, err := client.Send(ctx, &v1alpha1.SendRequest{SessionId: id, Input: &v1alpha1.InputEvent{Text: "next"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -685,23 +684,20 @@ func TestUIBridgeAndMetadataAgentSelection(t *testing.T) {
 		t.Fatalf("output = %q, want claude:ask:next", evs[2].GetOutput().GetText())
 	}
 
-	// Switch agent via x-agent and set per-turn permission_mode.
-	codexCtx := metadata.AppendToOutgoingContext(ctx, "x-agent", "codex")
-	if _, err := client.Send(codexCtx, &v1alpha1.SendRequest{
+	if _, err := client.Send(ctx, &v1alpha1.SendRequest{
 		SessionId:      id,
-		Input:          &v1alpha1.InputEvent{Text: "switched"},
+		Input:          &v1alpha1.InputEvent{Text: "edits"},
 		PermissionMode: v1alpha1.PermissionMode_PERMISSION_MODE_ACCEPT_EDITS,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	evs = recvUntil(t, stream, isIdle)
-	if !strings.HasPrefix(evs[2].GetOutput().GetText(), "codex:accept_edits:") {
-		t.Fatalf("switched output = %q, want codex:accept_edits prefix", evs[2].GetOutput().GetText())
+	if !strings.HasPrefix(evs[2].GetOutput().GetText(), "claude:accept_edits:") {
+		t.Fatalf("output = %q, want claude:accept_edits prefix", evs[2].GetOutput().GetText())
 	}
 
-	// CreateSession also honors x-agent and rejects blank, duplicate, and unknown values.
-	claudeCtx := metadata.AppendToOutgoingContext(ctx, "x-agent", "claude")
-	s2, err := client.CreateSession(claudeCtx, &v1alpha1.CreateSessionRequest{})
+	// CreateSession honors req.Agent and rejects unknown values.
+	s2, err := client.CreateSession(ctx, &v1alpha1.CreateSessionRequest{Agent: "claude"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -710,17 +706,12 @@ func TestUIBridgeAndMetadataAgentSelection(t *testing.T) {
 		t.Fatalf("s2 info = %d %v, want agent=claude", resp.StatusCode, info)
 	}
 
-	for name, md := range map[string]metadata.MD{
-		"blank":     metadata.Pairs("x-agent", " "),
-		"duplicate": metadata.Pairs("x-agent", "agy", "x-agent", "claude"),
-		"unknown":   metadata.Pairs("x-agent", "gpt"),
+	for name, agent := range map[string]string{
+		"blank":   " ",
+		"unknown": "gpt",
 	} {
-		callCtx := metadata.NewOutgoingContext(ctx, md)
-		if _, err := client.CreateSession(callCtx, &v1alpha1.CreateSessionRequest{}); status.Code(err) != codes.InvalidArgument {
-			t.Errorf("CreateSession x-agent %s = %v, want InvalidArgument", name, err)
-		}
-		if _, err := client.Send(callCtx, &v1alpha1.SendRequest{SessionId: id, Input: &v1alpha1.InputEvent{Text: "hi"}}); status.Code(err) != codes.InvalidArgument {
-			t.Errorf("Send x-agent %s = %v, want InvalidArgument", name, err)
+		if _, err := client.CreateSession(ctx, &v1alpha1.CreateSessionRequest{Agent: agent}); status.Code(err) != codes.InvalidArgument {
+			t.Errorf("CreateSession agent %s = %v, want InvalidArgument", name, err)
 		}
 	}
 }

@@ -48,12 +48,8 @@ const (
 	uniharnessBinary = "/usr/local/bin/ax-uniharness"
 	// sessionTaskPrefix prefixes every per-session Task name.
 	sessionTaskPrefix = "session-"
-	// defaultUniharnessGatewayName is the egress Gateway auto-created in an
-	// atespace when no explicit Gateway is configured for uniharness Tasks.
-	defaultUniharnessGatewayName = "uniharness-gemini"
-	// defaultIdleSuspendTimeout is how long an idle session's Task stays awake
-	// before AgentService suspends it to free worker capacity.
-	defaultIdleSuspendTimeout = time.Minute
+	// defaultAgentName is the harness used when CreateSessionRequest.agent is empty.
+	defaultAgentName = "agy"
 	// defaultStartupTimeout bounds how long Send waits for uniharness inside a
 	// newly resumed Task to begin accepting AgentService RPCs.
 	defaultStartupTimeout = 15 * time.Second
@@ -61,6 +57,48 @@ const (
 	// updates written by another ax-server replica.
 	defaultEventPollInterval = time.Second
 )
+
+type agentProfile struct {
+	name        string
+	envVar      string
+	gatewayName string
+	hostname    string
+	header      string
+	prefix      string
+	secretName  string
+	secretKey   string
+}
+
+var supportedAgents = map[string]agentProfile{
+	"agy": {
+		name:        "agy",
+		envVar:      "GEMINI_API_KEY",
+		gatewayName: "uniharness-gemini",
+		hostname:    "generativelanguage.googleapis.com",
+		header:      "x-goog-api-key",
+		secretName:  model.DefaultSecretName,
+		secretKey:   model.DefaultSecretKey,
+	},
+	"claude": {
+		name:        "claude",
+		envVar:      "ANTHROPIC_API_KEY",
+		gatewayName: "uniharness-anthropic",
+		hostname:    "api.anthropic.com",
+		header:      "x-api-key",
+		secretName:  "anthropic-api-secret",
+		secretKey:   "ANTHROPIC_API_KEY",
+	},
+	"codex": {
+		name:        "codex",
+		envVar:      "OPENAI_API_KEY",
+		gatewayName: "uniharness-openai",
+		hostname:    "api.openai.com",
+		header:      "Authorization",
+		prefix:      "Bearer ",
+		secretName:  "openai-api-secret",
+		secretKey:   "OPENAI_API_KEY",
+	},
+}
 
 // TaskLifecycle is the subset of ax-server's Task and Gateway RPCs that
 // UniharnessServer uses to create, resume, suspend, and delete per-session Tasks.
@@ -90,10 +128,6 @@ type UniharnessOptions struct {
 	// DialActor overrides how UniharnessServer connects to a session's Task
 	// actor (used in unit tests).
 	DialActor ActorDialer
-	// IdleSuspendTimeout is how long an idle session's Task stays running
-	// before it is suspended. Zero uses defaultIdleSuspendTimeout; negative
-	// disables automatic idle suspension.
-	IdleSuspendTimeout time.Duration
 	// StartupTimeout bounds how long Send waits for uniharness inside a resumed
 	// Task to accept its first RPC.
 	StartupTimeout time.Duration
@@ -109,17 +143,15 @@ type UniharnessOptions struct {
 type UniharnessServer struct {
 	v1alpha1.UnimplementedAgentServiceServer
 
-	store              store.Store
-	tasks              TaskLifecycle
-	image              string
-	dial               ActorDialer
-	idleSuspendTimeout time.Duration
-	startupTimeout     time.Duration
-	pollInterval       time.Duration
+	store          store.Store
+	tasks          TaskLifecycle
+	image          string
+	dial           ActorDialer
+	startupTimeout time.Duration
+	pollInterval   time.Duration
 
 	mu          sync.Mutex
 	watchers    map[string]context.CancelFunc
-	idleTimers  map[string]*time.Timer
 	subscribers map[string]map[chan struct{}]struct{}
 	wg          sync.WaitGroup
 }
@@ -136,10 +168,6 @@ func NewUniharnessServer(s store.Store, tasks TaskLifecycle, opts UniharnessOpti
 	if dial == nil {
 		dial = newRouterDialer(opts.RouterURL, opts.RouterTLS)
 	}
-	idleTimeout := opts.IdleSuspendTimeout
-	if idleTimeout == 0 {
-		idleTimeout = defaultIdleSuspendTimeout
-	}
 	startupTimeout := opts.StartupTimeout
 	if startupTimeout <= 0 {
 		startupTimeout = defaultStartupTimeout
@@ -149,38 +177,31 @@ func NewUniharnessServer(s store.Store, tasks TaskLifecycle, opts UniharnessOpti
 		pollInterval = defaultEventPollInterval
 	}
 	return &UniharnessServer{
-		store:              s,
-		tasks:              tasks,
-		image:              opts.Image,
-		dial:               dial,
-		idleSuspendTimeout: idleTimeout,
-		startupTimeout:     startupTimeout,
-		pollInterval:       pollInterval,
-		watchers:           make(map[string]context.CancelFunc),
-		idleTimers:         make(map[string]*time.Timer),
-		subscribers:        make(map[string]map[chan struct{}]struct{}),
+		store:          s,
+		tasks:          tasks,
+		image:          opts.Image,
+		dial:           dial,
+		startupTimeout: startupTimeout,
+		pollInterval:   pollInterval,
+		watchers:       make(map[string]context.CancelFunc),
+		subscribers:    make(map[string]map[chan struct{}]struct{}),
 	}
 }
 
-// Close cancels all background session watchers and idle-suspend timers and
-// waits for them to exit.
+// Close cancels all background session watchers and waits for them to exit.
 func (s *UniharnessServer) Close() {
 	s.mu.Lock()
 	for k, cancel := range s.watchers {
 		cancel()
 		delete(s.watchers, k)
 	}
-	for k, timer := range s.idleTimers {
-		timer.Stop()
-		delete(s.idleTimers, k)
-	}
 	s.mu.Unlock()
 	s.wg.Wait()
 }
 
 // Recover scans existing session Tasks after an ax-server restart, re-attaching
-// event watchers to sessions left RUNNING and scheduling idle suspension for
-// idle sessions whose Tasks are still running.
+// event watchers to sessions left RUNNING and suspending idle sessions whose
+// Tasks are still running.
 func (s *UniharnessServer) Recover(ctx context.Context) error {
 	tasks, err := s.store.ListTasks(ctx, "*", 0, 0)
 	if err != nil {
@@ -205,7 +226,7 @@ func (s *UniharnessServer) Recover(ctx context.Context) error {
 			s.ensureWatcher(atespace, sessionID)
 		case v1alpha1.SessionState_SESSION_STATE_IDLE:
 			if t.GetStatus().GetState() == v1alpha1.TaskState_TASK_STATE_RUNNING {
-				s.scheduleIdleSuspend(atespace, sessionID)
+				s.suspendTask(atespace, sessionID)
 			}
 		}
 	}
@@ -263,6 +284,14 @@ func (s *UniharnessServer) CreateSession(ctx context.Context, req *v1alpha1.Crea
 	if s.image == "" {
 		return nil, status.Error(codes.FailedPrecondition, "uniharness image is not configured")
 	}
+	agentName := req.GetAgent()
+	if agentName == "" {
+		agentName = defaultAgentName
+	}
+	profile, ok := supportedAgents[agentName]
+	if !ok {
+		return nil, status.Errorf(codes.InvalidArgument, "agent: unsupported agent %q (want agy, claude, or codex)", agentName)
+	}
 	id := req.GetSessionId()
 	if id == "" {
 		id = uuid.NewString()
@@ -289,6 +318,7 @@ func (s *UniharnessServer) CreateSession(ctx context.Context, req *v1alpha1.Crea
 	cmd := []string{
 		uniharnessBinary,
 		"-addr", metadata.DefaultAgentServiceAddr,
+		"-agent", profile.name,
 		"-disallow-ui",
 		"-config-dir", "/workspace/.uniharness",
 		"-workdir", "/workspace",
@@ -301,11 +331,11 @@ func (s *UniharnessServer) CreateSession(ctx context.Context, req *v1alpha1.Crea
 		}
 		gwRef = req.GetGateway()
 	} else {
-		if err := s.ensureDefaultGateway(ctx, atespace); err != nil {
+		if err := s.ensureDefaultGateway(ctx, atespace, profile); err != nil {
 			_ = s.store.DeleteSession(context.WithoutCancel(ctx), atespace, id)
 			return nil, err
 		}
-		gwRef = &v1alpha1.GatewayRef{Name: defaultUniharnessGatewayName}
+		gwRef = &v1alpha1.GatewayRef{Name: profile.gatewayName}
 	}
 	task := &v1alpha1.Task{
 		ApiVersion: v1alpha1.APIVersion,
@@ -319,10 +349,11 @@ func (s *UniharnessServer) CreateSession(ctx context.Context, req *v1alpha1.Crea
 			Commands: cmd,
 			Gateway:  gwRef,
 			Env: []*v1alpha1.EnvVar{
-				// The egress Gateway replaces x-goog-api-key with the real
+				// The egress Gateway replaces the API key header with the real
 				// Secret outside the sandbox; the placeholder enables API-key
-				// auth in agy without exposing credentials inside the sandbox.
-				{Name: "GEMINI_API_KEY", Value: "placeholder"},
+				// auth in the harness without exposing credentials inside the
+				// sandbox.
+				{Name: profile.envVar, Value: "placeholder"},
 			},
 			SessionId: id,
 		},
@@ -334,8 +365,8 @@ func (s *UniharnessServer) CreateSession(ctx context.Context, req *v1alpha1.Crea
 	return rec.Session, nil
 }
 
-func (s *UniharnessServer) ensureDefaultGateway(ctx context.Context, atespace string) error {
-	_, err := s.tasks.GetGateway(ctx, &v1alpha1.GetGatewayRequest{Atespace: atespace, Name: defaultUniharnessGatewayName})
+func (s *UniharnessServer) ensureDefaultGateway(ctx context.Context, atespace string, profile agentProfile) error {
+	_, err := s.tasks.GetGateway(ctx, &v1alpha1.GetGatewayRequest{Atespace: atespace, Name: profile.gatewayName})
 	if err == nil {
 		return nil
 	}
@@ -346,19 +377,20 @@ func (s *UniharnessServer) ensureDefaultGateway(ctx context.Context, atespace st
 		ApiVersion: v1alpha1.APIVersion,
 		Kind:       v1alpha1.KindGateway,
 		Metadata: &v1alpha1.ObjectMeta{
-			Name:     defaultUniharnessGatewayName,
+			Name:     profile.gatewayName,
 			Atespace: atespace,
 		},
 		Spec: &v1alpha1.GatewaySpec{
 			Egress: []*ateapipb.EgressRule{
 				{
 					Https: &ateapipb.HttpsRule{
-						Hostnames: []string{"generativelanguage.googleapis.com"},
+						Hostnames: []string{profile.hostname},
 						Effects: &ateapipb.HttpRuleEffects{
 							ReplaceHeaders: []*ateapipb.CredentialHeader{
 								{
-									Header:        "x-goog-api-key",
-									CredentialUri: fmt.Sprintf("ate-secret://k8s.io/default/%s/%s/%s", atespace, model.DefaultSecretName, model.DefaultSecretKey),
+									Header:        profile.header,
+									Prefix:        profile.prefix,
+									CredentialUri: fmt.Sprintf("ate-secret://k8s.io/default/%s/%s/%s", atespace, profile.secretName, profile.secretKey),
 								},
 							},
 						},
@@ -398,8 +430,6 @@ func (s *UniharnessServer) Send(ctx context.Context, req *v1alpha1.SendRequest) 
 		return nil, status.Errorf(codes.FailedPrecondition, "session %q is already running", id)
 	}
 
-	s.cancelIdleSuspend(atespace, id)
-
 	taskName := SessionTaskName(id)
 	if _, err := s.tasks.ResumeTask(ctx, &v1alpha1.ResumeTaskRequest{Atespace: atespace, Name: taskName}); err != nil {
 		return nil, fmt.Errorf("resuming task for session %s: %w", id, err)
@@ -416,9 +446,7 @@ func (s *UniharnessServer) Send(ctx context.Context, req *v1alpha1.SendRequest) 
 		return nil, err
 	}
 
-	// Forward Send (preserving incoming metadata such as x-agent if present).
-	fwdCtx := forwardIncomingAgentMetadata(ctx)
-	sess, err := client.Send(fwdCtx, &v1alpha1.SendRequest{
+	sess, err := client.Send(ctx, &v1alpha1.SendRequest{
 		Atespace:       atespace,
 		SessionId:      id,
 		Input:          req.GetInput(),
@@ -458,17 +486,6 @@ func (s *UniharnessServer) ensureRemoteSession(ctx context.Context, client v1alp
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
-}
-
-func forwardIncomingAgentMetadata(ctx context.Context) context.Context {
-	md, ok := gmetadata.FromIncomingContext(ctx)
-	if !ok {
-		return ctx
-	}
-	if vals := md.Get("x-agent"); len(vals) > 0 {
-		return gmetadata.AppendToOutgoingContext(ctx, "x-agent", vals[0])
-	}
-	return ctx
 }
 
 // GetSession implements v1alpha1.AgentServiceServer.
@@ -604,7 +621,6 @@ func (s *UniharnessServer) CompactSession(ctx context.Context, req *v1alpha1.Com
 		}
 		return nil, status.Errorf(codes.Internal, "getting session: %v", err)
 	}
-	s.cancelIdleSuspend(atespace, id)
 	taskName := SessionTaskName(id)
 	if _, err := s.tasks.ResumeTask(ctx, &v1alpha1.ResumeTaskRequest{Atespace: atespace, Name: taskName}); err != nil {
 		return nil, fmt.Errorf("resuming task for compaction: %w", err)
@@ -618,13 +634,13 @@ func (s *UniharnessServer) CompactSession(ctx context.Context, req *v1alpha1.Com
 		return nil, err
 	}
 	resp, err := client.CompactSession(ctx, &v1alpha1.CompactSessionRequest{Atespace: atespace, SessionId: id})
-	s.scheduleIdleSuspend(atespace, id)
+	s.suspendTask(atespace, id)
 	return resp, err
 }
 
-// DeleteSession implements v1alpha1.AgentServiceServer. It stops any watcher
-// and idle timer, closes the session in uniharness, deletes the backing Task,
-// and removes the session from the store.
+// DeleteSession implements v1alpha1.AgentServiceServer. It stops any watcher,
+// closes the session in uniharness, deletes the backing Task, and removes the
+// session from the store.
 func (s *UniharnessServer) DeleteSession(ctx context.Context, req *v1alpha1.DeleteSessionRequest) (*emptypb.Empty, error) {
 	id := req.GetSessionId()
 	if id == "" {
@@ -639,16 +655,17 @@ func (s *UniharnessServer) DeleteSession(ctx context.Context, req *v1alpha1.Dele
 		return nil, status.Errorf(codes.Internal, "getting session: %v", err)
 	}
 
-	s.cancelIdleSuspend(atespace, id)
 	s.stopWatcher(atespace, id)
 
 	taskName := SessionTaskName(id)
-	notifyCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	if client, closeFn, err := s.dial(notifyCtx, atespace, taskName); err == nil {
-		_, _ = client.DeleteSession(notifyCtx, &v1alpha1.DeleteSessionRequest{Atespace: atespace, SessionId: id})
-		closeFn()
+	if rec.Session.GetState() == v1alpha1.SessionState_SESSION_STATE_RUNNING {
+		notifyCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		if client, closeFn, err := s.dial(notifyCtx, atespace, taskName); err == nil {
+			_, _ = client.DeleteSession(notifyCtx, &v1alpha1.DeleteSessionRequest{Atespace: atespace, SessionId: id})
+			closeFn()
+		}
+		cancel()
 	}
-	cancel()
 
 	// Publish CLOSED before deleting so active StreamEvents clients terminate cleanly.
 	now := timestamppb.Now()
@@ -747,59 +764,32 @@ func (s *UniharnessServer) watchSession(ctx context.Context, atespace, id string
 			becameIdle = st.GetState() == v1alpha1.SessionState_SESSION_STATE_IDLE
 			closed = st.GetState() == v1alpha1.SessionState_SESSION_STATE_CLOSED
 		}
+		if becameIdle {
+			// Suspend the backing Task before publishing IDLE so a client
+			// sending the next turn immediately does not race ResumeTask
+			// against SuspendTask.
+			s.suspendTask(atespace, id)
+		}
 		if err := s.store.UpdateSession(ctx, rec, []*v1alpha1.Event{ev}, nil); err != nil {
 			slog.Warn("persisting uniharness event", "atespace", atespace, "session", id, "seq", ev.GetSeq(), "error", err)
 			continue
 		}
 		s.notifySubscribers(atespace, id)
-		if becameIdle {
-			s.scheduleIdleSuspend(atespace, id)
-			return
-		}
-		if closed {
+		if becameIdle || closed {
 			return
 		}
 	}
 }
 
-func (s *UniharnessServer) scheduleIdleSuspend(atespace, id string) {
-	if s.idleSuspendTimeout < 0 {
-		return
+func (s *UniharnessServer) suspendTask(atespace, id string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if _, err := s.tasks.SuspendTask(ctx, &v1alpha1.SuspendTaskRequest{
+		Atespace: atespace,
+		Name:     SessionTaskName(id),
+	}); err != nil && status.Code(err) != codes.NotFound {
+		slog.Warn("suspending idle session task", "atespace", atespace, "session", id, "error", err)
 	}
-	key := sessionKey(atespace, id)
-	s.mu.Lock()
-	if prev, ok := s.idleTimers[key]; ok {
-		prev.Stop()
-	}
-	s.idleTimers[key] = time.AfterFunc(s.idleSuspendTimeout, func() {
-		s.mu.Lock()
-		delete(s.idleTimers, key)
-		s.mu.Unlock()
-
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		rec, err := s.store.GetSession(ctx, atespace, id)
-		if err != nil || rec.Session.GetState() != v1alpha1.SessionState_SESSION_STATE_IDLE {
-			return
-		}
-		if _, err := s.tasks.SuspendTask(ctx, &v1alpha1.SuspendTaskRequest{
-			Atespace: atespace,
-			Name:     SessionTaskName(id),
-		}); err != nil && status.Code(err) != codes.NotFound {
-			slog.Warn("suspending idle session task", "atespace", atespace, "session", id, "error", err)
-		}
-	})
-	s.mu.Unlock()
-}
-
-func (s *UniharnessServer) cancelIdleSuspend(atespace, id string) {
-	key := sessionKey(atespace, id)
-	s.mu.Lock()
-	if timer, ok := s.idleTimers[key]; ok {
-		timer.Stop()
-		delete(s.idleTimers, key)
-	}
-	s.mu.Unlock()
 }
 
 func (s *UniharnessServer) subscribe(atespace, id string) (<-chan struct{}, func()) {

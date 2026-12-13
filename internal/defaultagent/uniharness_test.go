@@ -146,9 +146,8 @@ func TestUniharnessServer_Lifecycle(t *testing.T) {
 	st := memory.NewStore()
 	tasks := newFakeTaskLifecycle()
 	srv := NewUniharnessServer(st, tasks, UniharnessOptions{
-		Image:              "localhost:5001/uniharness@sha256:0000000000000000000000000000000000000000000000000000000000000000",
-		IdleSuspendTimeout: 100 * time.Millisecond,
-		PollInterval:       20 * time.Millisecond,
+		Image:        "localhost:5001/uniharness@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+		PollInterval: 20 * time.Millisecond,
 		DialActor: func(_ context.Context, _, _ string) (v1alpha1.AgentServiceClient, func(), error) {
 			conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 			if err != nil {
@@ -173,7 +172,7 @@ func TestUniharnessServer_Lifecycle(t *testing.T) {
 	if got := tasks.tasks[taskKey].GetSpec().GetGateway().GetName(); got != "custom-gw" {
 		t.Fatalf("task gateway = %q, want custom-gw", got)
 	}
-	if tasks.gateways["default/"+defaultUniharnessGatewayName] != nil {
+	if tasks.gateways["default/"+supportedAgents[defaultAgentName].gatewayName] != nil {
 		t.Fatalf("did not expect default gateway to be created when CreateSession specifies gateway")
 	}
 	if tasks.resumed[taskKey] != 0 {
@@ -230,8 +229,64 @@ func TestUniharnessServer_Lifecycle(t *testing.T) {
 	if tasks.deleted[taskKey] != 1 {
 		t.Errorf("deleted = %d, want 1", tasks.deleted[taskKey])
 	}
+	if tasks.tasks[taskKey] != nil {
+		t.Errorf("expected task %s to be deleted", taskKey)
+	}
 	if _, err := srv.GetSession(ctx, &v1alpha1.GetSessionRequest{SessionId: sess.GetId()}); status.Code(err) != codes.NotFound {
 		t.Errorf("GetSession after delete = %v, want NotFound", err)
+	}
+}
+
+func TestUniharnessServer_Agents(t *testing.T) {
+	st := memory.NewStore()
+	tasks := newFakeTaskLifecycle()
+	srv := NewUniharnessServer(st, tasks, UniharnessOptions{
+		Image: "localhost:5001/uniharness@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+	})
+	defer srv.Close()
+
+	ctx := context.Background()
+	cases := []struct {
+		reqAgent    string
+		wantAgent   string
+		wantEnv     string
+		wantGateway string
+	}{
+		{reqAgent: "", wantAgent: "agy", wantEnv: "GEMINI_API_KEY", wantGateway: "uniharness-gemini"},
+		{reqAgent: "agy", wantAgent: "agy", wantEnv: "GEMINI_API_KEY", wantGateway: "uniharness-gemini"},
+		{reqAgent: "claude", wantAgent: "claude", wantEnv: "ANTHROPIC_API_KEY", wantGateway: "uniharness-anthropic"},
+		{reqAgent: "codex", wantAgent: "codex", wantEnv: "OPENAI_API_KEY", wantGateway: "uniharness-openai"},
+	}
+	for _, tc := range cases {
+		sess, err := srv.CreateSession(ctx, &v1alpha1.CreateSessionRequest{Agent: tc.reqAgent})
+		if err != nil {
+			t.Fatalf("CreateSession(agent=%q): %v", tc.reqAgent, err)
+		}
+		taskKey := "default/" + SessionTaskName(sess.GetId())
+		task := tasks.tasks[taskKey]
+		if task == nil {
+			t.Fatalf("agent=%q: task not created", tc.reqAgent)
+		}
+		if got := task.GetSpec().GetGateway().GetName(); got != tc.wantGateway {
+			t.Errorf("agent=%q: gateway = %q, want %q", tc.reqAgent, got, tc.wantGateway)
+		}
+		if len(task.GetSpec().GetEnv()) != 1 || task.GetSpec().GetEnv()[0].GetName() != tc.wantEnv {
+			t.Errorf("agent=%q: env = %v, want %s", tc.reqAgent, task.GetSpec().GetEnv(), tc.wantEnv)
+		}
+		var sawAgentFlag bool
+		cmds := task.GetSpec().GetCommands()
+		for i := 0; i+1 < len(cmds); i++ {
+			if cmds[i] == "-agent" && cmds[i+1] == tc.wantAgent {
+				sawAgentFlag = true
+			}
+		}
+		if !sawAgentFlag {
+			t.Errorf("agent=%q: commands %v missing -agent %s", tc.reqAgent, cmds, tc.wantAgent)
+		}
+	}
+
+	if _, err := srv.CreateSession(ctx, &v1alpha1.CreateSessionRequest{Agent: "unknown"}); status.Code(err) != codes.InvalidArgument {
+		t.Errorf("CreateSession(agent=unknown) = %v, want InvalidArgument", err)
 	}
 }
 
