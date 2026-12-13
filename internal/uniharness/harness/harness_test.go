@@ -15,7 +15,9 @@
 package harness
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -180,4 +182,87 @@ func TestTailBufferStringIsValidUTF8(t *testing.T) {
 	if got := tb.String(); !utf8.ValidString(got) {
 		t.Fatalf("tail is invalid UTF-8: %q", got)
 	}
+}
+
+type bufWriteCloser struct{ *bytes.Buffer }
+
+func (bufWriteCloser) Close() error { return nil }
+
+func TestACPAuthenticateHandshake(t *testing.T) {
+	readReq := func(t *testing.T, buf *bytes.Buffer) acpMessage {
+		t.Helper()
+		line, err := buf.ReadBytes('\n')
+		if err != nil && err != io.EOF {
+			t.Fatalf("reading stdin line: %v", err)
+		}
+		var m acpMessage
+		if err := json.Unmarshal(line, &m); err != nil {
+			t.Fatalf("unmarshal %q: %v", line, err)
+		}
+		return m
+	}
+
+	t.Run("authenticates when gemini-api-key advertised and env set", func(t *testing.T) {
+		var buf bytes.Buffer
+		p := newACPParser(Request{
+			WorkDir: "/workspace",
+			Env:     map[string]string{"GEMINI_API_KEY": "placeholder"},
+		})
+		p.attach(&stdinWriter{w: bufWriteCloser{&buf}})
+
+		initReq := readReq(t, &buf)
+		if initReq.Method != "initialize" {
+			t.Fatalf("first method = %q, want initialize", initReq.Method)
+		}
+
+		p.parseLine([]byte(`{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"authMethods":[{"id":"oauth-personal"},{"id":"gemini-api-key"}]}}`))
+		authReq := readReq(t, &buf)
+		if authReq.Method != "authenticate" {
+			t.Fatalf("second method = %q, want authenticate", authReq.Method)
+		}
+		var authParams struct {
+			MethodID string `json:"methodId"`
+		}
+		if err := json.Unmarshal(authReq.Params, &authParams); err != nil || authParams.MethodID != "gemini-api-key" {
+			t.Fatalf("authenticate params = %s, want methodId gemini-api-key", authReq.Params)
+		}
+
+		p.parseLine([]byte(`{"jsonrpc":"2.0","id":2,"result":{}}`))
+		newReq := readReq(t, &buf)
+		if newReq.Method != "session/new" {
+			t.Fatalf("third method = %q, want session/new", newReq.Method)
+		}
+	})
+
+	t.Run("skips authenticate when GEMINI_API_KEY unset", func(t *testing.T) {
+		t.Setenv("GEMINI_API_KEY", "")
+		var buf bytes.Buffer
+		p := newACPParser(Request{WorkDir: "/workspace"})
+		p.attach(&stdinWriter{w: bufWriteCloser{&buf}})
+		_ = readReq(t, &buf) // initialize
+
+		p.parseLine([]byte(`{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"authMethods":[{"id":"gemini-api-key"}]}}`))
+		nextReq := readReq(t, &buf)
+		if nextReq.Method != "session/new" {
+			t.Fatalf("second method = %q, want session/new", nextReq.Method)
+		}
+	})
+
+	t.Run("fails handshake on authenticate error", func(t *testing.T) {
+		var buf bytes.Buffer
+		p := newACPParser(Request{
+			WorkDir: "/workspace",
+			Env:     map[string]string{"GEMINI_API_KEY": "placeholder"},
+		})
+		p.attach(&stdinWriter{w: bufWriteCloser{&buf}})
+		_ = readReq(t, &buf) // initialize
+
+		p.parseLine([]byte(`{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"authMethods":[{"id":"gemini-api-key"}]}}`))
+		_ = readReq(t, &buf) // authenticate
+
+		p.parseLine([]byte(`{"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"bad key"}}`))
+		if !p.broken() || !strings.Contains(p.fatal.Text, "authenticate failed: bad key") {
+			t.Fatalf("fatal = %+v, want authenticate failed: bad key", p.fatal)
+		}
+	})
 }

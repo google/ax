@@ -17,6 +17,7 @@ package harness
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
 )
 
@@ -25,7 +26,7 @@ import (
 // line. uniharness acts as the client. The handshake runs once per process,
 // right after it starts (overlapping with the first input's arrival):
 //
-//	initialize → session/new (or session/resume → session/load) →
+//	initialize → [authenticate] → session/new (or session/resume → session/load) →
 //	[session/set_mode] → [session/set_model]
 //
 // and then every input is one session/prompt call. A compaction is the
@@ -180,11 +181,16 @@ func (p *acpParser) handleResponse(m acpMessage) []Event {
 		if failed {
 			return p.fail("initialize failed: " + m.Error.Message)
 		}
-		if p.nativeID != "" {
-			p.call("session/resume", p.sessionParams())
-		} else {
-			p.call("session/new", map[string]any{"cwd": p.req.WorkDir, "mcpServers": acpMCPServers(p.req.MCPServers)})
+		if methodID := p.authMethod(m.Result); methodID != "" {
+			p.call("authenticate", map[string]any{"methodId": methodID})
+			return nil
 		}
+		p.openSession()
+	case "authenticate":
+		if failed {
+			return p.fail("authenticate failed: " + m.Error.Message)
+		}
+		p.openSession()
 	case "session/resume":
 		if failed { // older agents: fall back to load, which replays history
 			p.replaying = true
@@ -243,6 +249,42 @@ func (p *acpParser) handleResponse(m acpMessage) []Event {
 		return []Event{{Type: EventResult, Text: res.Text, Usage: res.Usage}}
 	}
 	return nil
+}
+
+// openSession creates or resumes the ACP session once initialize (and any
+// required authenticate step) has succeeded.
+func (p *acpParser) openSession() {
+	if p.nativeID != "" {
+		p.call("session/resume", p.sessionParams())
+	} else {
+		p.call("session/new", map[string]any{"cwd": p.req.WorkDir, "mcpServers": acpMCPServers(p.req.MCPServers)})
+	}
+}
+
+// authMethod picks an ACP authentication method to run after initialize when
+// the agent advertises one matching the credentials in the environment.
+func (p *acpParser) authMethod(initResult json.RawMessage) string {
+	var r struct {
+		AuthMethods []struct {
+			ID string `json:"id"`
+		} `json:"authMethods"`
+	}
+	if json.Unmarshal(initResult, &r) != nil {
+		return ""
+	}
+	for _, m := range r.AuthMethods {
+		if m.ID == "gemini-api-key" && p.env("GEMINI_API_KEY") != "" {
+			return m.ID
+		}
+	}
+	return ""
+}
+
+func (p *acpParser) env(key string) string {
+	if v, ok := p.req.Env[key]; ok {
+		return v
+	}
+	return os.Getenv(key)
 }
 
 // configure applies the session mode and model, then completes the handshake.
