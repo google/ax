@@ -15,13 +15,11 @@
 package server
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -119,7 +117,7 @@ func (askHarness) Compact(context.Context, harness.Request, func(harness.Event))
 	return harness.Result{}, nil
 }
 
-func newTestServerWithHarness(t *testing.T, h harness.Harness, cfg Config) (*httptest.Server, v1alpha1.AgentServiceClient, healthpb.HealthClient) {
+func newTestServerWithHarness(t *testing.T, h harness.Harness, cfg Config) (v1alpha1.AgentServiceClient, healthpb.HealthClient) {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	mgr, err := session.NewManager(session.Config{WorkDir: t.TempDir(), Logger: log}, harness.NewRegistry(h))
@@ -132,43 +130,29 @@ func newTestServerWithHarness(t *testing.T, h harness.Harness, cfg Config) (*htt
 	if err != nil {
 		t.Fatal(err)
 	}
-	protos := new(http.Protocols)
-	protos.SetHTTP1(true)
-	protos.SetUnencryptedHTTP2(true)
-	ts := httptest.NewUnstartedServer(s)
-	ts.Config.Protocols = protos
-	ts.Start()
+	conn := serve(t, s, mgr)
+	return v1alpha1.NewAgentServiceClient(conn), healthpb.NewHealthClient(conn)
+}
 
-	conn, err := grpc.NewClient(ts.Listener.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+// serve runs s on a loopback listener and returns a client connection to it.
+func serve(t *testing.T, s *Server, mgr *session.Manager) *grpc.ClientConn {
+	t.Helper()
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		ts.Close()
+		t.Fatal(err)
+	}
+	go func() { _ = s.GRPCServer().Serve(lis) }()
+	conn, err := grpc.NewClient(lis.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		s.GRPCServer().Stop()
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		conn.Close()
 		mgr.Shutdown()
-		ts.Close()
+		s.GRPCServer().Stop()
 	})
-	return ts, v1alpha1.NewAgentServiceClient(conn), healthpb.NewHealthClient(conn)
-}
-
-func newTestServer(t *testing.T) *httptest.Server {
-	ts, _, _ := newTestServerWithHarness(t, echoHarness{}, Config{})
-	return ts
-}
-
-func do(t *testing.T, ts *httptest.Server, method, path, body string) (*http.Response, map[string]any) {
-	t.Helper()
-	req, _ := http.NewRequest(method, ts.URL+path, strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	var m map[string]any
-	_ = json.NewDecoder(resp.Body).Decode(&m)
-	return resp, m
+	return conn
 }
 
 func recvUntil(t *testing.T, stream grpc.ServerStreamingClient[v1alpha1.Event], stop func(*v1alpha1.Event) bool) []*v1alpha1.Event {
@@ -191,7 +175,7 @@ func isIdle(ev *v1alpha1.Event) bool {
 }
 
 func TestCreateSendGetStreamAndDelete(t *testing.T) {
-	_, client, _ := newTestServerWithHarness(t, echoHarness{}, Config{})
+	client, _ := newTestServerWithHarness(t, echoHarness{}, Config{})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -286,7 +270,7 @@ func TestCreateSendGetStreamAndDelete(t *testing.T) {
 }
 
 func TestValidationAndPerInputPermissionMode(t *testing.T) {
-	_, client, _ := newTestServerWithHarness(t, modeEchoHarness{}, Config{})
+	client, _ := newTestServerWithHarness(t, modeEchoHarness{}, Config{})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -384,7 +368,7 @@ func TestValidationAndPerInputPermissionMode(t *testing.T) {
 }
 
 func TestPermissionFlow(t *testing.T) {
-	_, client, _ := newTestServerWithHarness(t, askHarness{}, Config{})
+	client, _ := newTestServerWithHarness(t, askHarness{}, Config{})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -442,7 +426,7 @@ func TestPermissionFlow(t *testing.T) {
 func TestBusyAndCancel(t *testing.T) {
 	bh := blockingHarness{started: make(chan struct{}, 1), release: make(chan struct{})}
 	defer close(bh.release)
-	_, client, _ := newTestServerWithHarness(t, bh, Config{})
+	client, _ := newTestServerWithHarness(t, bh, Config{})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -481,7 +465,7 @@ func TestBusyAndCancel(t *testing.T) {
 }
 
 func TestCompactSession(t *testing.T) {
-	_, client, _ := newTestServerWithHarness(t, echoHarness{}, Config{})
+	client, _ := newTestServerWithHarness(t, echoHarness{}, Config{})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -514,8 +498,8 @@ func TestCompactSession(t *testing.T) {
 	}
 }
 
-func TestGRPCHealthAndOldRoutesRemoved(t *testing.T) {
-	ts, _, hc := newTestServerWithHarness(t, echoHarness{}, Config{})
+func TestGRPCHealth(t *testing.T) {
+	_, hc := newTestServerWithHarness(t, echoHarness{}, Config{})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -524,92 +508,6 @@ func TestGRPCHealthAndOldRoutesRemoved(t *testing.T) {
 		if err != nil || resp.GetStatus() != healthpb.HealthCheckResponse_SERVING {
 			t.Fatalf("health(%q) = %v, %v", svc, resp, err)
 		}
-	}
-	for _, path := range []string{"/healthz", "/v1/agents", "/v1/sessions"} {
-		resp, _ := do(t, ts, http.MethodGet, path, "")
-		if resp.StatusCode != http.StatusNotFound {
-			t.Errorf("GET %s = %d, want 404", path, resp.StatusCode)
-		}
-	}
-}
-
-func TestUIBridgeAndLocalOnly(t *testing.T) {
-	ts := newTestServer(t)
-
-	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/ui/api/meta", nil)
-	req.Host = "evil.example"
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("foreign host = %d, want 403", resp.StatusCode)
-	}
-
-	req, _ = http.NewRequest(http.MethodPost, ts.URL+"/ui/api/send", strings.NewReader(`{}`))
-	req.Header.Set("Content-Type", "text/plain")
-	resp, err = http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusUnsupportedMediaType {
-		t.Fatalf("text/plain POST = %d, want 415", resp.StatusCode)
-	}
-
-	resp, meta := do(t, ts, http.MethodGet, "/ui/api/meta", "")
-	agents, _ := meta["agents"].([]any)
-	if resp.StatusCode != http.StatusOK || meta["default_agent"] != "echo" || len(agents) != 1 {
-		t.Fatalf("meta = %d %v", resp.StatusCode, meta)
-	}
-
-	resp, created := do(t, ts, http.MethodPost, "/ui/api/sessions", `{}`)
-	if resp.StatusCode != http.StatusOK || created["state"] != "SESSION_STATE_IDLE" {
-		t.Fatalf("create = %d %v", resp.StatusCode, created)
-	}
-	id, _ := created["id"].(string)
-	if !isUUID(id) {
-		t.Fatalf("id = %q, want UUID", id)
-	}
-
-	resp, sess := do(t, ts, http.MethodPost, "/ui/api/send", `{"session_id":"`+id+`","input":{"text":"ping"},"permission_mode":"PERMISSION_MODE_ACCEPT_EDITS"}`)
-	if resp.StatusCode != http.StatusOK || sess["state"] != "SESSION_STATE_RUNNING" {
-		t.Fatalf("send = %d %v", resp.StatusCode, sess)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	sseReq, _ := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/ui/api/sessions/"+id+"/events?since=0", nil)
-	sseResp, err := http.DefaultClient.Do(sseReq)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sseResp.Body.Close()
-	if !strings.HasPrefix(sseResp.Header.Get("Content-Type"), "text/event-stream") {
-		t.Fatalf("content-type = %q", sseResp.Header.Get("Content-Type"))
-	}
-	scanner := bufio.NewScanner(sseResp.Body)
-	sawOutput := false
-	for scanner.Scan() {
-		line := scanner.Text()
-		if !strings.HasPrefix(line, "data: ") {
-			continue
-		}
-		if strings.Contains(line, `"output"`) && strings.Contains(line, `"ping"`) {
-			sawOutput = true
-		}
-		if strings.Contains(line, `"SESSION_STATE_IDLE"`) {
-			break
-		}
-	}
-	if !sawOutput {
-		t.Fatal("did not observe output event in SSE stream")
-	}
-
-	resp, _ = do(t, ts, http.MethodDelete, "/ui/api/sessions/"+id, "")
-	if resp.StatusCode != http.StatusNoContent {
-		t.Fatalf("delete = %d, want 204", resp.StatusCode)
 	}
 }
 
@@ -626,7 +524,7 @@ func (h namedEchoHarness) Compact(context.Context, harness.Request, func(harness
 	return harness.Result{}, nil
 }
 
-func TestUIBridgeAndMetadataAgentSelection(t *testing.T) {
+func TestAgentSelection(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	reg := harness.NewRegistry(namedEchoHarness{"agy"}, namedEchoHarness{"claude"}, namedEchoHarness{"codex"})
 	mgr, err := session.NewManager(session.Config{WorkDir: t.TempDir(), Logger: log}, reg)
@@ -637,39 +535,21 @@ func TestUIBridgeAndMetadataAgentSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	protos := new(http.Protocols)
-	protos.SetHTTP1(true)
-	protos.SetUnencryptedHTTP2(true)
-	ts := httptest.NewUnstartedServer(s)
-	ts.Config.Protocols = protos
-	ts.Start()
-	conn, err := grpc.NewClient(ts.Listener.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		ts.Close()
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { conn.Close(); mgr.Shutdown(); ts.Close() })
-
-	resp, meta := do(t, ts, http.MethodGet, "/ui/api/meta", "")
-	agents, _ := meta["agents"].([]any)
-	if resp.StatusCode != http.StatusOK || meta["default_agent"] != "agy" || len(agents) != 3 {
-		t.Fatalf("meta = %d %v", resp.StatusCode, meta)
-	}
-
-	resp, created := do(t, ts, http.MethodPost, "/ui/api/sessions", `{"agent":"claude"}`)
-	if resp.StatusCode != http.StatusOK || created["agent"] != "claude" {
-		t.Fatalf("ui create = %d %v", resp.StatusCode, created)
-	}
-	id, _ := created["id"].(string)
-
-	// Verify duplicate create via UI returns 409.
-	if resp, _ := do(t, ts, http.MethodPost, "/ui/api/sessions", `{"session_id":"`+id+`"}`); resp.StatusCode != http.StatusConflict {
-		t.Fatalf("duplicate ui create = %d, want 409", resp.StatusCode)
-	}
-
-	client := v1alpha1.NewAgentServiceClient(conn)
+	client := v1alpha1.NewAgentServiceClient(serve(t, s, mgr))
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+
+	created, err := client.CreateSession(ctx, &v1alpha1.CreateSessionRequest{Agent: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := created.GetId()
+
+	// A duplicate create is rejected.
+	if _, err := client.CreateSession(ctx, &v1alpha1.CreateSessionRequest{SessionId: id}); status.Code(err) != codes.AlreadyExists {
+		t.Fatalf("duplicate create = %v, want AlreadyExists", err)
+	}
+
 	stream, err := client.StreamEvents(ctx, &v1alpha1.StreamEventsRequest{SessionId: id})
 	if err != nil {
 		t.Fatal(err)
@@ -696,16 +576,7 @@ func TestUIBridgeAndMetadataAgentSelection(t *testing.T) {
 		t.Fatalf("output = %q, want claude:accept_edits prefix", evs[2].GetOutput().GetText())
 	}
 
-	// CreateSession honors req.Agent and rejects unknown values.
-	s2, err := client.CreateSession(ctx, &v1alpha1.CreateSessionRequest{Agent: "claude"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp, info := do(t, ts, http.MethodGet, "/ui/api/sessions/"+s2.GetId(), "")
-	if resp.StatusCode != http.StatusOK || info["agent"] != "claude" {
-		t.Fatalf("s2 info = %d %v, want agent=claude", resp.StatusCode, info)
-	}
-
+	// CreateSession rejects unknown agents.
 	for name, agent := range map[string]string{
 		"blank":   " ",
 		"unknown": "gpt",

@@ -16,12 +16,10 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -48,7 +46,6 @@ func runUniharness(args []string) error {
 		tlsCert          = fs.String("tls-cert", "", "TLS certificate file")
 		tlsKey           = fs.String("tls-key", "", "TLS key file")
 		workDir          = fs.String("workdir", "", "directory the agent works in (default: current directory)")
-		disallowUI       = fs.Bool("disallow-ui", false, "do not serve the web UI under /ui/")
 	)
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -102,7 +99,7 @@ func runUniharness(args []string) error {
 
 	useTLS := *tlsCert != "" || *tlsKey != ""
 	var grpcOpts []grpc.ServerOption
-	if *disallowUI && useTLS {
+	if useTLS {
 		creds, err := credentials.NewServerTLSFromFile(*tlsCert, *tlsKey)
 		if err != nil {
 			return err
@@ -111,9 +108,8 @@ func runUniharness(args []string) error {
 	}
 
 	api, err := server.New(mgr, server.Config{
-		Agent:      agent.Name(),
-		DisallowUI: *disallowUI,
-		Logger:     log,
+		Agent:  agent.Name(),
+		Logger: log,
 	}, grpcOpts...)
 	if err != nil {
 		return err
@@ -129,11 +125,7 @@ func runUniharness(args []string) error {
 
 	log.Info("uniharness listening", "addr", *addr, "agent", agent.Name(), "tls", useTLS, "workdir", mgr.WorkDir(), "version", server.Version)
 
-	if *disallowUI {
-		return serveGRPC(ctx, *addr, api.GRPCServer(), mgr, log)
-	}
-	log.Info("web UI", "url", uiURL(*addr, useTLS))
-	return serveMuxed(ctx, *addr, *tlsCert, *tlsKey, api, mgr, log)
+	return serveGRPC(ctx, *addr, api.GRPCServer(), mgr, log)
 }
 
 func serveGRPC(ctx context.Context, addr string, gs *grpc.Server, mgr *session.Manager, log *slog.Logger) error {
@@ -165,49 +157,6 @@ func serveGRPC(ctx context.Context, addr string, gs *grpc.Server, mgr *session.M
 	}
 }
 
-func serveMuxed(ctx context.Context, addr, tlsCert, tlsKey string, handler http.Handler, mgr *session.Manager, log *slog.Logger) error {
-	useTLS := tlsCert != "" || tlsKey != ""
-	protos := new(http.Protocols)
-	protos.SetHTTP1(true)
-	if useTLS {
-		protos.SetHTTP2(true)
-	} else {
-		protos.SetUnencryptedHTTP2(true)
-	}
-	srv := &http.Server{
-		Addr:              addr,
-		Handler:           handler,
-		Protocols:         protos,
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       120 * time.Second,
-		// ReadTimeout and WriteTimeout stay unset for long-lived gRPC and SSE streams.
-		MaxHeaderBytes: 64 << 10,
-	}
-	errc := make(chan error, 1)
-	go func() {
-		if useTLS {
-			errc <- srv.ListenAndServeTLS(tlsCert, tlsKey)
-		} else {
-			errc <- srv.ListenAndServe()
-		}
-	}()
-	select {
-	case err := <-errc:
-		if !errors.Is(err, http.ErrServerClosed) {
-			return err
-		}
-	case <-ctx.Done():
-		log.Info("shutting down")
-		mgr.Shutdown()
-		shCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		if err := srv.Shutdown(shCtx); err != nil {
-			_ = srv.Close()
-		}
-	}
-	return nil
-}
-
 // selectAgent picks the harness named by -agent.
 func selectAgent(name string, all ...harness.Harness) (harness.Harness, error) {
 	var names []string
@@ -226,21 +175,4 @@ func isLoopback(host string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
-}
-
-// uiURL returns the address of the web UI for a listen address. A missing or
-// unspecified host (":7777", "0.0.0.0:7777") is shown as 127.0.0.1.
-func uiURL(addr string, useTLS bool) string {
-	scheme := "http"
-	if useTLS {
-		scheme = "https"
-	}
-	host, port, err := net.SplitHostPort(addr)
-	if err != nil {
-		return scheme + "://" + addr + "/ui"
-	}
-	if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
-		host = "127.0.0.1"
-	}
-	return scheme + "://" + net.JoinHostPort(host, port) + "/ui"
 }

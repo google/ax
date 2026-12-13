@@ -16,7 +16,7 @@ pkg/apis/v1alpha1       API: *.proto (source) -> *.pb.go (generated), types.go (
 internal/apivalidation  Server-side manifest admission
 internal/controller     Task and workspace lifecycle on Substrate
 internal/defaultagent   Built-in AgentService manager: runs uniharness in per-session Tasks
-internal/uniharness     Imported uniharness (agy/claude/codex CLI harnesses, sessions, UI)
+internal/uniharness     Imported uniharness (agy/claude/codex CLI harnesses, sessions)
 internal/server         gRPC handlers
 internal/store          memory + postgres backends
 internal/substrate      The only client of the Substrate Control API

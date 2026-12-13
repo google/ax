@@ -13,7 +13,7 @@
 // limitations under the License.
 
 // Package server exposes uniharness over the ax.v1alpha1.AgentService gRPC
-// API, with an optional embedded web UI and private HTTP/SSE bridge under /ui/.
+// API.
 package server
 
 import (
@@ -22,7 +22,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"strings"
 	"time"
 
@@ -39,7 +38,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// Version is reported in logs and the embedded web UI.
+// Version is reported in logs.
 var Version = "0.1.0-dev"
 
 const (
@@ -50,14 +49,11 @@ const (
 // Config configures the server.
 type Config struct {
 	// Agent is the default registered harness name served by AgentService. Required.
-	Agent string
-	// DisallowUI turns off the web UI and its /ui/api/ bridge.
-	DisallowUI bool
-	Logger     *slog.Logger
+	Agent  string
+	Logger *slog.Logger
 }
 
-// Server implements ax.v1alpha1.AgentServiceServer and optionally serves the
-// embedded web UI alongside gRPC via ServeHTTP.
+// Server implements ax.v1alpha1.AgentServiceServer.
 type Server struct {
 	v1alpha1.UnimplementedAgentServiceServer
 
@@ -65,10 +61,9 @@ type Server struct {
 	agent harness.Harness
 	log   *slog.Logger
 	grpc  *grpc.Server
-	ui    http.Handler
 }
 
-// New builds the gRPC server and optional UI HTTP handler.
+// New builds the gRPC server.
 func New(mgr *session.Manager, cfg Config, grpcOpts ...grpc.ServerOption) (*Server, error) {
 	if cfg.Agent == "" {
 		return nil, errors.New("agent is required")
@@ -96,34 +91,11 @@ func New(mgr *session.Manager, cfg Config, grpcOpts ...grpc.ServerOption) (*Serv
 	hs.SetServingStatus(v1alpha1.AgentService_ServiceDesc.ServiceName, healthpb.HealthCheckResponse_SERVING)
 	healthpb.RegisterHealthServer(s.grpc, hs)
 
-	if !cfg.DisallowUI {
-		s.ui = s.newUIHandler()
-	}
 	return s, nil
 }
 
 // GRPCServer returns the underlying gRPC server.
 func (s *Server) GRPCServer() *grpc.Server { return s.grpc }
-
-// ServeHTTP dispatches HTTP/2 gRPC calls to the gRPC server and all other
-// requests to the embedded UI handler when enabled.
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.ProtoMajor == 2 && isGRPCContentType(r.Header.Get("Content-Type")) {
-		s.grpc.ServeHTTP(w, r)
-		return
-	}
-	if s.ui != nil {
-		s.ui.ServeHTTP(w, r)
-		return
-	}
-	http.NotFound(w, r)
-}
-
-func isGRPCContentType(ct string) bool {
-	return ct == "application/grpc" ||
-		strings.HasPrefix(ct, "application/grpc+") ||
-		strings.HasPrefix(ct, "application/grpc;")
-}
 
 // ---- AgentService RPCs ------------------------------------------------------
 

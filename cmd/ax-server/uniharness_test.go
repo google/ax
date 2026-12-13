@@ -57,21 +57,3 @@ func TestSelectAgent(t *testing.T) {
 		}
 	}
 }
-
-func TestUIURL(t *testing.T) {
-	for _, tc := range []struct {
-		addr string
-		tls  bool
-		want string
-	}{
-		{"127.0.0.1:7777", false, "http://127.0.0.1:7777/ui"},
-		{":7777", false, "http://127.0.0.1:7777/ui"},
-		{"0.0.0.0:8443", true, "https://127.0.0.1:8443/ui"},
-		{"[::1]:7777", false, "http://[::1]:7777/ui"},
-		{"localhost:7777", false, "http://localhost:7777/ui"},
-	} {
-		if got := uiURL(tc.addr, tc.tls); got != tc.want {
-			t.Errorf("uiURL(%q, %v) = %q, want %q", tc.addr, tc.tls, got, tc.want)
-		}
-	}
-}

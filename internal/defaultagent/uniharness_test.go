@@ -128,7 +128,7 @@ func startTestUniharness(t *testing.T) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(mgr.Shutdown)
-	api, err := userver.New(mgr, userver.Config{Agent: "stub", DisallowUI: true})
+	api, err := userver.New(mgr, userver.Config{Agent: "stub"})
 	if err != nil {
 		t.Fatal(err)
 	}

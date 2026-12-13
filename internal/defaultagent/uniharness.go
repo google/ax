@@ -320,7 +320,6 @@ func (s *UniharnessServer) CreateSession(ctx context.Context, req *v1alpha1.Crea
 		"uniharness",
 		"-addr", metadata.DefaultAgentServiceAddr,
 		"-agent", profile.name,
-		"-disallow-ui",
 		"-config-dir", "/workspace/.uniharness",
 		"-workdir", "/workspace",
 	}
