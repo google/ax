@@ -147,7 +147,6 @@ func TestUniharnessServer_Lifecycle(t *testing.T) {
 	tasks := newFakeTaskLifecycle()
 	srv := NewUniharnessServer(st, tasks, UniharnessOptions{
 		Image:              "localhost:5001/uniharness@sha256:0000000000000000000000000000000000000000000000000000000000000000",
-		Agent:              "stub",
 		IdleSuspendTimeout: 100 * time.Millisecond,
 		PollInterval:       20 * time.Millisecond,
 		DialActor: func(_ context.Context, _, _ string) (v1alpha1.AgentServiceClient, func(), error) {
@@ -161,13 +160,21 @@ func TestUniharnessServer_Lifecycle(t *testing.T) {
 	defer srv.Close()
 
 	ctx := context.Background()
-	sess, err := srv.CreateSession(ctx, &v1alpha1.CreateSessionRequest{})
+	sess, err := srv.CreateSession(ctx, &v1alpha1.CreateSessionRequest{
+		Gateway: &v1alpha1.GatewayRef{Name: "custom-gw"},
+	})
 	if err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}
 	taskKey := "default/" + SessionTaskName(sess.GetId())
 	if tasks.tasks[taskKey] == nil {
 		t.Fatalf("expected Task %s to be created", taskKey)
+	}
+	if got := tasks.tasks[taskKey].GetSpec().GetGateway().GetName(); got != "custom-gw" {
+		t.Fatalf("task gateway = %q, want custom-gw", got)
+	}
+	if tasks.gateways["default/"+defaultUniharnessGatewayName] != nil {
+		t.Fatalf("did not expect default gateway to be created when CreateSession specifies gateway")
 	}
 	if tasks.resumed[taskKey] != 0 {
 		t.Fatalf("CreateSession should not resume Task yet, resumed=%d", tasks.resumed[taskKey])

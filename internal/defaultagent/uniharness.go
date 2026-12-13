@@ -79,11 +79,6 @@ type UniharnessOptions struct {
 	// Image is the digest-pinned container image containing uniharness
 	// (Dockerfile.uniharness).
 	Image string
-	// Agent is the default CLI agent uniharness serves (agy, claude, or codex).
-	// Empty uses uniharness's default (agy).
-	Agent string
-	// Gateway is an optional Gateway name bound to each session's Task.
-	Gateway string
 	// RouterURL is the atenet-router base URL (for example
 	// https://atenet-router.ate-system.svc.cluster.local:443). Ignored when
 	// DialActor is set.
@@ -115,8 +110,6 @@ type UniharnessServer struct {
 	store              store.Store
 	tasks              TaskLifecycle
 	image              string
-	agent              string
-	gateway            string
 	dial               ActorDialer
 	idleSuspendTimeout time.Duration
 	startupTimeout     time.Duration
@@ -157,8 +150,6 @@ func NewUniharnessServer(s store.Store, tasks TaskLifecycle, opts UniharnessOpti
 		store:              s,
 		tasks:              tasks,
 		image:              opts.Image,
-		agent:              opts.Agent,
-		gateway:            opts.Gateway,
 		dial:               dial,
 		idleSuspendTimeout: idleTimeout,
 		startupTimeout:     startupTimeout,
@@ -293,16 +284,19 @@ func (s *UniharnessServer) CreateSession(ctx context.Context, req *v1alpha1.Crea
 		"-config-dir", "/workspace/.uniharness",
 		"-workdir", "/workspace",
 	}
-	if s.agent != "" {
-		cmd = append(cmd, "-agent", s.agent)
-	}
-	gwName := s.gateway
-	if gwName == "" {
+	var gwRef *v1alpha1.GatewayRef
+	if req.GetGateway() != nil {
+		if req.GetGateway().GetName() == "" {
+			_ = s.store.DeleteSession(context.WithoutCancel(ctx), atespace, id)
+			return nil, status.Error(codes.InvalidArgument, "gateway.name: required when gateway is set")
+		}
+		gwRef = req.GetGateway()
+	} else {
 		if err := s.ensureDefaultGateway(ctx, atespace); err != nil {
 			_ = s.store.DeleteSession(context.WithoutCancel(ctx), atespace, id)
 			return nil, err
 		}
-		gwName = defaultUniharnessGatewayName
+		gwRef = &v1alpha1.GatewayRef{Name: defaultUniharnessGatewayName}
 	}
 	task := &v1alpha1.Task{
 		ApiVersion: v1alpha1.APIVersion,
@@ -314,7 +308,7 @@ func (s *UniharnessServer) CreateSession(ctx context.Context, req *v1alpha1.Crea
 		Spec: &v1alpha1.TaskSpec{
 			Profile:  &v1alpha1.Profile{Image: s.image},
 			Commands: cmd,
-			Gateway:  &v1alpha1.GatewayRef{Name: gwName},
+			Gateway:  gwRef,
 			Env: []*v1alpha1.EnvVar{
 				// The egress Gateway replaces x-goog-api-key with the real
 				// Secret outside the sandbox; the placeholder enables API-key

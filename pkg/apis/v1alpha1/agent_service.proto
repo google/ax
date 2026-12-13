@@ -19,6 +19,7 @@ package ax.v1alpha1;
 import "google/protobuf/empty.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
+import "pkg/apis/v1alpha1/gateway.proto";
 
 option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
 
@@ -251,6 +252,11 @@ message CreateSessionRequest {
   string atespace = 1;
   // ID of the new session. Must be a UUID. Empty generates one.
   string session_id = 2;
+  // Gateway whose rules allow the session's external network traffic, in the
+  // session's atespace.
+  //
+  // +k8s:optional
+  GatewayRef gateway = 3;
 }
 
 message SendRequest {

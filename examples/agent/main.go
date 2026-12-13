@@ -48,6 +48,7 @@ import (
 func main() {
 	var (
 		atespace  = flag.String("atespace", "default", "atespace of the session")
+		gateway   = flag.String("gateway", "", "optional Gateway name for the session")
 		kubeCtx   = flag.String("context", "", "kubeconfig context (default: current context)")
 		serverURL = flag.String("server", "", "ax-server address, such as http://127.0.0.1:8080, instead of a port-forward")
 	)
@@ -64,7 +65,11 @@ func main() {
 	defer conn.Close()
 	agents := v1alpha1.NewAgentServiceClient(conn)
 
-	session, err := agents.CreateSession(ctx, &v1alpha1.CreateSessionRequest{Atespace: *atespace})
+	createReq := &v1alpha1.CreateSessionRequest{Atespace: *atespace}
+	if *gateway != "" {
+		createReq.Gateway = &v1alpha1.GatewayRef{Name: *gateway}
+	}
+	session, err := agents.CreateSession(ctx, createReq)
 	if err != nil {
 		log.Fatalf("creating session: %v", err)
 	}

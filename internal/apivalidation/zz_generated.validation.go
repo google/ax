@@ -223,6 +223,48 @@ func Validate_CreateGatewayRequest(
 	return errs
 }
 
+// Validate_CreateSessionRequest validates an instance of CreateSessionRequest according
+// to declarative validation rules in the API schema.
+func Validate_CreateSessionRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.CreateSessionRequest) (errs field.ErrorList) {
+
+	// field v1alpha1.CreateSessionRequest.Atespace has no validation
+	// field v1alpha1.CreateSessionRequest.SessionId has no validation
+
+	{ // field v1alpha1.CreateSessionRequest.Gateway
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.GatewayRef,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_GatewayRef(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.CreateSessionRequest) *v1alpha1.GatewayRef {
+				return oldObj.Gateway
+			})
+		errs = append(errs, fn(fldPath.Child("gateway"), obj.Gateway, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
 // Validate_CreateTaskRequest validates an instance of CreateTaskRequest according
 // to declarative validation rules in the API schema.
 func Validate_CreateTaskRequest(

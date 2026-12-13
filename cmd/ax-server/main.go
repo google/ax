@@ -54,8 +54,6 @@ func main() {
 		routerURL            string
 		runnerVolumeImage    string
 		uniharnessImage      string
-		uniharnessAgent      string
-		uniharnessGateway    string
 		sessionIdleTimeout   time.Duration
 	)
 
@@ -71,8 +69,6 @@ func main() {
 	flag.StringVar(&routerURL, "router-url", "https://atenet-router.ate-system.svc.cluster.local:443", "Agent Substrate router (atenet-router) base URL, no trailing slash")
 	flag.StringVar(&runnerVolumeImage, "runner-volume-image", "", "Digest-pinned runner volume image (Dockerfile.runner-volume) to mount read-only into task containers and run the runner from (env: AX_RUNNER_VOLUME_IMAGE)")
 	flag.StringVar(&uniharnessImage, "uniharness-image", "", "Digest-pinned uniharness image (Dockerfile.uniharness) to run AgentService sessions in Tasks (env: AX_UNIHARNESS_IMAGE)")
-	flag.StringVar(&uniharnessAgent, "uniharness-agent", "", "Default CLI agent uniharness runs in session Tasks (agy, claude, or codex; env: AX_UNIHARNESS_AGENT)")
-	flag.StringVar(&uniharnessGateway, "uniharness-gateway", "", "Optional Gateway name bound to uniharness session Tasks (env: AX_UNIHARNESS_GATEWAY)")
 	flag.DurationVar(&sessionIdleTimeout, "session-idle-timeout", time.Minute, "Idle duration before an AgentService session Task is suspended")
 	flag.Parse()
 
@@ -90,12 +86,6 @@ func main() {
 	}
 	if envImage := os.Getenv("AX_UNIHARNESS_IMAGE"); envImage != "" {
 		uniharnessImage = envImage
-	}
-	if envAgent := os.Getenv("AX_UNIHARNESS_AGENT"); envAgent != "" {
-		uniharnessAgent = envAgent
-	}
-	if envGw := os.Getenv("AX_UNIHARNESS_GATEWAY"); envGw != "" {
-		uniharnessGateway = envGw
 	}
 
 	logger := slog.New(telemetry.NewLogHandler(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})))
@@ -178,8 +168,6 @@ func main() {
 	if uniharnessImage != "" {
 		agents := defaultagent.NewUniharnessServer(backend, srv, defaultagent.UniharnessOptions{
 			Image:              uniharnessImage,
-			Agent:              uniharnessAgent,
-			Gateway:            uniharnessGateway,
 			RouterURL:          routerURL,
 			RouterTLS:          controller.RouterTLSConfig(),
 			IdleSuspendTimeout: sessionIdleTimeout,
