@@ -12,25 +12,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Command agent chats with the default agent over AgentService.
+// Command agent sends a prompt to the default agent over AgentService.
 //
 // It reaches ax-server the way the ax CLI does, through the port-forward of the
-// current kubeconfig context. It creates a session, and each message is sent
-// to that session; after each Send, it follows the
-// session with StreamEvents and prints the agent's text events until the
-// session is idle again.
+// current kubeconfig context. It creates a session, sends -prompt (auto-approving
+// tool permission requests), streams events until the session is idle again, and
+// deletes the session on exit.
 //
 // The default agent needs only the API key, in a Secret of the atespace:
 //
 //	kubectl create secret generic gemini-api-secret \
 //	  --from-literal=GEMINI_API_KEY="$GEMINI_API_KEY"
-//	go run ./examples/agent
-//
-// Type a message and press Enter; an empty line or EOF (Ctrl-D) quits.
+//	go run ./examples/agent -prompt "List the files in /workspace"
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -39,18 +35,21 @@ import (
 	"log"
 	"os"
 	"os/signal"
-	"strings"
-	"time"
 
 	"github.com/google/ax/client"
 	"github.com/google/ax/pkg/apis/v1alpha1"
 )
+
+const defaultPrompt = `Create a Node.js script /workspace/fib.js that prints the first 10 Fibonacci
+numbers (comma-separated), add a unit test in /workspace/fib.test.js using
+node:test, and run the tests with node --test.`
 
 func main() {
 	var (
 		atespace  = flag.String("atespace", "default", "atespace of the session")
 		agent     = flag.String("agent", "", "agent harness to run (agy, claude, or codex; default: agy)")
 		gateway   = flag.String("gateway", "", "optional Gateway name for the session")
+		prompt    = flag.String("prompt", defaultPrompt, "prompt to send to the agent")
 		kubeCtx   = flag.String("context", "", "kubeconfig context (default: current context)")
 		serverURL = flag.String("server", "", "ax-server address, such as http://127.0.0.1:8080, instead of a port-forward")
 	)
@@ -76,39 +75,20 @@ func main() {
 		log.Fatalf("creating session: %v", err)
 	}
 	defer func() {
-		delCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
-		defer cancel()
-		if _, err := agents.DeleteSession(delCtx, &v1alpha1.DeleteSessionRequest{
+		if _, err := agents.DeleteSession(context.Background(), &v1alpha1.DeleteSessionRequest{
 			Atespace:  *atespace,
 			SessionId: session.GetId(),
 		}); err != nil {
 			log.Printf("deleting session %s: %v", session.GetId(), err)
 		}
 	}()
-	in := bufio.NewScanner(os.Stdin)
 	c := &chat{
 		client:    agents,
 		atespace:  *atespace,
 		sessionID: session.GetId(),
 	}
-	for {
-		fmt.Print("> ")
-		if !in.Scan() {
-			break
-		}
-		msg := strings.TrimSpace(in.Text())
-		if msg == "" {
-			break
-		}
-		if err := c.send(ctx, msg); err != nil {
-			log.Printf("error: %v", err)
-		}
-		if ctx.Err() != nil {
-			break
-		}
-	}
-	if err := in.Err(); err != nil {
-		log.Fatal(err)
+	if err := c.send(ctx, *prompt); err != nil {
+		log.Printf("error: %v", err)
 	}
 }
 

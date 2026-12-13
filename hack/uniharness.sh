@@ -25,7 +25,6 @@
 #   CONTAINER_CLI     Container engine (default: podman, else docker)
 #   IMAGE_ARCH        Image architecture (default: go env GOARCH)
 #   SKIP_BUILD        Set to true to reuse the already-deployed local cluster
-#   INTERACTIVE       Set to true to open an interactive chat instead of a scripted demo
 
 set -euo pipefail
 export GOWORK=off
@@ -127,16 +126,7 @@ spec:
 EOF
 
 log "Talking to AgentService via examples/agent (-gateway ${GATEWAY_NAME})..."
-if [[ "${INTERACTIVE:-false}" == "true" ]]; then
-  go run ./examples/agent -gateway "${GATEWAY_NAME}"
-else
-  cat <<'EOF' | go run ./examples/agent -gateway "${GATEWAY_NAME}"
-Create a Node.js script /workspace/fib.js that prints the first 10 Fibonacci numbers (comma-separated), run it with node, and tell me the output.
-Now update /workspace/fib.js to accept N as an optional CLI argument (default 10), add a unit test file /workspace/fib.test.js using node:test that tests N=10 and N=1, and run the tests with node --test.
-List the files in /workspace and summarize what you built in two short sentences.
-
-EOF
-fi
+go run ./examples/agent -gateway "${GATEWAY_NAME}"
 
 log "Active session Tasks:"
 "${AX}" get tasks
