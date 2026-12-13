@@ -82,32 +82,16 @@ func main() {
 			log.Printf("deleting session %s: %v", session.GetId(), err)
 		}
 	}()
-	c := &chat{
-		client:    agents,
-		atespace:  *atespace,
-		sessionID: session.GetId(),
-	}
-	if err := c.send(ctx, *prompt); err != nil {
+	if err := send(ctx, agents, *atespace, session.GetId(), *prompt); err != nil {
 		log.Printf("error: %v", err)
 	}
 }
 
-// chat is a conversation with the default agent, held in one session.
-type chat struct {
-	client   v1alpha1.AgentServiceClient
-	atespace string
-	// sessionID is the conversation's session.
-	sessionID string
-	// seq is the seq of the last event of the session already handled.
-	seq int64
-}
-
-// send sends msg to the session and prints the agent's text as its events
-// are published.
-func (c *chat) send(ctx context.Context, msg string) error {
-	_, err := c.client.Send(ctx, &v1alpha1.SendRequest{
-		Atespace:  c.atespace,
-		SessionId: c.sessionID,
+// send sends msg to the session and streams events until the session is idle.
+func send(ctx context.Context, client v1alpha1.AgentServiceClient, atespace, sessionID, msg string) error {
+	_, err := client.Send(ctx, &v1alpha1.SendRequest{
+		Atespace:  atespace,
+		SessionId: sessionID,
 		Input:     &v1alpha1.InputEvent{Text: msg},
 	})
 	if err != nil {
@@ -118,10 +102,9 @@ func (c *chat) send(ctx context.Context, msg string) error {
 	// until the session is deleted, so stop it then.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	stream, err := c.client.StreamEvents(ctx, &v1alpha1.StreamEventsRequest{
-		Atespace:  c.atespace,
-		SessionId: c.sessionID,
-		SinceSeq:  c.seq,
+	stream, err := client.StreamEvents(ctx, &v1alpha1.StreamEventsRequest{
+		Atespace:  atespace,
+		SessionId: sessionID,
 	})
 	if err != nil {
 		return err
@@ -134,18 +117,17 @@ func (c *chat) send(ctx context.Context, msg string) error {
 		if err != nil {
 			return err
 		}
-		c.seq = ev.GetSeq()
 		switch t := ev.GetType().(type) {
 		case *v1alpha1.Event_Output:
 			fmt.Print(t.Output.GetText())
 		case *v1alpha1.Event_ToolUse:
-			fmt.Fprintf(os.Stderr, "\n[tool] %s: %s\n", t.ToolUse.GetTool(), t.ToolUse.GetText())
+			fmt.Fprintf(os.Stderr, "\n🔧 %s: %s\n", t.ToolUse.GetTool(), t.ToolUse.GetText())
 		case *v1alpha1.Event_PermissionRequest:
 			req := t.PermissionRequest.GetRequest()
-			fmt.Fprintf(os.Stderr, "[approve] %s: %s\n", req.GetTool(), req.GetTitle())
-			if _, err := c.client.AnswerPermission(ctx, &v1alpha1.AnswerPermissionRequest{
-				Atespace:  c.atespace,
-				SessionId: c.sessionID,
+			fmt.Fprintf(os.Stderr, "✅ %s: %s\n", req.GetTool(), req.GetTitle())
+			if _, err := client.AnswerPermission(ctx, &v1alpha1.AnswerPermissionRequest{
+				Atespace:  atespace,
+				SessionId: sessionID,
 				Id:        req.GetId(),
 				Decision:  v1alpha1.PermissionDecision_PERMISSION_DECISION_ALLOW,
 			}); err != nil {
