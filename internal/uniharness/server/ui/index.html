@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>uniharness</title>
+  <link rel="stylesheet" href="/ui/style.css">
+  <script src="/ui/markdown.js" defer></script>
+  <script src="/ui/app.js" defer></script>
+</head>
+<body>
+  <div class="app">
+    <nav class="sidebar">
+      <div class="brand">
+        <span class="brand-cube" aria-hidden="true">
+          <span class="cube">
+            <span class="face f-front"></span>
+            <span class="face f-back"></span>
+            <span class="face f-right"></span>
+            <span class="face f-left"></span>
+            <span class="face f-top"></span>
+            <span class="face f-bottom"></span>
+            <span class="cube-inner">
+              <span class="face f-front"></span>
+              <span class="face f-back"></span>
+              <span class="face f-right"></span>
+              <span class="face f-left"></span>
+              <span class="face f-top"></span>
+              <span class="face f-bottom"></span>
+            </span>
+          </span>
+        </span>
+        <span class="brand-name">uniharness</span>
+      </div>
+      <button id="new-session" type="button" class="side-action" title="New session (Ctrl+N)">
+        <span>New session</span>
+        <kbd>Ctrl N</kbd>
+      </button>
+      <button id="palette-open" type="button" class="side-action" title="Jump to a session or run a command">
+        <span>Jump to…</span>
+        <kbd id="palette-key">Ctrl K</kbd>
+      </button>
+      <div class="side-label">Sessions</div>
+      <ul id="sessions" class="sessions"></ul>
+      <template id="trash-icon">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 6h18"/>
+          <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>
+          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+          <path d="M10 11v6M14 11v6"/>
+        </svg>
+      </template>
+      <div class="side-foot">
+        <div id="agents" class="agents"></div>
+        <div id="workdir" class="workdir" title="Directory the agents work in" hidden></div>
+        <div id="server" class="server"></div>
+      </div>
+    </nav>
+
+    <main id="main" class="main fresh">
+
+      <div id="scroll" class="scroll">
+        <div id="welcome" class="welcome">
+          <h1>Pick an agent, tell it what to do.</h1>
+          <div class="starters">
+            <button type="button" class="starter">Walk me through how this project is organised.</button>
+            <button type="button" class="starter">Review my uncommitted changes and point out anything risky.</button>
+            <button type="button" class="starter">Find the least tested code here and write tests for it.</button>
+            <button type="button" class="starter">Look for a bug worth fixing, then fix it.</button>
+          </div>
+        </div>
+        <div id="transcript" class="thread"></div>
+      </div>
+
+      <form id="composer" class="composer">
+        <ul id="queue" class="queue" hidden aria-label="Queued messages"></ul>
+        <template id="edit-icon">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20h9"/>
+            <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/>
+          </svg>
+        </template>
+        <!-- What the agent is doing right now, in words. -->
+        <div id="now" class="now" hidden role="status">
+          <span id="now-agent" class="now-agent"></span>
+          <span id="now-text" class="now-text"></span>
+          <span id="now-time" class="now-time"></span>
+        </div>
+        <div class="box">
+          <textarea id="input" rows="1" placeholder="Message an agent"></textarea>
+          <div id="options" class="options" hidden>
+            <input id="session-id" placeholder="Session UUID (optional)" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="row">
+            <div id="agent-switch" class="switch" role="group" aria-label="Agent"></div>
+            <select id="agent" class="sr-only" aria-hidden="true" tabindex="-1"></select>
+            <div id="mode-switch" class="switch modes" role="group" aria-label="Permissions">
+              <button type="button" class="mode-btn" data-mode="PERMISSION_MODE_ASK" title="The agent asks before it edits files or runs commands">Ask</button>
+              <button type="button" class="mode-btn" data-mode="PERMISSION_MODE_ACCEPT_EDITS" title="The agent edits files freely and asks before running commands">Edits</button>
+              <button type="button" class="mode-btn" data-mode="PERMISSION_MODE_BYPASS" title="The agent runs every tool without asking">Bypass</button>
+            </div>
+            <select id="permission-mode" class="sr-only" aria-hidden="true" tabindex="-1">
+              <option value="PERMISSION_MODE_ASK" selected>Ask me</option>
+              <option value="PERMISSION_MODE_ACCEPT_EDITS">Accept edits</option>
+              <option value="PERMISSION_MODE_BYPASS">Bypass</option>
+            </select>
+            <button id="options-toggle" type="button" class="ghost small">Options</button>
+            <span class="spacer"></span>
+            <button id="copy-curl" type="button" class="ghost small" title="Copy this request as a grpcurl command">grpcurl</button>
+            <button id="compact" type="button" class="ghost small filled" hidden
+                    title="Compact the conversation to free up the agent's context window">Compact</button>
+            <button id="send" type="submit" class="send" aria-label="Send">↑</button>
+          </div>
+        </div>
+        <p id="error" class="error" hidden></p>
+      </form>
+    </main>
+
+    <!-- Inspector: session config, per-input timings and the raw event log. -->
+    <aside id="inspector" class="inspector" hidden>
+      <div class="insp-head">
+        <span>Inspector</span>
+        <button id="inspector-close" type="button" class="ghost icon small" aria-label="Close inspector">✕</button>
+      </div>
+      <div class="insp-body">
+        <section>
+          <h2>Session <button id="refresh" type="button" class="link">refresh</button></h2>
+          <dl id="session-info" class="props"></dl>
+        </section>
+        <section>
+          <h2>Inputs</h2>
+          <table class="inputs">
+            <thead><tr><th>#</th><th>status</th><th title="Time to the first agent event">first event</th><th title="Time to the first text">first text</th><th>total</th><th>tokens</th></tr></thead>
+            <tbody id="inputs"></tbody>
+          </table>
+        </section>
+        <section class="grow">
+          <h2>Events <span id="ev-count" class="count">0</span></h2>
+          <div class="ev-tools">
+            <input id="filter-text" placeholder="Filter events" autocomplete="off" spellcheck="false">
+            <select id="type-filter" aria-label="Event type"></select>
+          </div>
+          <div id="event-list" class="event-list"></div>
+        </section>
+        <section id="event-detail" class="detail" hidden>
+          <h2><span id="sel-label"></span> <span class="spacer"></span><button id="copy-event" type="button" class="link">copy</button><button id="detail-close" type="button" class="link">close</button></h2>
+          <pre id="event-json" class="json"></pre>
+        </section>
+      </div>
+    </aside>
+    <button id="inspector-toggle" type="button" class="inspector-toggle" title="Inspector" aria-label="Toggle inspector">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="16" rx="2"/>
+        <path d="M15 4v16"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Command palette: sessions and actions, from the keyboard. -->
+  <div id="palette" class="palette" hidden>
+    <div class="palette-box" role="dialog" aria-label="Command palette">
+      <input id="palette-input" placeholder="Jump to a session or run a command" autocomplete="off" spellcheck="false">
+      <ul id="palette-list" class="palette-list"></ul>
+    </div>
+  </div>
+</body>
+</html>

@@ -102,6 +102,8 @@ spec:
                   key: password
             - name: AX_RUNNER_VOLUME_IMAGE
               value: "${AX_RUNNER_VOLUME_IMAGE}"
+            - name: AX_UNIHARNESS_IMAGE
+              value: "${AX_UNIHARNESS_IMAGE}"
           ports:
             - containerPort: 8080
               name: http

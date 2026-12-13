@@ -30,6 +30,8 @@ AX_RUNNER_VOLUME_BUILD_IMAGE ?= $(AX_IMAGE_REPO)/ax-runner-volume:$(IMAGE_TAG)
 # Digest-pinned runner volume image that `make deploy` configures ax-server to
 # mount into task containers. `make images` prints the value to export.
 AX_RUNNER_VOLUME_IMAGE ?=
+AX_UNIHARNESS_BUILD_IMAGE ?= $(AX_IMAGE_REPO)/ax-uniharness:$(IMAGE_TAG)
+AX_UNIHARNESS_IMAGE ?=
 
 # Prefer podman, fall back to docker.
 CONTAINER_CLI ?= $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/null)
@@ -38,7 +40,7 @@ BUF := go tool -modfile=hack/tools/buf/go.mod buf
 GOLANGCI_LINT := go tool -modfile=hack/tools/golangci-lint/go.mod golangci-lint
 VALIDATION_GEN := go tool -modfile=hack/tools/code-generator/go.mod validation-gen
 
-.PHONY: build install images push-runner-volume check-image-repo generate deploy deploy-server deploy-postgres apply-example verify test test-e2e test-local-install build-local-cluster e2e-setup e2e-run e2e-cleanup clean
+.PHONY: build install images push-runner-volume push-uniharness check-image-repo generate deploy deploy-server deploy-postgres apply-example verify test test-e2e test-local-install build-local-cluster e2e-setup e2e-run e2e-cleanup clean
 
 ## --------------------------------------
 ## Build Targets
@@ -102,6 +104,18 @@ push-runner-volume: check-image-repo
 	$(CONTAINER_CLI) build --platform linux/$(IMAGE_ARCH) --build-arg TARGETARCH=$(IMAGE_ARCH) -t $(AX_RUNNER_VOLUME_BUILD_IMAGE) -f Dockerfile.runner-volume .
 	$(call push_image,$(AX_RUNNER_VOLUME_BUILD_IMAGE),ax-runner-volume)
 	@echo "==> Pushed digest: $(AX_RUNNER_VOLUME_BUILD_IMAGE)@$$(cat bin/ax-runner-volume.digest)"
+
+# Build and push the uniharness image (see Dockerfile.uniharness)
+# and print the digest to pin.
+push-uniharness: check-image-repo
+	@if [ -z "$(CONTAINER_CLI)" ]; then \
+		echo "error: neither podman nor docker found in PATH (or set CONTAINER_CLI)"; exit 1; \
+	fi
+	@mkdir -p bin/linux_$(IMAGE_ARCH)
+	GOOS=linux GOARCH=$(IMAGE_ARCH) CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/linux_$(IMAGE_ARCH)/ax-uniharness ./cmd/ax-uniharness
+	$(CONTAINER_CLI) build --platform linux/$(IMAGE_ARCH) --build-arg TARGETARCH=$(IMAGE_ARCH) -t $(AX_UNIHARNESS_BUILD_IMAGE) -f Dockerfile.uniharness .
+	$(call push_image,$(AX_UNIHARNESS_BUILD_IMAGE),ax-uniharness)
+	@echo "==> Pushed digest: $(AX_UNIHARNESS_BUILD_IMAGE)@$$(cat bin/ax-uniharness.digest)"
 
 # push_image pushes image $(1) and writes its manifest digest to bin/$(2).digest.
 # podman reports the exact pushed digest via --digestfile; docker records it in
