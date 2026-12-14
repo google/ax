@@ -83,6 +83,49 @@ type InstallOptions struct {
 	Out               io.Writer
 }
 
+// PostgresOptions configures StartPostgres.
+type PostgresOptions struct {
+	KubeContext string
+	Namespace   string
+	Runner      executil.Runner
+	ToolURLs    executil.ToolURLs
+	Out         io.Writer
+}
+
+// StartPostgres ensures the target namespace and ax-postgres Secret exist and
+// applies the ax-postgres manifest without waiting for the StatefulSet rollout.
+// Callers such as `ax local start` can invoke it before bootstrapping Agent
+// Substrate so PVC provisioning, image pull, and database initialization
+// overlap with Substrate startup.
+func StartPostgres(ctx context.Context, opts PostgresOptions) error {
+	r := opts.Runner
+	if r == nil {
+		r = executil.OSRunner{}
+	}
+	out := opts.Out
+	if out == nil {
+		out = io.Discard
+	}
+	ns := opts.Namespace
+	if ns == "" {
+		ns = v1alpha1.DefaultSystemNamespace
+	}
+	if err := deploy.ValidateNamespace(ns); err != nil {
+		return err
+	}
+
+	kubectlBin, err := executil.EnsureKubectl(ctx, r, opts.ToolURLs, out)
+	if err != nil {
+		return err
+	}
+	k := &kubectlClient{runner: r, kubectl: kubectlBin, context: opts.KubeContext, out: out}
+	if err := ensureLabeledNamespace(ctx, k, ns); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "==> Starting ax-postgres in namespace %q...\n", ns)
+	return applyPostgres(ctx, k, ns)
+}
+
 // UninstallOptions configures `ax uninstall`.
 type UninstallOptions struct {
 	KubeContext    string
@@ -135,19 +178,9 @@ func Install(ctx context.Context, opts InstallOptions) error {
 		return err
 	}
 
-	// Ensure ax-postgres Secret exists once (never overwrite on upgrades, and
-	// intentionally omit ax.io/credential="true" so egress injection refuses it).
-	if err := ensurePostgresSecret(ctx, k, ns); err != nil {
-		return err
-	}
-
-	pgManifest, err := deploy.RenderPostgres(ns)
-	if err != nil {
-		return err
-	}
 	fmt.Fprintf(out, "==> Deploying ax-postgres in namespace %q...\n", ns)
-	if _, err := k.run(ctx, bytes.NewReader(pgManifest), "apply", "-f", "-"); err != nil {
-		return fmt.Errorf("applying ax-postgres: %w", err)
+	if err := applyPostgres(ctx, k, ns); err != nil {
+		return err
 	}
 	if err := k.rolloutStatus(ctx, ns, "statefulset/ax-postgres", timeout); err != nil {
 		return err
@@ -339,6 +372,23 @@ func (k *kubectlClient) rolloutStatus(ctx context.Context, namespace, target str
 		Timeout:     timeout,
 		Out:         k.out,
 	})
+}
+
+func applyPostgres(ctx context.Context, k *kubectlClient, ns string) error {
+	// Ensure ax-postgres Secret exists once (never overwrite on upgrades, and
+	// intentionally omit ax.io/credential="true" so egress injection refuses it).
+	if err := ensurePostgresSecret(ctx, k, ns); err != nil {
+		return err
+	}
+
+	pgManifest, err := deploy.RenderPostgres(ns)
+	if err != nil {
+		return err
+	}
+	if _, err := k.run(ctx, bytes.NewReader(pgManifest), "apply", "-f", "-"); err != nil {
+		return fmt.Errorf("applying ax-postgres: %w", err)
+	}
+	return nil
 }
 
 func ensurePostgresSecret(ctx context.Context, k *kubectlClient, namespace string) error {

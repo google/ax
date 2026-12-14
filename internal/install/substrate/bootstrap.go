@@ -263,7 +263,7 @@ func Bootstrap(ctx context.Context, opts BootstrapOptions) error {
 	}
 
 	// 6. Control plane bundle (pre-wired with ax-server bootstrap authz so zero
-	// extra restarts happen during Step 3 `ax install`), k8s-credential-provider,
+	// extra restarts happen during Step 4 `ax install`), k8s-credential-provider,
 	// and atenet-egress.
 	fmt.Fprintf(out, "==> Deploying Substrate control plane, router, and k8s-credential-provider...\n")
 	if err := ensureInitialCredProviderPolicy(ctx, k, axNS); err != nil {
