@@ -29,9 +29,9 @@
 #
 # Environment:
 #   AX_BIN          ax CLI to use (default: ./bin/ax, else ax on PATH)
-#   AX_TASK_IMAGE   Digest-pinned runner image for spec.profile.image
-#                   (default: the ax-runner that `make build-local-cluster`
-#                   pushed to localhost:5001, read from bin/ax-runner.digest)
+#   AX_TASK_IMAGE   Digest-pinned image for spec.profile.image
+#                   (default: python:3.12 pinned by digest; needs python3,
+#                   git, curl, and ps)
 #   TOUR_TIMEOUT    Seconds to wait for a task to change state (default: 180)
 #   TOUR_PAUSE      Set to 1 to wait for Enter before each step after the first
 #   GEMINI_API_KEY  Gemini API key for the Gemini step, which is skipped when
@@ -49,11 +49,10 @@ if [[ -z "${AX_BIN:-}" ]]; then
     AX_BIN="ax"
   fi
 fi
-if [[ -z "${AX_TASK_IMAGE:-}" && -f "${REPO_ROOT}/bin/ax-runner.digest" ]]; then
-  AX_TASK_IMAGE="localhost:5001/ax-runner@$(cat "${REPO_ROOT}/bin/ax-runner.digest")"
-fi
-if [[ "${AX_TASK_IMAGE:-}" != *@sha256:* ]]; then
-  echo "set AX_TASK_IMAGE to a digest-pinned runner image, or run make build-local-cluster first" >&2
+DEFAULT_TASK_IMAGE="python:3.12@sha256:b6c8b3cdda79aab46623f5a2c4a2262cc0f01d430dd5aab7f704c6f39d4bb1ba"
+AX_TASK_IMAGE="${AX_TASK_IMAGE:-${DEFAULT_TASK_IMAGE}}"
+if [[ "${AX_TASK_IMAGE}" != *@sha256:* ]]; then
+  echo "AX_TASK_IMAGE must be pinned by digest (image@sha256:...)" >&2
   exit 1
 fi
 TOUR_TIMEOUT="${TOUR_TIMEOUT:-180}"
@@ -206,7 +205,7 @@ EOF
 step "0. Where AX runs"
 run ax version
 run ax ctx
-say "runner image: ${AX_TASK_IMAGE}"
+say "task image: ${AX_TASK_IMAGE}"
 
 step "1. The smallest Task"
 say "A Task is immutable. Creating it provisions a sandbox, which starts suspended."

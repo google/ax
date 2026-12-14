@@ -151,8 +151,8 @@ unset AX_SERVER
 ```
 
 Replace the registry example below with your own repository and authenticate
-Docker to it. `make images` builds and pushes the server, the production
-runner, and the runner volume. Explicit tag values let you repeat the build even
+Docker to it. `make images` builds and pushes the server and the runner volume.
+Explicit tag values let you repeat the build even
 after exporting digest references for deployment:
 
 ```bash
@@ -160,21 +160,17 @@ export AX_IMAGE_REPO=registry.example.com/your-team
 IMAGE_TAG="ax-${AX_REF:0:12}"
 make images CONTAINER_CLI=docker IMAGE_ARCH=amd64 \
   AX_IMAGE_REPO="$AX_IMAGE_REPO" IMAGE_TAG="$IMAGE_TAG" \
-  AX_SERVER_IMAGE="$AX_IMAGE_REPO/ax-server:$IMAGE_TAG" \
-  AX_RUNNER_IMAGE="$AX_IMAGE_REPO/ax-runner:$IMAGE_TAG"
+  AX_SERVER_IMAGE="$AX_IMAGE_REPO/ax-server:$IMAGE_TAG"
 
 grep -Eq '^sha256:[0-9a-f]{64}$' bin/ax-server.digest
-grep -Eq '^sha256:[0-9a-f]{64}$' bin/ax-runner.digest
 grep -Eq '^sha256:[0-9a-f]{64}$' bin/ax-runner-volume.digest
 AX_SERVER_DIGEST="$(cat bin/ax-server.digest)"
-AX_RUNNER_DIGEST="$(cat bin/ax-runner.digest)"
 AX_RUNNER_VOLUME_DIGEST="$(cat bin/ax-runner-volume.digest)"
 export AX_SERVER_IMAGE="$AX_IMAGE_REPO/ax-server@$AX_SERVER_DIGEST"
 export AX_RUNNER_VOLUME_IMAGE="$AX_IMAGE_REPO/ax-runner-volume@$AX_RUNNER_VOLUME_DIGEST"
-export AX_TASK_IMAGE="$AX_IMAGE_REPO/ax-runner@$AX_RUNNER_DIGEST"
-cp bin/ax-server.digest bin/ax-runner.digest bin/ax-runner-volume.digest "$AX_INSTALL_DIR/"
-printf 'AX_REF=%s\nSUBSTRATE_REF=%s\nAX_SERVER_IMAGE=%s\nAX_RUNNER_VOLUME_IMAGE=%s\nAX_TASK_IMAGE=%s\n' \
-  "$AX_REF" "$SUBSTRATE_REF" "$AX_SERVER_IMAGE" "$AX_RUNNER_VOLUME_IMAGE" "$AX_TASK_IMAGE" \
+cp bin/ax-server.digest bin/ax-runner-volume.digest "$AX_INSTALL_DIR/"
+printf 'AX_REF=%s\nSUBSTRATE_REF=%s\nAX_SERVER_IMAGE=%s\nAX_RUNNER_VOLUME_IMAGE=%s\n' \
+  "$AX_REF" "$SUBSTRATE_REF" "$AX_SERVER_IMAGE" "$AX_RUNNER_VOLUME_IMAGE" \
   > "$AX_INSTALL_DIR/source-and-images.txt"
 go list -m go.ate.dev/substrate github.com/agent-substrate/env \
   > "$AX_INSTALL_DIR/modules.txt"
@@ -183,8 +179,9 @@ go list -m go.ate.dev/substrate github.com/agent-substrate/env \
 Stop if a digest check fails. Use the registry digests recorded by
 `make images`, not local image IDs or mutable tags. Every Task must set
 `spec.profile.image` (or `spec.profile.ateTemplate.name`); the server rejects a
-Task without one. Use `AX_TASK_IMAGE` there, and replace private image
-references in any adapted examples with your own runner digest
+Task without one. Use any digest-pinned image there (`ax-server` mounts
+`ax-runner` from `ax-runner-volume` at runtime), and replace private image
+references in any adapted examples with your own image digest
 ([#424](https://github.com/google/ax/issues/424)).
 
 ## 3. Render and deploy the control plane
@@ -247,9 +244,10 @@ does not remove it.
 
 Control-plane rollout alone does not verify a sandbox. This task exercises the
 runner and guest exec without requiring a Workspace, Model, or model API key.
-It runs the `ax-runner` image you built:
+It runs a stock Alpine image with the mounted runner volume:
 
 ```bash
+AX_TASK_IMAGE="alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab"
 AX_CHECK_TASK="ax-install-$(date +%s)"
 cat > "$AX_INSTALL_DIR/task.yaml" <<EOF
 apiVersion: ax.io/v1alpha1

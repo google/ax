@@ -48,7 +48,7 @@ for arch in amd64 arm64; do
 done
 
 # Ensure QEMU binfmt is registered on x86_64/arm64 Linux hosts so cross-arch
-# Dockerfile RUN steps (such as apt-get in Dockerfile.runner) succeed.
+# Dockerfile RUN steps (such as apk in Dockerfile.server) succeed.
 if [[ "$(uname -s)" == "Linux" ]]; then
   if ! [[ -f /proc/sys/fs/binfmt_misc/qemu-aarch64 && -f /proc/sys/fs/binfmt_misc/qemu-x86_64 ]]; then
     echo "==> Registering QEMU binfmt handlers for cross-architecture RUN steps..."
@@ -66,7 +66,7 @@ else
 fi
 
 SERVER_REF="${AX_IMAGE_REPO}/ax-server:${IMAGE_TAG}"
-RUNNER_REF="${AX_IMAGE_REPO}/ax-runner:${IMAGE_TAG}"
+RUNNER_VOLUME_REF="${AX_IMAGE_REPO}/ax-runner-volume:${IMAGE_TAG}"
 
 echo "==> Building and pushing multi-arch (${PLATFORMS}) ${SERVER_REF}..."
 docker buildx build \
@@ -77,12 +77,12 @@ docker buildx build \
   --push \
   .
 
-echo "==> Building and pushing multi-arch (${PLATFORMS}) ${RUNNER_REF}..."
+echo "==> Building and pushing multi-arch (${PLATFORMS}) ${RUNNER_VOLUME_REF}..."
 docker buildx build \
   --builder "${BUILDER_NAME}" \
   --platform "${PLATFORMS}" \
-  -f Dockerfile.runner \
-  -t "${RUNNER_REF}" \
+  -f Dockerfile.runner-volume \
+  -t "${RUNNER_VOLUME_REF}" \
   --push \
   .
 
@@ -90,6 +90,6 @@ echo ""
 echo "==> Verifying pushed multi-arch manifests:"
 docker buildx imagetools inspect "${SERVER_REF}" | grep -E 'Name:|MediaType:|Digest:|Platform:'
 echo "---"
-docker buildx imagetools inspect "${RUNNER_REF}" | grep -E 'Name:|MediaType:|Digest:|Platform:'
+docker buildx imagetools inspect "${RUNNER_VOLUME_REF}" | grep -E 'Name:|MediaType:|Digest:|Platform:'
 echo ""
 echo "==> Done! Remember to set package visibility to Public if pushing to GHCR for the first time."
