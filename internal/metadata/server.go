@@ -60,14 +60,13 @@ type Server struct {
 	pushWG         sync.WaitGroup
 }
 
-// pushJob tracks an in-flight or completed push so concurrent requests for the
-// same object are rejected while an active caller is waiting, a disconnected
-// caller can reconnect to in-progress work, and later retries get the outcome.
+// pushJob tracks an in-flight or completed push so concurrent or reconnected
+// requests for the same object wait on the same in-progress work, and later
+// retries get the cached outcome.
 type pushJob struct {
-	meta   *v1alpha1.ObjectMeta
-	done   chan struct{}
-	err    error
-	active bool
+	meta *v1alpha1.ObjectMeta
+	done chan struct{}
+	err  error
 }
 
 func (j *pushJob) isDone() bool {
@@ -312,8 +311,7 @@ func (s *Server) handleReadyz(w http.ResponseWriter, r *http.Request) {
 
 // handleSetupPush accepts a Workspace to set up and blocks until setup finishes.
 // It replies 200 on success, 500 with the reason on failure, 400 on bad YAML,
-// and 409 when the runner holds other work or another connection is already
-// waiting on the same setup.
+// and 409 when the runner holds other work.
 func (s *Server) handleSetupPush(w http.ResponseWriter, r *http.Request) {
 	var ws v1alpha1.Workspace
 	if _, err := decodePush(r, &ws); err != nil {
@@ -338,8 +336,7 @@ func (s *Server) handleSetupPush(w http.ResponseWriter, r *http.Request) {
 // handleTaskPush accepts a Task, optionally followed by its bound Workspace,
 // and blocks until workspace setup finishes and the task command has started.
 // It replies 200 on success, 500 with the reason on failure, 400 on bad YAML,
-// and 409 when the runner holds another task or another connection is already
-// waiting on the same task.
+// and 409 when the runner holds another task.
 func (s *Server) handleTaskPush(w http.ResponseWriter, r *http.Request) {
 	var task v1alpha1.Task
 	var ws v1alpha1.Workspace
@@ -396,18 +393,11 @@ func (s *Server) runOrAttachPush(
 			writePushResult(w, err)
 			return
 		}
-		if job.active {
-			s.mu.Unlock()
-			http.Error(w, "push already in progress", http.StatusConflict)
-			return
-		}
-		job.active = true
 		s.mu.Unlock()
 	} else {
 		job = &pushJob{
-			meta:   meta,
-			done:   make(chan struct{}),
-			active: true,
+			meta: meta,
+			done: make(chan struct{}),
 		}
 		store(job)
 		s.pushWG.Add(1)
@@ -418,12 +408,6 @@ func (s *Server) runOrAttachPush(
 			close(job.done)
 		}()
 	}
-
-	defer func() {
-		s.mu.Lock()
-		job.active = false
-		s.mu.Unlock()
-	}()
 
 	select {
 	case <-job.done:

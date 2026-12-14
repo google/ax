@@ -35,7 +35,7 @@ Each push blocks until the workspace is set up and, for a task, its command has 
 
 - `200` once the pushed work has completed (or immediately when the same object—same atespace, name, and uid—already completed; the server repeats the push on every resume).
 - `500` with the reason as the body when workspace setup failed or the command could not be started. A `500` for a task whose workspace was already set up fails the resume.
-- `409` when the runner holds different work, or when another connection is already waiting on the same in-progress push.
+- `409` when the runner holds different work.
 - `400` when the body cannot be decoded.
 
 If the client connection drops or times out while setup is still running, the runner keeps the setup running in the background; a subsequent push for the same object reconnects to the in-progress work and returns its result. The server retries transient errors (`502`, `503`, `504`, or network failures) until its timeout (5 minutes by default, matching `atenet-router`'s default route timeout), and then fails the resume with a transient `DeadlineExceeded` error so `ax resume` can reconnect or retry. `spec.commands` reaches the runner only through this push; the runner is responsible for parsing it and starting it.

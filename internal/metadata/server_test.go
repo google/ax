@@ -349,7 +349,7 @@ func TestMetadataServer_PushFailure(t *testing.T) {
 	}
 }
 
-func TestMetadataServer_PushRejectsConcurrentAndReconnectsAfterDisconnect(t *testing.T) {
+func TestMetadataServer_PushSharesInFlightAndReconnectsAfterDisconnect(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
 	var calls int
@@ -386,40 +386,26 @@ func TestMetadataServer_PushRejectsConcurrentAndReconnectsAfterDisconnect(t *tes
 	}()
 	<-started
 
-	// 2. While req1 is active, a second push for the same task is rejected with 409.
-	resp2, err := http.Post(url, "application/yaml", strings.NewReader(taskYAML))
-	if err != nil {
-		t.Fatalf("concurrent POST: %v", err)
-	}
-	resp2.Body.Close()
-	if resp2.StatusCode != http.StatusConflict {
-		t.Fatalf("concurrent push while active = %d, want 409", resp2.StatusCode)
-	}
+	// 2. While req1 is in flight, a second push for the same task waits on the
+	// same job instead of rejecting or re-running OnTask.
+	req2Done := make(chan int, 1)
+	go func() {
+		resp, err := http.Post(url, "application/yaml", strings.NewReader(taskYAML))
+		if err != nil {
+			t.Errorf("concurrent POST: %v", err)
+			req2Done <- 0
+			return
+		}
+		resp.Body.Close()
+		req2Done <- resp.StatusCode
+	}()
 
 	// 3. Cancel req1 (simulating client timeout/disconnect). The job keeps running.
 	cancel1()
 	<-req1Done
 
-	waitActive := func(want bool) {
-		t.Helper()
-		deadline := time.Now().Add(5 * time.Second)
-		for time.Now().Before(deadline) {
-			srv.mu.RLock()
-			active := srv.taskJob != nil && srv.taskJob.active
-			srv.mu.RUnlock()
-			if active == want {
-				return
-			}
-			time.Sleep(5 * time.Millisecond)
-		}
-		t.Fatalf("taskJob.active did not become %v", want)
-	}
-
-	// Wait for the server to observe req1's disconnect and release active.
-	waitActive(false)
-
-	// 4. Reconnect with a new push for the same task and confirm it is actively
-	// attached before releasing the in-progress job.
+	// 4. Reconnect with a third push for the same task, then release the job;
+	// both waiting pushes receive 200 and OnTask ran once.
 	req3Done := make(chan int, 1)
 	go func() {
 		resp, err := http.Post(url, "application/yaml", strings.NewReader(taskYAML))
@@ -432,9 +418,14 @@ func TestMetadataServer_PushRejectsConcurrentAndReconnectsAfterDisconnect(t *tes
 		req3Done <- resp.StatusCode
 	}()
 
-	waitActive(true)
+	// Give req2 and req3 a moment to attach before releasing, though even if
+	// released after, they would observe job.isDone().
+	time.Sleep(20 * time.Millisecond)
 	close(release)
 
+	if code := <-req2Done; code != http.StatusOK {
+		t.Fatalf("concurrent push = %d, want 200", code)
+	}
 	if code := <-req3Done; code != http.StatusOK {
 		t.Fatalf("reconnected push = %d, want 200", code)
 	}

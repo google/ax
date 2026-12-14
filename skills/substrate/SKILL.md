@@ -138,7 +138,7 @@ instead. No mocking library is in `go.mod`.
   `v1alpha1.RunnerSetupPath`, on port 80 (`internal/controller/actorhttp.go`),
   for a task on every resume. The push blocks until workspace setup finishes
   and (for a task) its command has started, replying `200` on success, `500`
-  with the reason on failure, `409` on conflict or a concurrent active push,
+  with the reason on failure, `409` on conflict,
   and `400` on a bad body; if a client disconnects mid-setup, a later push
   for the same object reconnects to the in-progress work. The requests go
   through `atenet-router`, the only way into an actor (`--router-url`,

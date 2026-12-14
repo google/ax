@@ -70,13 +70,10 @@ func actorRequest(ctx context.Context, client *http.Client, routerURL, atespace,
 // runner to complete the pushed work. It retries transient errors (network
 // failures, 502/503/504) every interval until the runner replies or ctx is
 // done, or fails at once with errNoRouter when the router's address is unset.
-// A 4xx reply (bad body, different work, or concurrent push in progress) and a
-// 500 reply (runner-reported setup or start failure, returned wrapping
-// errSetupFailed) are returned without retrying, except that a 409 "push
-// already in progress" after an earlier transient failure in the same call is
-// retried while the runner drains the dropped connection.
+// A 4xx reply (bad body or different work) and a 500 reply (runner-reported
+// setup or start failure, returned wrapping errSetupFailed) are returned without
+// retrying.
 func pushToRunner(ctx context.Context, client *http.Client, routerURL, atespace, actor, path string, body []byte, interval time.Duration) error {
-	hadTransient := false
 	for {
 		code, reply, err := actorRequest(ctx, client, routerURL, atespace, actor, http.MethodPost, path, body)
 		switch {
@@ -84,17 +81,12 @@ func pushToRunner(ctx context.Context, client *http.Client, routerURL, atespace,
 			return nil
 		case err == nil && code == http.StatusInternalServerError:
 			return fmt.Errorf("%w: %s", errSetupFailed, reply)
-		case err == nil && code == http.StatusConflict && hadTransient && strings.Contains(reply, "push already in progress"):
-			err = fmt.Errorf("HTTP %d: %s", code, reply)
 		case err == nil && code >= 400 && code < 500:
 			return fmt.Errorf("runner rejected %s: HTTP %d: %s", path, code, reply)
 		case errors.Is(err, errNoRouter):
 			return err
 		case err == nil:
-			hadTransient = true
 			err = fmt.Errorf("HTTP %d: %s", code, reply)
-		default:
-			hadTransient = true
 		}
 		if ctx.Err() != nil {
 			return fmt.Errorf("pushing %s to actor %s/%s: %w (last error: %v)", path, atespace, actor, ctx.Err(), err)

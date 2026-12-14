@@ -1056,23 +1056,12 @@ func TestE2E_TaskPushEdgeCases(t *testing.T) {
 		}
 
 		// 2. Second ResumeTask reconnects to the in-progress setup and succeeds
-		// once it finishes. Retry briefly if the runner is still draining the
-		// previous connection's FIN.
-		var resumed *v1alpha1.Task
-		if err := poll(60*time.Second, 250*time.Millisecond, func() error {
-			ctx2, cancel2 := context.WithTimeout(context.Background(), 45*time.Second)
-			defer cancel2()
-			tOut, rErr := env.AXClient.ResumeTask(ctx2, &v1alpha1.ResumeTaskRequest{Atespace: ns, Name: task})
-			if rErr != nil {
-				if strings.Contains(rErr.Error(), "push already in progress") {
-					return rErr
-				}
-				t.Fatalf("second ResumeTask failed unexpectedly: %v", rErr)
-			}
-			resumed = tOut
-			return nil
-		}); err != nil {
-			t.Fatalf("second ResumeTask did not reconnect: %v", err)
+		// once it finishes.
+		ctx2, cancel2 := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel2()
+		resumed, err := env.AXClient.ResumeTask(ctx2, &v1alpha1.ResumeTaskRequest{Atespace: ns, Name: task})
+		if err != nil {
+			t.Fatalf("second ResumeTask failed: %v", err)
 		}
 		assertCondition(t, resumed, "WorkspaceReady", "True", v1alpha1.ReasonSetupComplete)
 
