@@ -163,7 +163,7 @@ func TestRun_DoesNotRestartFinishedLauncher(t *testing.T) {
 	}
 }
 
-// A launcher that exits non-zero does not record launcher-done, so resuming
+// A launcher that exits non-zero does not record task-done, so resuming
 // the sandbox retries it.
 func TestRun_RetriesFailedLauncherOnResume(t *testing.T) {
 	h := newHarness(t)
@@ -248,6 +248,78 @@ func TestRun_CommandsGetContractEnv(t *testing.T) {
 	}
 	if n := runs(t, dir); n != 0 {
 		t.Errorf("launcher ran %d times for a task with commands, want 0", n)
+	}
+}
+
+func TestRun_DoesNotRestartFinishedCommand(t *testing.T) {
+	h := newHarness(t)
+	h.cfg.RunDir = t.TempDir()
+	runsFile := filepath.Join(t.TempDir(), "runs")
+	h.task.Spec.Commands = []string{"sh", "-c", `echo run >> "$1"`, "sh", runsFile}
+	if exit := h.runUntilCommandExits(t); exit.Err != nil {
+		t.Fatalf("unexpected exit: %+v", exit)
+	}
+	h.cancel()
+	h.waitFinished(t, 5*time.Second)
+
+	again := newHarness(t)
+	again.wsPath, again.task.Spec.Workspace.Path = h.wsPath, h.wsPath
+	again.cfg.RunDir = h.cfg.RunDir
+	again.task.Spec.Commands = h.task.Spec.Commands
+	again.start(t)
+	waitHealthy(t, again.cfg.Port)
+	time.Sleep(200 * time.Millisecond)
+	if data, err := os.ReadFile(runsFile); err != nil || strings.Count(string(data), "run") != 1 {
+		t.Fatalf("command runs = %q (%v), want 1 run for identical input", data, err)
+	}
+	again.cancel()
+	again.waitFinished(t, 5*time.Second)
+
+	next := newHarness(t)
+	next.wsPath, next.task.Spec.Workspace.Path = h.wsPath, h.wsPath
+	next.cfg.RunDir = h.cfg.RunDir
+	next.task.Spec.Commands = []string{"sh", "-c", `echo run >> "$1" # changed`, "sh", runsFile}
+	if exit := next.runUntilCommandExits(t); exit.Err != nil {
+		t.Fatalf("unexpected exit on changed command: %+v", exit)
+	}
+	if data, err := os.ReadFile(runsFile); err != nil || strings.Count(string(data), "run") != 2 {
+		t.Errorf("command runs = %q (%v), want 2 runs after command change", data, err)
+	}
+
+	forked := newHarness(t)
+	forked.wsPath, forked.task.Spec.Workspace.Path = h.wsPath, h.wsPath
+	forked.cfg.RunDir = h.cfg.RunDir
+	forked.task.Metadata.Uid = "forked-uid"
+	forked.task.Spec.Commands = next.task.Spec.Commands
+	if exit := forked.runUntilCommandExits(t); exit.Err != nil {
+		t.Fatalf("unexpected exit on forked task: %+v", exit)
+	}
+	if data, err := os.ReadFile(runsFile); err != nil || strings.Count(string(data), "run") != 3 {
+		t.Errorf("command runs = %q (%v), want 3 runs after task uid change", data, err)
+	}
+}
+
+func TestRun_RetriesFailedCommandOnResume(t *testing.T) {
+	h := newHarness(t)
+	h.cfg.RunDir = t.TempDir()
+	runsFile := filepath.Join(t.TempDir(), "runs")
+	cmd := []string{"sh", "-c", `echo run >> "$1"; [ "$(grep -c run "$1")" -gt 1 ]`, "sh", runsFile}
+	h.task.Spec.Commands = cmd
+	if exit := h.runUntilCommandExits(t); exit.Err == nil {
+		t.Fatalf("expected first run to fail, got %+v", exit)
+	}
+	h.cancel()
+	h.waitFinished(t, 5*time.Second)
+
+	retry := newHarness(t)
+	retry.wsPath, retry.task.Spec.Workspace.Path = h.wsPath, h.wsPath
+	retry.cfg.RunDir = h.cfg.RunDir
+	retry.task.Spec.Commands = cmd
+	if exit := retry.runUntilCommandExits(t); exit.Err != nil {
+		t.Fatalf("expected retry on resume to succeed, got %+v", exit)
+	}
+	if data, err := os.ReadFile(runsFile); err != nil || strings.Count(string(data), "run") != 2 {
+		t.Errorf("command runs = %q (%v), want 2 runs across failed run and resume", data, err)
 	}
 }
 

@@ -67,13 +67,13 @@ const (
 	DefaultRunDir = "/run/ax"
 
 	// axDirName is the workspace directory that holds the launcher's output
-	// and launcherDoneFile.
+	// and taskDoneFile.
 	axDirName = ".ax"
 
-	// launcherDoneFile, under the workspace's .ax directory, records that the
-	// launcher finished, so a resumed sandbox does not run a one-shot task
-	// again.
-	launcherDoneFile = "launcher-done"
+	// taskDoneFile, under the workspace's .ax directory, records that the
+	// task's command or launcher finished, so a resumed sandbox does not run
+	// a one-shot task again.
+	taskDoneFile = "task-done"
 )
 
 // launcherFiles are the files written for a task and their digest.
@@ -130,9 +130,20 @@ func writeLauncherFiles(runDir, wsPath string, task *v1alpha1.Task, ws *v1alpha1
 		out.env = append(out.env, f.env+"="+p)
 		_, _ = fmt.Fprintf(h, "%s=%d:%s;", f.name, len(f.data), f.data)
 	}
+	meta := task.GetMetadata()
+	_, _ = fmt.Fprintf(h, "task=%d:%s/%d:%s/%d:%s;",
+		len(meta.GetAtespace()), meta.GetAtespace(),
+		len(meta.GetName()), meta.GetName(),
+		len(meta.GetUid()), meta.GetUid(),
+	)
 	sessionID := spec.GetSessionId()
 	out.env = append(out.env, SessionIDEnv+"="+sessionID)
 	_, _ = fmt.Fprintf(h, "session-id=%d:%s;", len(sessionID), sessionID)
+	commands := spec.GetCommands()
+	_, _ = fmt.Fprintf(h, "commands=%d;", len(commands))
+	for _, c := range commands {
+		_, _ = fmt.Fprintf(h, "cmd=%d:%s;", len(c), c)
+	}
 	output := outputPath(wsPath)
 	if err := makeAXDir(wsPath); err != nil {
 		return launcherFiles{}, fmt.Errorf("creating %s: %w", filepath.Dir(output), err)
@@ -189,22 +200,31 @@ func launcherCommand(launcher, wsPath string, task *v1alpha1.Task, files launche
 		slog.Info("no task command and no launcher in the image; serving metadata until stopped", "launcher", launcher)
 		return nil
 	}
-	if done, err := os.ReadFile(doneMarkerPath(wsPath)); err == nil && string(done) == files.digest {
+	if isTaskDone(wsPath, files.digest) {
 		slog.Info("launcher already finished for this goal; not starting it again", "launcher", launcher)
 		return nil
 	}
 	return []string{launcher}
 }
 
-// markLauncherDone records that the launcher finished for files' input.
-func markLauncherDone(wsPath string, files launcherFiles) {
+// isTaskDone reports whether a previous run already completed for digest.
+func isTaskDone(wsPath, digest string) bool {
+	if digest == "" {
+		return false
+	}
+	done, err := os.ReadFile(doneMarkerPath(wsPath))
+	return err == nil && string(done) == digest
+}
+
+// markTaskDone records that the task command or launcher finished for files' input.
+func markTaskDone(wsPath string, files launcherFiles) {
 	if err := writeDoneMarker(wsPath, files.digest); err != nil {
-		slog.Warn("failed to record that the launcher finished", "path", doneMarkerPath(wsPath), "error", err)
+		slog.Warn("failed to record that the task finished", "path", doneMarkerPath(wsPath), "error", err)
 	}
 }
 
 func doneMarkerPath(wsPath string) string {
-	return filepath.Join(wsPath, axDirName, launcherDoneFile)
+	return filepath.Join(wsPath, axDirName, taskDoneFile)
 }
 
 func writeDoneMarker(wsPath, digest string) error {
@@ -213,7 +233,7 @@ func writeDoneMarker(wsPath, digest string) error {
 		return err
 	}
 	defer ws.Close()
-	marker := filepath.Join(axDirName, launcherDoneFile)
+	marker := filepath.Join(axDirName, taskDoneFile)
 	return asDirOwner(ws, axDirName, func() error {
 		// A marker from an earlier run belongs to the task's user by now.
 		_ = ws.Remove(marker)

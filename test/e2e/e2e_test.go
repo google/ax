@@ -813,7 +813,7 @@ spec:
 
 // TestE2E_LauncherDoneAcrossSuspendResume verifies that an auto-launched task
 // (spec.goal with no spec.commands) runs /usr/local/bin/ax-launcher as UID
-// 1000, records <wsPath>/.ax/launcher-done after the launcher exits 0 even
+// 1000, records <wsPath>/.ax/task-done after the launcher exits 0 even
 // though ax-runner runs without CAP_DAC_OVERRIDE, restores UID 1000 ownership
 // of .ax, and does not re-run the launcher when suspended and resumed.
 func TestE2E_LauncherDoneAcrossSuspendResume(t *testing.T) {
@@ -849,7 +849,7 @@ func TestE2E_LauncherDoneAcrossSuspendResume(t *testing.T) {
 
 			axDir := tc.wsPath + "/.ax"
 			outputFile := axDir + "/output"
-			doneFile := axDir + "/launcher-done"
+			doneFile := axDir + "/task-done"
 			runsFile := axDir + "/e2e-launcher-runs"
 
 			// 1. Wait for the launcher to run as UID 1000 and write $AX_OUTPUT_FILE.
@@ -869,7 +869,7 @@ func TestE2E_LauncherDoneAcrossSuspendResume(t *testing.T) {
 			}
 			assertContains(t, "launcher output", output, "uid=1000", "goal="+goal, "session="+session)
 
-			// 2. Wait for ax-runner to record <wsPath>/.ax/launcher-done after
+			// 2. Wait for ax-runner to record <wsPath>/.ax/task-done after
 			// the launcher exits 0, and hand .ax back to UID 1000.
 			if err := poll(15*time.Second, 250*time.Millisecond, func() error {
 				out, err := env.runAX(ns, "ssh", task, "--", "test", "-s", doneFile)
