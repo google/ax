@@ -910,7 +910,7 @@ spec:
         - secretRef:
             name: ate-api-server-secret-envvars
             optional: true
-        image: ghcr.io/agent-substrate/substrate/ateapi:v1.1.0-rc.1@sha256:112531a2a4c6469b9ce148b722cbeeb3415e513ffbb4239e3f5f6737d3aac9d9
+        image: ghcr.io/agent-substrate/substrate/ateapi:v1.1.0@sha256:e080410ac721e9d6afd6ce4cc4eb2faef583c46182b2452d5e2724fa3160eb81
         livenessProbe:
           httpGet:
             path: /healthz
@@ -1009,7 +1009,7 @@ spec:
         envFrom:
         - configMapRef:
             name: ate-otel-config
-        image: ghcr.io/agent-substrate/substrate/objectstore-plugin:v1.1.0-rc.1@sha256:d1460f3a6098aa5fe78b5551dbc9c154ca410fbffd5a694ff6a37dfa54c3b4db
+        image: ghcr.io/agent-substrate/substrate/objectstore-plugin:v1.1.0@sha256:de4d9899e9db92e00c54d20df5af0e0dddff19ffc617ce5ba7355346b395cc23
         name: objectstore-plugin
         ports:
         - containerPort: 8445
@@ -1164,7 +1164,7 @@ spec:
         envFrom:
         - configMapRef:
             name: ate-otel-config
-        image: ghcr.io/agent-substrate/substrate/atecontroller:v1.1.0-rc.1@sha256:2754bb689acbefb718e5596b2254ec120ab7ade1e87008e1b8dfc5b015dd4b2c
+        image: ghcr.io/agent-substrate/substrate/atecontroller:v1.1.0@sha256:2ce724f0f04be47eb7bd132fc225226004a9dcef57c43429e6fd060a9858cc5c
         name: ate-controller
         ports:
         - containerPort: 8080
@@ -1229,7 +1229,7 @@ spec:
         - --actor-id-jwt-pool=/run/actor-id-jwt-pool/pool.json
         - --server-cred-bundle=/run/servicedns.podcert.ate.dev/credential-bundle.pem
         - --issuer=https://idp.ate-system.svc
-        image: ghcr.io/agent-substrate/substrate/ate-idp-server:v1.1.0-rc.1@sha256:4ccf3b9590befc6a4c12cc5ccb6c711f30895d0219e5ef20125b95a3d800e310
+        image: ghcr.io/agent-substrate/substrate/ate-idp-server:v1.1.0@sha256:5f97994eebd1aff72339589a0b968897bdd94da0273a495f13a5de8dcfcfdc6b
         livenessProbe:
           httpGet:
             path: /healthz
@@ -1331,7 +1331,7 @@ spec:
         envFrom:
         - configMapRef:
             name: ate-otel-config
-        image: ghcr.io/agent-substrate/substrate/atenet:v1.1.0-rc.1@sha256:3aaf49bcfac4f149d12f818821861ea1d04463003e680f5de4bcba783f6071c8
+        image: ghcr.io/agent-substrate/substrate/atenet:v1.1.0@sha256:1e52990f535f54ade5c7a67206471eaf0eb6d3f3789bb64996576e7782c7ab96
         livenessProbe:
           httpGet:
             path: /healthz
@@ -1373,7 +1373,7 @@ spec:
         - /usr/local/bin/envoy
         - -c
         - /etc/envoy/envoy.yaml
-        image: ghcr.io/agent-substrate/substrate/envoy-dataplane:v1.1.0-rc.1@sha256:d6d0384135e313a45c2627b967f0e2431451da2eabf9f619d1536803acbba2f7
+        image: ghcr.io/agent-substrate/substrate/envoy-dataplane:v1.1.0@sha256:c9adc883356672d16de1f87b34fbe7814026f4216071fb8de611c44155023f40
         lifecycle:
           preStop:
             exec:
@@ -1733,7 +1733,7 @@ spec:
         envFrom:
         - configMapRef:
             name: ate-otel-config
-        image: ghcr.io/agent-substrate/substrate/atelet:v1.1.0-rc.1@sha256:8deb24c06ca917520a6d01c1802b87af20e3d34b9f0e4357f2241a6607dc1b2c
+        image: ghcr.io/agent-substrate/substrate/atelet:v1.1.0@sha256:aed639fdf2d89ea5fcbd43ee66892894042ac8e8ed9a49827eb5c7f80dc2b7d9
         livenessProbe:
           httpGet:
             path: /healthz
@@ -1823,7 +1823,7 @@ spec:
         envFrom:
         - configMapRef:
             name: ate-otel-config
-        image: ghcr.io/agent-substrate/substrate/objectstore-plugin:v1.1.0-rc.1@sha256:d1460f3a6098aa5fe78b5551dbc9c154ca410fbffd5a694ff6a37dfa54c3b4db
+        image: ghcr.io/agent-substrate/substrate/objectstore-plugin:v1.1.0@sha256:de4d9899e9db92e00c54d20df5af0e0dddff19ffc617ce5ba7355346b395cc23
         name: objectstore-plugin
         resources:
           requests:
