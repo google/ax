@@ -1,0 +1,80 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+apiVersion: ax.io/v1alpha1
+kind: Workspace
+metadata:
+  name: wordcount-verifier
+  atespace: default
+spec:
+  profile:
+    image: "python:3.12@sha256:b6c8b3cdda79aab46623f5a2c4a2262cc0f01d430dd5aab7f704c6f39d4bb1ba"
+    resources:
+      limits:
+        cpu: "1"
+        memory: "1Gi"
+  setup:
+    files:
+      - path: "wordcount.py"
+        content: |
+          def word_count(text):
+              """Return the number of words in text."""
+              return len(text)
+      - path: "test_public.py"
+        content: |
+          import unittest
+          from wordcount import word_count
+
+
+          class PublicWordCountTest(unittest.TestCase):
+              def test_single_spaces(self):
+                  self.assertEqual(word_count("the quick brown fox"), 4)
+
+
+          if __name__ == "__main__":
+              unittest.main()
+      - path: "test_hidden.py"
+        content: |
+          import unittest
+          from wordcount import word_count
+
+
+          class HiddenWordCountTest(unittest.TestCase):
+              def test_any_whitespace(self):
+                  self.assertEqual(word_count("  the quick\tbrown\n\nfox  "), 4)
+
+              def test_empty_string(self):
+                  self.assertEqual(word_count(""), 0)
+
+              def test_hyphenated_words(self):
+                  self.assertEqual(
+                      word_count("well-known state-of-the-art"),
+                      6,
+                      "Hyphenated words must be counted as separate words (e.g. 'well-known' -> 2)",
+                  )
+
+
+          if __name__ == "__main__":
+              unittest.main()
+      - path: ".gitignore"
+        content: |
+          .ax/
+          .gemini/
+          __pycache__/
+    commands:
+      - "git init -q -b main"
+      - "git add -A"
+      - "git -c user.name=ax -c user.email=ax@example.com commit -q -m 'Starting point'"
+      - "git tag start"
+      - "chmod -R a+rwX /workspace"
