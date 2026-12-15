@@ -71,7 +71,7 @@ spec:
         runAsNonRoot: true
       containers:
       - name: k8s-credential-provider
-        image: ghcr.io/agent-substrate/substrate/kubernetes-secrets:v1.1.0-rc.1@sha256:7990da33e31956ac539096062bc157560e84f215a11e4f476f7c1074f77eaa5d
+        image: ghcr.io/agent-substrate/substrate/kubernetes-secrets:v1.1.0@sha256:00b12294089a5b0c660f64f4a4ea4ff771209658449ff2f58143fb61a63f6d6f
         args:
         - "--listen-address=:50051"
         - "--metrics-address=:9090"

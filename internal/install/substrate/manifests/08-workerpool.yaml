@@ -10,7 +10,7 @@ metadata:
   namespace: ate-workers
 spec:
   replicas: ${AX_WORKER_REPLICAS}
-  workerImage: ghcr.io/agent-substrate/substrate/ateworker-gvisor:v1.1.0-rc.1@sha256:c3d687bd3bf8123d53cdc6d65ca2e2a8a63e4ce8507960caf46409a02a4e2290
+  workerImage: ghcr.io/agent-substrate/substrate/ateworker-gvisor:v1.1.0@sha256:f2743fde2cf0a479ea4e0e058c62e4a3ca6ac09b3054384c1b3ce34aced9f6ca
   sandboxClasses:
   - name: gvisor
     configRef:

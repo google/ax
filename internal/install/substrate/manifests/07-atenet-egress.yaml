@@ -1513,7 +1513,7 @@ spec:
         # subcommand. Sharing the binary is what keeps the two from drifting;
         # staying two CONTAINERS is what keeps the MITM signing key off the
         # data plane and gives the minter its own memory limit.
-        image: ghcr.io/agent-substrate/substrate/atenet:v1.1.0-rc.1@sha256:3aaf49bcfac4f149d12f818821861ea1d04463003e680f5de4bcba783f6071c8
+        image: ghcr.io/agent-substrate/substrate/atenet:v1.1.0@sha256:1e52990f535f54ade5c7a67206471eaf0eb6d3f3789bb64996576e7782c7ab96
         restartPolicy: Always
         args:
         - "sdsmint"
@@ -1600,7 +1600,7 @@ spec:
       containers:
       - name: envoy
         # ENVOY_DATAPLANE_IMAGE is substituted for the image URI in renderAtenetEgressManifest
-        image: ghcr.io/agent-substrate/substrate/envoy-dataplane:v1.1.0-rc.1@sha256:d6d0384135e313a45c2627b967f0e2431451da2eabf9f619d1536803acbba2f7
+        image: ghcr.io/agent-substrate/substrate/envoy-dataplane:v1.1.0@sha256:c9adc883356672d16de1f87b34fbe7814026f4216071fb8de611c44155023f40
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:
@@ -1679,7 +1679,7 @@ spec:
       # Envoy calls it over localhost to
       # authenticate actor identity against the ate API on every CONNECT.
       - name: ext-proc
-        image: ghcr.io/agent-substrate/substrate/atenet:v1.1.0-rc.1@sha256:3aaf49bcfac4f149d12f818821861ea1d04463003e680f5de4bcba783f6071c8
+        image: ghcr.io/agent-substrate/substrate/atenet:v1.1.0@sha256:1e52990f535f54ade5c7a67206471eaf0eb6d3f3789bb64996576e7782c7ab96
         args:
         - router
         - --mode=egress
