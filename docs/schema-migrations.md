@@ -105,6 +105,36 @@ hack/verify-migrations.sh origin/main
 AX_TEST_POSTGRES_URL=postgres://ax:ax@localhost:5432/ax?sslmode=disable go test -count=1 ./internal/store/postgres/...
 ```
 
+## Rollback test
+
+`hack/test-postgres-rollback.sh` checks the contract, and CI runs it on every
+pull request. It builds the store tests of the previous release from its tag,
+then against one database:
+
+1. The previous release creates the schema and fills it.
+2. This checkout upgrades it, reads what the previous release wrote, and writes
+   one of each resource.
+3. The previous release reads them back and runs its own store tests.
+4. This checkout runs its store tests again.
+
+```bash
+AX_TEST_POSTGRES_URL=postgres://ax:ax@localhost:5432/ax?sslmode=disable hack/test-postgres-rollback.sh
+```
+
+It fails when a migration breaks the previous release. What it cannot do yet:
+
+- While the previous release is v0.4.0, it has no `TestRollbackData` and no
+  minimum binary version check. Reading back the data of the other release, and
+  failing when `min_binary_version` passes the previous release, start with the
+  release after this one.
+- It covers the store only, and one version at a time. It does not run two
+  releases against the database at once.
+- The previous release is the newest stable tag. Between cutting a
+  `release-X.Y` branch and tagging `vX.Y.0`, set `AX_ROLLBACK_FROM` to that
+  branch to test main against it.
+- The `postgres-rollback` and `verify-migrations` jobs are not required checks
+  yet. They will be once they have run reliably for a while.
+
 ## Operating
 
 `ax-server` logs `postgres migrations ready` with the versions once the schema

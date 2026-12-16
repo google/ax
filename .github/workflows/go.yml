@@ -88,3 +88,38 @@ jobs:
       env:
         BASE_REF: ${{ github.base_ref }}
       run: hack/verify-migrations.sh "origin/${BASE_REF}"
+
+  # This change and the previous release must each work on a database that the
+  # other one has used.
+  postgres-rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ax
+          POSTGRES_PASSWORD: ax
+          POSTGRES_DB: ax
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ax -d ax"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # The script builds the previous release from its tag.
+        fetch-depth: 0
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+
+    - name: Test rollback to the previous release
+      env:
+        AX_TEST_POSTGRES_URL: postgres://ax:ax@localhost:5432/ax?sslmode=disable
+      run: ./hack/test-postgres-rollback.sh
