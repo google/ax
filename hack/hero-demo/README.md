@@ -41,7 +41,7 @@ Step 5 remains `🟡 STUB` unless `REMOTE_CONTEXT` or `--remote-context` is set.
 
 ## Checking the warm snapshot by hand
 
-Step 2 waits for the pre-warm, so the first run takes as long as the image pull, `spec.setup`, and the snapshot upload. Later runs find the workspace unchanged and return at once.
+Step 2 waits for the pre-warm, so the first run takes as long as the image pull, `spec.setup`, and the snapshot upload. Later runs keep the workspace that exists and return at once.
 
 ```bash
 ax apply -f hack/hero-demo/workspace.yaml
@@ -52,4 +52,4 @@ ax ssh hero-demo-starter-task -- ls /workspace/app   # after `ax resume`: the fi
 
 While the apply runs, `kubectl -n ax-system logs deploy/ax-server -f` shows `provisioning workspace setup actor`. Workspaces are immutable, so to pre-warm again, or to change `STARTER_IMAGE`, delete the tasks and then `ax delete workspace hero-demo-ws`. A cluster that Step 5 promoted to has its own copy of the workspace, to delete the same way.
 
-The manifests use the `v1alpha1` schema on `main`. The starter task reaches the Gemini API through the Gateway in [`gateway.yaml`](./gateway.yaml), which names the Secret that holds the API key.
+The manifests use the `v1alpha1` schema on `main`. The starter task reaches the Gemini API through the Gateway in [`gateway.yaml`](./gateway.yaml), which names the Secret that holds the API key. Later runs keep the Gateway that exists, so to change `gateway.yaml`, delete the starter task and then `ax delete gateway hero-demo-gw`.

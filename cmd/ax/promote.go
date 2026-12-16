@@ -28,6 +28,7 @@ import (
 	"github.com/google/ax/pkg/apis/v1alpha1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 )
 
 const promoteUsage = `Usage:
@@ -208,12 +209,15 @@ func runPromote(serverURL, atespace string, args []string) error {
 			return fmt.Errorf("getting workspace %q: %w", wsName, err)
 		}
 		existing, err := target.GetWorkspace(ctx, &v1alpha1.GetWorkspaceRequest{Atespace: targetAtespace, Name: wsName})
-		outcome, err := applyOutcome(err, existing.GetSpec(), ws.GetSpec())
-		if err != nil {
-			return fmt.Errorf("workspace %q on the target: %w", wsName, err)
-		}
-		if outcome == "configured" {
+		outcome := "created"
+		switch {
+		case status.Code(err) == codes.NotFound:
+		case err != nil:
+			return fmt.Errorf("getting workspace %q on the target: %w", wsName, err)
+		case !proto.Equal(existing.GetSpec(), ws.GetSpec()):
 			return fmt.Errorf("workspace %s/%s on the target has a different spec, and workspaces are immutable", targetAtespace, wsName)
+		default:
+			outcome = "unchanged"
 		}
 		// The target sets a new workspace up through the gateway that its setup
 		// names. A workspace the target already has does not need it.
@@ -225,8 +229,12 @@ func runPromote(serverURL, atespace string, args []string) error {
 		}
 		ws.Metadata = manifestMetadata(ws.Metadata, targetAtespace)
 		steps = append(steps, step{resource: "workspace.ax.io/" + wsName, outcome: outcome, do: func() error {
-			// For a workspace the target already has, this waits until it is set up.
 			_, err := target.CreateWorkspace(ctx, &v1alpha1.CreateWorkspaceRequest{Workspace: ws})
+			// A workspace that the target has is set up: this call waits while it
+			// is being set up and reports AlreadyExists once it is.
+			if status.Code(err) == codes.AlreadyExists {
+				return nil
+			}
 			return err
 		}})
 	}

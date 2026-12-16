@@ -29,7 +29,6 @@ import (
 type mockAXClient struct {
 	v1alpha1.AXClient
 	createTaskFn      func(ctx context.Context, in *v1alpha1.CreateTaskRequest, opts ...grpc.CallOption) (*v1alpha1.Task, error)
-	getWorkspaceFn    func(ctx context.Context, in *v1alpha1.GetWorkspaceRequest, opts ...grpc.CallOption) (*v1alpha1.Workspace, error)
 	createWorkspaceFn func(ctx context.Context, in *v1alpha1.CreateWorkspaceRequest, opts ...grpc.CallOption) (*v1alpha1.Workspace, error)
 }
 
@@ -38,13 +37,6 @@ func (m *mockAXClient) CreateTask(ctx context.Context, in *v1alpha1.CreateTaskRe
 		return m.createTaskFn(ctx, in, opts...)
 	}
 	return m.AXClient.CreateTask(ctx, in, opts...)
-}
-
-func (m *mockAXClient) GetWorkspace(ctx context.Context, in *v1alpha1.GetWorkspaceRequest, opts ...grpc.CallOption) (*v1alpha1.Workspace, error) {
-	if m.getWorkspaceFn != nil {
-		return m.getWorkspaceFn(ctx, in, opts...)
-	}
-	return m.AXClient.GetWorkspace(ctx, in, opts...)
 }
 
 func (m *mockAXClient) CreateWorkspace(ctx context.Context, in *v1alpha1.CreateWorkspaceRequest, opts ...grpc.CallOption) (*v1alpha1.Workspace, error) {
@@ -84,15 +76,15 @@ spec:
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	docNode := node.Content[0]
-	kind, name, outcome, err := applyDocument(ctx, client, docNode, nil)
+	kind, name, err := applyDocument(ctx, client, docNode, nil)
 	if err != nil {
 		t.Fatalf("expected applyDocument to succeed, got: %v", err)
 	}
 	if !created {
 		t.Errorf("expected CreateTask to be called")
 	}
-	if kind != "Task" || name != "my-task" || outcome != "created" {
-		t.Errorf("expected Task/my-task created, got %s/%s %s", kind, name, outcome)
+	if kind != "Task" || name != "my-task" {
+		t.Errorf("expected Task/my-task, got %s/%s", kind, name)
 	}
 }
 
@@ -120,7 +112,7 @@ spec:
 	}
 
 	docNode := node.Content[0]
-	_, _, _, err := applyDocument(context.Background(), client, docNode, nil)
+	_, _, err := applyDocument(context.Background(), client, docNode, nil)
 	if err == nil {
 		t.Fatalf("expected error applying to existing task, got nil")
 	}
@@ -129,7 +121,7 @@ spec:
 	}
 }
 
-func TestApplyDocument_WorkspaceLifecycle(t *testing.T) {
+func TestApplyDocument_Workspace(t *testing.T) {
 	manifestYAML := `
 apiVersion: ax.io/v1alpha1
 kind: Workspace
@@ -156,16 +148,8 @@ spec:
 	}
 	docNode := node.Content[0]
 
-	var decoded v1alpha1.Workspace
-	if err := docNode.Decode(&decoded); err != nil {
-		t.Fatalf("docNode.Decode() failed: %v", err)
-	}
-
 	t.Run("create", func(t *testing.T) {
 		client := &mockAXClient{
-			getWorkspaceFn: func(ctx context.Context, in *v1alpha1.GetWorkspaceRequest, opts ...grpc.CallOption) (*v1alpha1.Workspace, error) {
-				return nil, status.Error(codes.NotFound, "not found")
-			},
 			createWorkspaceFn: func(ctx context.Context, in *v1alpha1.CreateWorkspaceRequest, opts ...grpc.CallOption) (*v1alpha1.Workspace, error) {
 				if got := in.GetWorkspace().GetSpec().GetProfile().GetResources().GetLimits().GetCpu(); got != "2" {
 					t.Errorf("Profile.Resources.Limits.Cpu = %q, want %q", got, "2")
@@ -176,61 +160,23 @@ spec:
 				return in.GetWorkspace(), nil
 			},
 		}
-		kind, name, outcome, err := applyDocument(t.Context(), client, docNode, nil)
+		kind, name, err := applyDocument(t.Context(), client, docNode, nil)
 		if err != nil {
 			t.Fatalf("applyDocument() failed: %v", err)
 		}
-		if kind != "Workspace" || name != "dev-ws" || outcome != "created" {
-			t.Errorf("applyDocument() = (%q, %q, %q), want (\"Workspace\", \"dev-ws\", \"created\")", kind, name, outcome)
+		if kind != "Workspace" || name != "dev-ws" {
+			t.Errorf("applyDocument() = (%q, %q), want (\"Workspace\", \"dev-ws\")", kind, name)
 		}
 	})
 
-	t.Run("identical_reapply", func(t *testing.T) {
+	t.Run("existing", func(t *testing.T) {
 		client := &mockAXClient{
-			getWorkspaceFn: func(ctx context.Context, in *v1alpha1.GetWorkspaceRequest, opts ...grpc.CallOption) (*v1alpha1.Workspace, error) {
-				return &decoded, nil
-			},
 			createWorkspaceFn: func(ctx context.Context, in *v1alpha1.CreateWorkspaceRequest, opts ...grpc.CallOption) (*v1alpha1.Workspace, error) {
-				return in.GetWorkspace(), nil
+				return nil, status.Error(codes.AlreadyExists, "workspace default/dev-ws already exists")
 			},
 		}
-		_, _, outcome, err := applyDocument(t.Context(), client, docNode, nil)
-		if err != nil || outcome != "unchanged" {
-			t.Fatalf("applyDocument() = (%q, %v), want (\"unchanged\", nil)", outcome, err)
-		}
-	})
-
-	t.Run("preparing_reapply", func(t *testing.T) {
-		existing := &v1alpha1.Workspace{
-			Metadata: &v1alpha1.ObjectMeta{Name: "dev-ws", Atespace: "default"},
-			Spec:     decoded.GetSpec(),
-			Status:   &v1alpha1.WorkspaceStatus{Phase: v1alpha1.WorkspacePhasePreparing},
-		}
-		client := &mockAXClient{
-			getWorkspaceFn: func(ctx context.Context, in *v1alpha1.GetWorkspaceRequest, opts ...grpc.CallOption) (*v1alpha1.Workspace, error) {
-				return existing, nil
-			},
-			createWorkspaceFn: func(ctx context.Context, in *v1alpha1.CreateWorkspaceRequest, opts ...grpc.CallOption) (*v1alpha1.Workspace, error) {
-				return in.GetWorkspace(), nil
-			},
-		}
-		_, _, outcome, err := applyDocument(t.Context(), client, docNode, nil)
-		if err != nil || outcome != "configured" {
-			t.Fatalf("applyDocument(preparing) = (%q, %v), want (\"configured\", nil)", outcome, err)
-		}
-	})
-
-	t.Run("mutated_reapply", func(t *testing.T) {
-		client := &mockAXClient{
-			getWorkspaceFn: func(ctx context.Context, in *v1alpha1.GetWorkspaceRequest, opts ...grpc.CallOption) (*v1alpha1.Workspace, error) {
-				return &v1alpha1.Workspace{Metadata: &v1alpha1.ObjectMeta{Name: "dev-ws", Atespace: "default"}}, nil
-			},
-			createWorkspaceFn: func(ctx context.Context, in *v1alpha1.CreateWorkspaceRequest, opts ...grpc.CallOption) (*v1alpha1.Workspace, error) {
-				return nil, status.Error(codes.FailedPrecondition, "workspace default/dev-ws already exists and is immutable")
-			},
-		}
-		if _, _, _, err := applyDocument(t.Context(), client, docNode, nil); status.Code(err) != codes.FailedPrecondition {
-			t.Fatalf("applyDocument() error = %v, want FailedPrecondition", err)
+		if _, _, err := applyDocument(t.Context(), client, docNode, nil); status.Code(err) != codes.AlreadyExists {
+			t.Fatalf("applyDocument() error = %v, want AlreadyExists", err)
 		}
 	})
 }

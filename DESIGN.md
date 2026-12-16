@@ -55,7 +55,7 @@ The control plane exposes the `ax.v1alpha1.AX` gRPC service. Health checks are p
 |---|---|
 | `GetWorkspace` | Get a workspace by atespace and name. |
 | `ListWorkspaces` | List workspaces in an atespace, with pagination. |
-| `CreateWorkspace` | Create a workspace (workspaces are immutable once created; re-applying an identical spec is idempotent). |
+| `CreateWorkspace` | Create a workspace (workspaces are immutable once created). |
 | `DeleteWorkspace` | Delete a workspace (refused while a task binds it). |
 
 **Gateways**
@@ -64,8 +64,7 @@ The control plane exposes the `ax.v1alpha1.AX` gRPC service. Health checks are p
 |---|---|
 | `GetGateway` | Get a gateway by atespace and name. |
 | `ListGateways` | List gateways in an atespace. |
-| `CreateGateway` | Create a gateway (fails if it already exists). |
-| `UpdateGateway` | Update a gateway (fails if it does not exist). |
+| `CreateGateway` | Create a gateway (gateways are immutable once created). |
 | `DeleteGateway` | Delete a gateway (refused while a task binds it). |
 
 **Models**
@@ -74,7 +73,7 @@ The control plane exposes the `ax.v1alpha1.AX` gRPC service. Health checks are p
 |---|---|
 | `GetModel` | Get a model configuration by atespace and name. |
 | `ListModels` | List model configurations in an atespace. |
-| `UpdateModel` | Create or update a model configuration. |
+| `CreateModel` | Create a model configuration (models are immutable once created). |
 | `DeleteModel` | Delete a model configuration. |
 
 Request and response types follow the `<Method>Request` / `<Method>Response` convention. Generated Go types live in [`pkg/apis/v1alpha1`](pkg/apis/v1alpha1).

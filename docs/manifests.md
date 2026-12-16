@@ -2,6 +2,8 @@
 
 All four kinds can live in one multi-document YAML file. The examples below show every kind; [`examples/simple.yaml`](../examples/simple.yaml) is the smallest working Task.
 
+Resources are immutable once created: `ax apply` fails for a resource that already exists. To change one, create it under a new name, or delete it and create it again.
+
 `metadata.name` and `metadata.atespace` become Substrate resource names, so they must be lowercase RFC 1123 labels: at most 63 lowercase alphanumeric characters or `-`, starting and ending with an alphanumeric character. `ax apply` rejects anything else up front rather than letting Agent Substrate refuse it.
 
 When `metadata.atespace` is omitted, `ax apply -a team-a -f manifest.yaml` uses `team-a`. Without `-a` or `--atespace`, the manifest's atespace is preserved, or defaults to `default` if omitted. If an explicit flag disagrees with `metadata.atespace`, that resource is rejected before it is submitted.
@@ -88,7 +90,7 @@ To work on content from several sources, put it all in one `Workspace`, for exam
 
 A task binds at most one `Gateway` through `spec.gateway`, for example `gateway: {name: review-bot-gw}`, and can reach only the external hosts that gateway's rules allow. A task with no `gateway` has no external network access. Workspace setup runs in the task's sandbox, so the same rules apply to it: allow the hosts that the workspace's `spec.setup` reaches, such as its Git repositories.
 
-A task gets a copy of the gateway's rules when it is created. Editing the `Gateway` afterwards does not change tasks that already exist; create a new task to pick up the new rules. The bound `Gateway` must already exist in the task's atespace, so list it before the `Task` that binds it, and it cannot be deleted while a task binds it.
+A task gets a copy of the gateway's rules when it is created. A `Gateway` is immutable, so those stay the rules of the `Gateway` the task names. The bound `Gateway` must already exist in the task's atespace, so list it before the `Task` that binds it, and it cannot be deleted while a task binds it.
 
 If Agent Substrate refuses one of the rules, `ax apply` fails and the task is not created.
 
@@ -119,7 +121,7 @@ curl -s "$AX_METADATA_URL/metadata/v1alpha1/ax/task" | yq .spec.config
 
 ## Workspace
 
-Workspaces are **immutable** once created (`CreateWorkspace`): re-applying an identical manifest succeeds as `unchanged`, while modifying an existing Workspace fails with `FailedPrecondition`. To evolve an environment cleanly, create a new Workspace name (for example `backend-ws-v2`) and delete the old one once tasks drain.
+Workspaces are **immutable** once created (`CreateWorkspace`): creating a Workspace that already exists fails, with `AlreadyExists` for an identical manifest and `FailedPrecondition` for a modified one. To evolve an environment cleanly, create a new Workspace name (for example `backend-ws-v2`) and delete the old one once tasks drain.
 
 ```yaml
 apiVersion: ax.io/v1alpha1
@@ -201,7 +203,7 @@ If setup fails, `Phase` is `Failed` and `Last Error` holds the cause; delete the
 
 ## Gateway
 
-A `Gateway` lists the external traffic a task may send. Traffic that matches no rule is refused.
+A `Gateway` lists the external traffic a task may send. Traffic that matches no rule is refused. Gateways are **immutable** once created: to change the rules, create a Gateway under a new name (for example `review-bot-gw-v2`) and bind new tasks to it.
 
 ```yaml
 apiVersion: ax.io/v1alpha1

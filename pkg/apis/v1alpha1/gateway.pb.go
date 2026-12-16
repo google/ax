@@ -432,51 +432,6 @@ func (x *CreateGatewayRequest) GetGateway() *Gateway {
 	return nil
 }
 
-type UpdateGatewayRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// +k8s:required
-	Gateway       *Gateway `protobuf:"bytes,1,opt,name=gateway,proto3" json:"gateway,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *UpdateGatewayRequest) Reset() {
-	*x = UpdateGatewayRequest{}
-	mi := &file_pkg_apis_v1alpha1_gateway_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UpdateGatewayRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UpdateGatewayRequest) ProtoMessage() {}
-
-func (x *UpdateGatewayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_gateway_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use UpdateGatewayRequest.ProtoReflect.Descriptor instead.
-func (*UpdateGatewayRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_gateway_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *UpdateGatewayRequest) GetGateway() *Gateway {
-	if x != nil {
-		return x.Gateway
-	}
-	return nil
-}
-
 type DeleteGatewayRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Atespace      string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
@@ -487,7 +442,7 @@ type DeleteGatewayRequest struct {
 
 func (x *DeleteGatewayRequest) Reset() {
 	*x = DeleteGatewayRequest{}
-	mi := &file_pkg_apis_v1alpha1_gateway_proto_msgTypes[8]
+	mi := &file_pkg_apis_v1alpha1_gateway_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -499,7 +454,7 @@ func (x *DeleteGatewayRequest) String() string {
 func (*DeleteGatewayRequest) ProtoMessage() {}
 
 func (x *DeleteGatewayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_apis_v1alpha1_gateway_proto_msgTypes[8]
+	mi := &file_pkg_apis_v1alpha1_gateway_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -512,7 +467,7 @@ func (x *DeleteGatewayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteGatewayRequest.ProtoReflect.Descriptor instead.
 func (*DeleteGatewayRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_apis_v1alpha1_gateway_proto_rawDescGZIP(), []int{8}
+	return file_pkg_apis_v1alpha1_gateway_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *DeleteGatewayRequest) GetAtespace() string {
@@ -558,8 +513,6 @@ const file_pkg_apis_v1alpha1_gateway_proto_rawDesc = "" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"F\n" +
 	"\x14CreateGatewayRequest\x12.\n" +
 	"\agateway\x18\x01 \x01(\v2\x14.ax.v1alpha1.GatewayR\agateway\"F\n" +
-	"\x14UpdateGatewayRequest\x12.\n" +
-	"\agateway\x18\x01 \x01(\v2\x14.ax.v1alpha1.GatewayR\agateway\"F\n" +
 	"\x14DeleteGatewayRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04nameB(Z&github.com/google/ax/pkg/apis/v1alpha1b\x06proto3"
@@ -576,7 +529,7 @@ func file_pkg_apis_v1alpha1_gateway_proto_rawDescGZIP() []byte {
 	return file_pkg_apis_v1alpha1_gateway_proto_rawDescData
 }
 
-var file_pkg_apis_v1alpha1_gateway_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_pkg_apis_v1alpha1_gateway_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_pkg_apis_v1alpha1_gateway_proto_goTypes = []any{
 	(*GatewayRef)(nil),           // 0: ax.v1alpha1.GatewayRef
 	(*Gateway)(nil),              // 1: ax.v1alpha1.Gateway
@@ -585,23 +538,21 @@ var file_pkg_apis_v1alpha1_gateway_proto_goTypes = []any{
 	(*ListGatewaysRequest)(nil),  // 4: ax.v1alpha1.ListGatewaysRequest
 	(*ListGatewaysResponse)(nil), // 5: ax.v1alpha1.ListGatewaysResponse
 	(*CreateGatewayRequest)(nil), // 6: ax.v1alpha1.CreateGatewayRequest
-	(*UpdateGatewayRequest)(nil), // 7: ax.v1alpha1.UpdateGatewayRequest
-	(*DeleteGatewayRequest)(nil), // 8: ax.v1alpha1.DeleteGatewayRequest
-	(*ObjectMeta)(nil),           // 9: ax.v1alpha1.ObjectMeta
-	(*v1.EgressRule)(nil),        // 10: substrate.ateapi.v1.EgressRule
+	(*DeleteGatewayRequest)(nil), // 7: ax.v1alpha1.DeleteGatewayRequest
+	(*ObjectMeta)(nil),           // 8: ax.v1alpha1.ObjectMeta
+	(*v1.EgressRule)(nil),        // 9: substrate.ateapi.v1.EgressRule
 }
 var file_pkg_apis_v1alpha1_gateway_proto_depIdxs = []int32{
-	9,  // 0: ax.v1alpha1.Gateway.metadata:type_name -> ax.v1alpha1.ObjectMeta
-	2,  // 1: ax.v1alpha1.Gateway.spec:type_name -> ax.v1alpha1.GatewaySpec
-	10, // 2: ax.v1alpha1.GatewaySpec.egress:type_name -> substrate.ateapi.v1.EgressRule
-	1,  // 3: ax.v1alpha1.ListGatewaysResponse.gateways:type_name -> ax.v1alpha1.Gateway
-	1,  // 4: ax.v1alpha1.CreateGatewayRequest.gateway:type_name -> ax.v1alpha1.Gateway
-	1,  // 5: ax.v1alpha1.UpdateGatewayRequest.gateway:type_name -> ax.v1alpha1.Gateway
-	6,  // [6:6] is the sub-list for method output_type
-	6,  // [6:6] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	8, // 0: ax.v1alpha1.Gateway.metadata:type_name -> ax.v1alpha1.ObjectMeta
+	2, // 1: ax.v1alpha1.Gateway.spec:type_name -> ax.v1alpha1.GatewaySpec
+	9, // 2: ax.v1alpha1.GatewaySpec.egress:type_name -> substrate.ateapi.v1.EgressRule
+	1, // 3: ax.v1alpha1.ListGatewaysResponse.gateways:type_name -> ax.v1alpha1.Gateway
+	1, // 4: ax.v1alpha1.CreateGatewayRequest.gateway:type_name -> ax.v1alpha1.Gateway
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_pkg_apis_v1alpha1_gateway_proto_init() }
@@ -616,7 +567,7 @@ func file_pkg_apis_v1alpha1_gateway_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_apis_v1alpha1_gateway_proto_rawDesc), len(file_pkg_apis_v1alpha1_gateway_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

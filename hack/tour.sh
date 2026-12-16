@@ -556,19 +556,6 @@ spec:
     key: GEMINI_API_KEY
 EOF
 run ax get models
-say "Unlike a Task, a Model can be updated in place."
-apply << EOF
-apiVersion: ax.io/v1alpha1
-kind: Model
-metadata:
-  name: ${MODEL}
-spec:
-  provider: anthropic
-  model: claude-opus-5
-  secretKey:
-    name: anthropic-api-secret
-    key: ANTHROPIC_API_KEY
-EOF
 run ax describe model "${MODEL}"
 run ax delete model "${MODEL}"
 expect_fail ax delete model "${MODEL}"

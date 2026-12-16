@@ -36,9 +36,6 @@ import (
 	"github.com/google/ax/internal/version"
 	"github.com/google/ax/pkg/apis/v1alpha1"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/proto"
 	"gopkg.in/yaml.v3"
 )
 
@@ -337,33 +334,32 @@ func runApply(serverURL string, atespace *string, args []string) error {
 			}
 		}
 
-		kind, name, outcome, err := applyDocument(ctx, client, &doc, atespace)
+		kind, name, err := applyDocument(ctx, client, &doc, atespace)
 		if err != nil {
 			return fmt.Errorf("applying document %d: %w", docIndex, err)
 		}
-		fmt.Printf("%s.ax.io/%s %s\n", strings.ToLower(kind), name, outcome)
+		fmt.Printf("%s.ax.io/%s created\n", strings.ToLower(kind), name)
 	}
 }
 
-// applyDocument decodes one manifest by its kind and submits it with the matching
-// RPC. It reports the kind, the resource name, and whether the resource was
-// created, configured (spec changed), or unchanged, in the style of kubectl apply.
-func applyDocument(ctx context.Context, client v1alpha1.AXClient, doc *yaml.Node, atespace *string) (kind, name, outcome string, err error) {
+// applyDocument decodes one manifest by its kind and creates the resource with
+// the matching RPC. It reports the kind and the name of the resource.
+func applyDocument(ctx context.Context, client v1alpha1.AXClient, doc *yaml.Node, atespace *string) (kind, name string, err error) {
 	var head struct {
 		Kind string `yaml:"kind"`
 	}
 	if err := doc.Decode(&head); err != nil {
-		return "", "", "", fmt.Errorf("reading kind: %w", err)
+		return "", "", fmt.Errorf("reading kind: %w", err)
 	}
 
 	switch head.Kind {
 	case v1alpha1.KindTask:
 		var task v1alpha1.Task
 		if err := doc.Decode(&task); err != nil {
-			return "", "", "", err
+			return "", "", err
 		}
 		if err := setApplyAtespace(task.Metadata, atespace); err != nil {
-			return "", "", "", err
+			return "", "", err
 		}
 		// CreateTask builds a workspace snapshot when the task's profile differs
 		// from its workspace's.
@@ -371,73 +367,50 @@ func applyDocument(ctx context.Context, client v1alpha1.AXClient, doc *yaml.Node
 		defer cancel()
 		res, err := client.CreateTask(createCtx, &v1alpha1.CreateTaskRequest{Task: &task})
 		if err != nil {
-			return "", "", "", err
+			return "", "", err
 		}
-		return head.Kind, res.GetMetadata().GetName(), "created", nil
+		return head.Kind, res.GetMetadata().GetName(), nil
 
 	case v1alpha1.KindWorkspace:
 		var ws v1alpha1.Workspace
 		if err := doc.Decode(&ws); err != nil {
-			return "", "", "", err
+			return "", "", err
 		}
 		if err := setApplyAtespace(ws.Metadata, atespace); err != nil {
-			return "", "", "", err
-		}
-		existing, err := client.GetWorkspace(ctx, &v1alpha1.GetWorkspaceRequest{Atespace: ws.GetMetadata().GetAtespace(), Name: ws.GetMetadata().GetName()})
-		outcome, err := applyOutcome(err, existing.GetSpec(), ws.GetSpec())
-		if err != nil {
-			return "", "", "", err
-		}
-		if outcome == "unchanged" && existing.GetStatus().GetPhase() == v1alpha1.WorkspacePhasePreparing {
-			outcome = "configured"
+			return "", "", err
 		}
 		// CreateWorkspace returns only once the workspace is pre-warmed.
 		createCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), lifecycleRPCTimeout)
 		defer cancel()
 		res, err := client.CreateWorkspace(createCtx, &v1alpha1.CreateWorkspaceRequest{Workspace: &ws})
-		return head.Kind, res.GetMetadata().GetName(), outcome, err
+		return head.Kind, res.GetMetadata().GetName(), err
 
 	case v1alpha1.KindGateway:
 		var gw v1alpha1.Gateway
 		if err := doc.Decode(&gw); err != nil {
-			return "", "", "", err
+			return "", "", err
 		}
 		if err := setApplyAtespace(gw.Metadata, atespace); err != nil {
-			return "", "", "", err
+			return "", "", err
 		}
-		existing, err := client.GetGateway(ctx, &v1alpha1.GetGatewayRequest{Atespace: gw.GetMetadata().GetAtespace(), Name: gw.GetMetadata().GetName()})
-		outcome, err := applyOutcome(err, existing.GetSpec(), gw.GetSpec())
-		if err != nil {
-			return "", "", "", err
-		}
-		var res *v1alpha1.Gateway
-		if outcome == "created" {
-			res, err = client.CreateGateway(ctx, &v1alpha1.CreateGatewayRequest{Gateway: &gw})
-		} else {
-			res, err = client.UpdateGateway(ctx, &v1alpha1.UpdateGatewayRequest{Gateway: &gw})
-		}
-		return head.Kind, res.GetMetadata().GetName(), outcome, err
+		res, err := client.CreateGateway(ctx, &v1alpha1.CreateGatewayRequest{Gateway: &gw})
+		return head.Kind, res.GetMetadata().GetName(), err
 
 	case v1alpha1.KindModel:
 		var m v1alpha1.Model
 		if err := doc.Decode(&m); err != nil {
-			return "", "", "", err
+			return "", "", err
 		}
 		if err := setApplyAtespace(m.Metadata, atespace); err != nil {
-			return "", "", "", err
+			return "", "", err
 		}
-		existing, err := client.GetModel(ctx, &v1alpha1.GetModelRequest{Atespace: m.GetMetadata().GetAtespace(), Name: m.GetMetadata().GetName()})
-		outcome, err := applyOutcome(err, existing.GetSpec(), m.GetSpec())
-		if err != nil {
-			return "", "", "", err
-		}
-		res, err := client.UpdateModel(ctx, &v1alpha1.UpdateModelRequest{Model: &m})
-		return head.Kind, res.GetMetadata().GetName(), outcome, err
+		res, err := client.CreateModel(ctx, &v1alpha1.CreateModelRequest{Model: &m})
+		return head.Kind, res.GetMetadata().GetName(), err
 
 	case "":
-		return "", "", "", errors.New("missing kind")
+		return "", "", errors.New("missing kind")
 	default:
-		return "", "", "", fmt.Errorf("unsupported kind %q (expected Task, Workspace, Gateway, or Model)", head.Kind)
+		return "", "", fmt.Errorf("unsupported kind %q (expected Task, Workspace, Gateway, or Model)", head.Kind)
 	}
 }
 
@@ -451,23 +424,6 @@ func setApplyAtespace(meta *v1alpha1.ObjectMeta, atespace *string) error {
 	}
 	meta.Atespace = *atespace
 	return nil
-}
-
-// applyOutcome classifies an apply from the result of looking up the existing
-// resource: "created" when it did not exist, "unchanged" when its spec already
-// matches, and "configured" otherwise. Lookup failures other than NotFound are
-// returned as errors.
-func applyOutcome(lookupErr error, existingSpec, newSpec proto.Message) (string, error) {
-	if lookupErr != nil {
-		if status.Code(lookupErr) == codes.NotFound {
-			return "created", nil
-		}
-		return "", fmt.Errorf("looking up existing resource: %w", lookupErr)
-	}
-	if proto.Equal(existingSpec, newSpec) {
-		return "unchanged", nil
-	}
-	return "configured", nil
 }
 
 // listAll returns every resource of a list, following next page tokens until

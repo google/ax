@@ -37,15 +37,6 @@ func ValidateListGatewaysRequest(ctx context.Context, req *v1alpha1.ListGateways
 	return Validate_ListGatewaysRequest(ctx, op, nil, req, nil)
 }
 
-func ValidateUpdateGatewayRequest(ctx context.Context, req *v1alpha1.UpdateGatewayRequest) field.ErrorList {
-	// Call the generated validation.
-	// We model this as a create rather than an update because updates assume
-	// the existence of a "current" value, which we do not have. This is
-	// validating the request itself.
-	op := operation.Operation{Type: operation.Create}
-	return Validate_UpdateGatewayRequest(ctx, op, nil, req, nil)
-}
-
 // ValidateCustom_GatewaySpec_Egress rejects the egress rules that AX does not
 // allow. Agent Substrate checks the rest of each rule later, when a task that
 // binds the gateway is created.

@@ -92,11 +92,6 @@ message CreateGatewayRequest {
   Gateway gateway = 1;
 }
 
-message UpdateGatewayRequest {
-  // +k8s:required
-  Gateway gateway = 1;
-}
-
 message DeleteGatewayRequest {
   string atespace = 1;
   string name = 2;

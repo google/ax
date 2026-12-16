@@ -98,19 +98,11 @@ func TestApplyAtespace(t *testing.T) {
 					if err != nil || string(output) != wantOutput {
 						t.Fatalf("expected %q, got %v\n%s", wantOutput, err, output)
 					}
-					// Tasks are immutable; other resources remain unchanged on reapply.
+					// Resources are immutable, so creating one again fails.
 					output, err = exec.CommandContext(ctx, binary, args...).CombinedOutput()
-					if kind == "Task" {
-						var exitErr *exec.ExitError
-						wantErr := fmt.Sprintf("code = FailedPrecondition desc = task %s/example already exists and is immutable", tc.wantAtespace)
-						if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 || !strings.Contains(string(output), wantErr) {
-							t.Fatalf("expected exit 1 with %q on reapply, got %v\n%s", wantErr, err, output)
-						}
-					} else {
-						wantOutput = strings.ToLower(kind) + ".ax.io/example unchanged\n"
-						if err != nil || string(output) != wantOutput {
-							t.Fatalf("expected %q on reapply, got %v\n%s", wantOutput, err, output)
-						}
+					var exitErr *exec.ExitError
+					if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 || !strings.Contains(string(output), "already exists") {
+						t.Fatalf("expected exit 1 with %q on the second create, got %v\n%s", "already exists", err, output)
 					}
 				}
 

@@ -100,7 +100,7 @@ func TestCreateWorkspace_Immutability(t *testing.T) {
 			Commands: []string{"echo setup"},
 		},
 	}
-	created, err := srv.CreateWorkspace(ctx, &v1alpha1.CreateWorkspaceRequest{
+	_, err := srv.CreateWorkspace(ctx, &v1alpha1.CreateWorkspaceRequest{
 		Workspace: &v1alpha1.Workspace{
 			Metadata: &v1alpha1.ObjectMeta{Name: "imm-ws"},
 			Spec:     wsSpec,
@@ -110,17 +110,14 @@ func TestCreateWorkspace_Immutability(t *testing.T) {
 		t.Fatalf("CreateWorkspace() failed: %v", err)
 	}
 
-	again, err := srv.CreateWorkspace(ctx, &v1alpha1.CreateWorkspaceRequest{
+	_, err = srv.CreateWorkspace(ctx, &v1alpha1.CreateWorkspaceRequest{
 		Workspace: &v1alpha1.Workspace{
 			Metadata: &v1alpha1.ObjectMeta{Name: "imm-ws"},
 			Spec:     wsSpec,
 		},
 	})
-	if err != nil {
-		t.Fatalf("CreateWorkspace(idempotent) failed: %v", err)
-	}
-	if !again.GetMetadata().GetCreateTime().AsTime().Equal(created.GetMetadata().GetCreateTime().AsTime()) {
-		t.Errorf("CreateTime = %v, want %v", again.GetMetadata().GetCreateTime(), created.GetMetadata().GetCreateTime())
+	if status.Code(err) != codes.AlreadyExists {
+		t.Fatalf("CreateWorkspace(again) = %v, want AlreadyExists", err)
 	}
 
 	_, err = srv.CreateWorkspace(ctx, &v1alpha1.CreateWorkspaceRequest{
@@ -200,19 +197,11 @@ func TestWorkspacePrewarmLifecycle(t *testing.T) {
 		t.Fatalf("ListTags = (%+v, %v), want 1 prewarmed tag", tags, err)
 	}
 
-	// Idempotent re-apply returns Ready without re-running setup, even if the
-	// temporary setup gateway has since been deleted.
+	// The temporary setup gateway can be deleted once the Workspace is Ready.
+	// Creating the Workspace again is then refused as immutable, not for the
+	// missing gateway.
 	if _, err := srv.DeleteGateway(ctx, &v1alpha1.DeleteGatewayRequest{Name: "setup-gw"}); err != nil {
 		t.Fatalf("DeleteGateway(setup-gw): %v", err)
-	}
-	again, err := srv.CreateWorkspace(ctx, &v1alpha1.CreateWorkspaceRequest{
-		Workspace: &v1alpha1.Workspace{
-			Metadata: &v1alpha1.ObjectMeta{Name: "prewarm-ws"},
-			Spec:     wsSpec,
-		},
-	})
-	if err != nil || again.GetStatus().GetPhase() != v1alpha1.WorkspacePhaseReady || coord.calls.Load() != 1 {
-		t.Fatalf("re-apply after deleting setup-gw = (%+v, %v), calls=%d", again, err, coord.calls.Load())
 	}
 	if _, err := srv.CreateWorkspace(ctx, &v1alpha1.CreateWorkspaceRequest{
 		Workspace: &v1alpha1.Workspace{

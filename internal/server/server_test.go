@@ -107,11 +107,11 @@ func TestServerGRPC(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("CreateWorkspace failed: %v", err)
 	}
-	if _, err := client.UpdateModel(ctx, &v1alpha1.UpdateModelRequest{Model: &v1alpha1.Model{
+	if _, err := client.CreateModel(ctx, &v1alpha1.CreateModelRequest{Model: &v1alpha1.Model{
 		Metadata: &v1alpha1.ObjectMeta{Name: "grpc-model"},
 		Spec:     &v1alpha1.ModelSpec{Provider: "google", Model: "gemini-3.8-flash"},
 	}}); err != nil {
-		t.Fatalf("UpdateModel failed: %v", err)
+		t.Fatalf("CreateModel failed: %v", err)
 	}
 	if _, err := client.CreateGateway(ctx, &v1alpha1.CreateGatewayRequest{Gateway: &v1alpha1.Gateway{
 		Metadata: &v1alpha1.ObjectMeta{Name: "grpc-gw"},
@@ -416,11 +416,8 @@ func TestCreate_RejectsInvalidNames(t *testing.T) {
 		if _, err := srv.CreateGateway(ctx, &v1alpha1.CreateGatewayRequest{Gateway: &v1alpha1.Gateway{Metadata: meta}}); status.Code(err) != codes.InvalidArgument {
 			t.Errorf("CreateGateway(%v): got %v, want InvalidArgument", meta, err)
 		}
-		if _, err := srv.UpdateGateway(ctx, &v1alpha1.UpdateGatewayRequest{Gateway: &v1alpha1.Gateway{Metadata: meta}}); status.Code(err) != codes.InvalidArgument {
-			t.Errorf("UpdateGateway(%v): got %v, want InvalidArgument", meta, err)
-		}
-		if _, err := srv.UpdateModel(ctx, &v1alpha1.UpdateModelRequest{Model: &v1alpha1.Model{Metadata: meta}}); status.Code(err) != codes.InvalidArgument {
-			t.Errorf("UpdateModel(%v): got %v, want InvalidArgument", meta, err)
+		if _, err := srv.CreateModel(ctx, &v1alpha1.CreateModelRequest{Model: &v1alpha1.Model{Metadata: meta}}); status.Code(err) != codes.InvalidArgument {
+			t.Errorf("CreateModel(%v): got %v, want InvalidArgument", meta, err)
 		}
 	}
 
@@ -440,8 +437,8 @@ func TestCreate_RejectsInvalidNames(t *testing.T) {
 	if _, err := srv.CreateGateway(ctx, &v1alpha1.CreateGatewayRequest{Gateway: &v1alpha1.Gateway{Metadata: &v1alpha1.ObjectMeta{Name: "gw-1"}}}); err != nil {
 		t.Errorf("CreateGateway: %v", err)
 	}
-	if _, err := srv.UpdateModel(ctx, &v1alpha1.UpdateModelRequest{Model: &v1alpha1.Model{Metadata: &v1alpha1.ObjectMeta{Name: "gemini"}}}); err != nil {
-		t.Errorf("UpdateModel: %v", err)
+	if _, err := srv.CreateModel(ctx, &v1alpha1.CreateModelRequest{Model: &v1alpha1.Model{Metadata: &v1alpha1.ObjectMeta{Name: "gemini"}}}); err != nil {
+		t.Errorf("CreateModel: %v", err)
 	}
 }
 
@@ -601,9 +598,9 @@ func (f *failGetModelStore) GetModel(context.Context, string, string) (*v1alpha1
 	return nil, f.err
 }
 
-// UpdateModel must not treat a store error as a missing model, which would
-// give an existing model a new uid and createTime.
-func TestUpdateModel_StoreError(t *testing.T) {
+// CreateModel must not replace an existing model, nor treat a store error as a
+// missing model, which would replace it too.
+func TestCreateModel_RejectsExistingModel(t *testing.T) {
 	ctx := t.Context()
 	mem := memory.NewStore()
 	model := func() *v1alpha1.Model {
@@ -612,14 +609,18 @@ func TestUpdateModel_StoreError(t *testing.T) {
 			Spec:     &v1alpha1.ModelSpec{Provider: "google", Model: "gemini-3.8-flash"},
 		}
 	}
-	created, err := server.NewServer(mem, newTestTaskManager(substratetest.NewServer(t))).UpdateModel(ctx, &v1alpha1.UpdateModelRequest{Model: model()})
+	srv := server.NewServer(mem, newTestTaskManager(substratetest.NewServer(t)))
+	created, err := srv.CreateModel(ctx, &v1alpha1.CreateModelRequest{Model: model()})
 	if err != nil {
-		t.Fatalf("UpdateModel: %v", err)
+		t.Fatalf("CreateModel: %v", err)
+	}
+	if _, err := srv.CreateModel(ctx, &v1alpha1.CreateModelRequest{Model: model()}); status.Code(err) != codes.AlreadyExists {
+		t.Fatalf("CreateModel again = %v, want AlreadyExists", err)
 	}
 
-	srv := server.NewServer(&failGetModelStore{Store: mem, err: errors.New("store unavailable")}, newTestTaskManager(substratetest.NewServer(t)))
-	if _, err := srv.UpdateModel(ctx, &v1alpha1.UpdateModelRequest{Model: model()}); status.Code(err) != codes.Internal {
-		t.Fatalf("UpdateModel with failing store = %v, want Internal", err)
+	srv = server.NewServer(&failGetModelStore{Store: mem, err: errors.New("store unavailable")}, newTestTaskManager(substratetest.NewServer(t)))
+	if _, err := srv.CreateModel(ctx, &v1alpha1.CreateModelRequest{Model: model()}); status.Code(err) != codes.Internal {
+		t.Fatalf("CreateModel with failing store = %v, want Internal", err)
 	}
 	stored, err := mem.GetModel(ctx, "default", "m")
 	if err != nil {
@@ -885,10 +886,11 @@ func TestServer_ResumeAndSuspendWithStoreError(t *testing.T) {
 	}
 }
 
-// CreateGateway makes a new gateway and UpdateGateway replaces an existing
-// one; neither does the other's work.
-func TestServer_CreateAndUpdateGateway(t *testing.T) {
-	srv := server.NewServer(memory.NewStore(), newTestTaskManager(substratetest.NewServer(t)))
+// CreateGateway makes a new gateway. It must not replace an existing one, nor
+// treat a store error as a missing gateway, which would replace it too.
+func TestServer_CreateGateway(t *testing.T) {
+	mem := memory.NewStore()
+	srv := server.NewServer(mem, newTestTaskManager(substratetest.NewServer(t)))
 	ctx := context.Background()
 	// Every request carries timestamps, as a manifest copied from
 	// `ax get gateway` does. The server keeps its own.
@@ -902,9 +904,6 @@ func TestServer_CreateAndUpdateGateway(t *testing.T) {
 		}
 	}
 
-	if _, err := srv.UpdateGateway(ctx, &v1alpha1.UpdateGatewayRequest{Gateway: gateway("a.example.com")}); status.Code(err) != codes.NotFound {
-		t.Fatalf("UpdateGateway before create: got %v, want NotFound", err)
-	}
 	created, err := srv.CreateGateway(ctx, &v1alpha1.CreateGatewayRequest{Gateway: gateway("a.example.com")})
 	if err != nil {
 		t.Fatalf("CreateGateway: %v", err)
@@ -912,25 +911,20 @@ func TestServer_CreateAndUpdateGateway(t *testing.T) {
 	if _, err := srv.CreateGateway(ctx, &v1alpha1.CreateGatewayRequest{Gateway: gateway("b.example.com")}); status.Code(err) != codes.AlreadyExists {
 		t.Fatalf("CreateGateway again: got %v, want AlreadyExists", err)
 	}
-	if _, err := srv.UpdateGateway(ctx, &v1alpha1.UpdateGatewayRequest{Gateway: gateway("b.example.com")}); err != nil {
-		t.Fatalf("UpdateGateway: %v", err)
+	failing := server.NewServer(&failGetGatewayStore{Store: mem, err: errors.New("store unavailable")}, newTestTaskManager(substratetest.NewServer(t)))
+	if _, err := failing.CreateGateway(ctx, &v1alpha1.CreateGatewayRequest{Gateway: gateway("b.example.com")}); status.Code(err) != codes.Internal {
+		t.Fatalf("CreateGateway with failing store: got %v, want Internal", err)
 	}
 
 	got, err := srv.GetGateway(ctx, &v1alpha1.GetGatewayRequest{Name: "gw"})
 	if err != nil {
 		t.Fatalf("GetGateway: %v", err)
 	}
-	if hostname := got.GetSpec().GetEgress()[0].GetHttps().GetHostnames()[0]; hostname != "b.example.com" {
-		t.Errorf("hostname after update = %q, want b.example.com", hostname)
+	if hostname := got.GetSpec().GetEgress()[0].GetHttps().GetHostnames()[0]; hostname != "a.example.com" {
+		t.Errorf("hostname after the refused creates = %q, want a.example.com", hostname)
 	}
-	if meta := created.GetMetadata(); meta.GetCreateTime().AsTime().Equal(copied.AsTime()) || !meta.GetUpdateTime().AsTime().Equal(meta.GetCreateTime().AsTime()) {
-		t.Errorf("expected CreateGateway to assign CreateTime and UpdateTime, got %v and %v", meta.GetCreateTime(), meta.GetUpdateTime())
-	}
-	if !got.GetMetadata().GetCreateTime().AsTime().Equal(created.GetMetadata().GetCreateTime().AsTime()) {
-		t.Errorf("expected CreateTime to be preserved across update")
-	}
-	if meta := got.GetMetadata(); meta.GetUpdateTime().AsTime().Before(meta.GetCreateTime().AsTime()) || meta.GetDeleteTime() != nil {
-		t.Errorf("expected UpdateGateway to assign UpdateTime and ignore DeleteTime, got %v and %v", meta.GetUpdateTime(), meta.GetDeleteTime())
+	if meta := created.GetMetadata(); meta.GetCreateTime().AsTime().Equal(copied.AsTime()) || !meta.GetUpdateTime().AsTime().Equal(meta.GetCreateTime().AsTime()) || meta.GetDeleteTime() != nil {
+		t.Errorf("expected CreateGateway to assign CreateTime and UpdateTime and ignore DeleteTime, got %v, %v and %v", meta.GetCreateTime(), meta.GetUpdateTime(), meta.GetDeleteTime())
 	}
 }
 

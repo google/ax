@@ -223,6 +223,46 @@ func Validate_CreateGatewayRequest(
 	return errs
 }
 
+// Validate_CreateModelRequest validates an instance of CreateModelRequest according
+// to declarative validation rules in the API schema.
+func Validate_CreateModelRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.CreateModelRequest) (errs field.ErrorList) {
+
+	{ // field v1alpha1.CreateModelRequest.Model
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.Model,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_Model(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.CreateModelRequest) *v1alpha1.Model {
+				return oldObj.Model
+			})
+		errs = append(errs, fn(fldPath.Child("model"), obj.Model, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
 // Validate_CreateSessionRequest validates an instance of CreateSessionRequest according
 // to declarative validation rules in the API schema.
 func Validate_CreateSessionRequest(
@@ -1921,86 +1961,6 @@ func Validate_TaskStatus(
 	// field v1alpha1.TaskStatus.Conditions has no validation
 	// field v1alpha1.TaskStatus.State has no validation
 	// field v1alpha1.TaskStatus.ResolvedArgv has no validation
-	return errs
-}
-
-// Validate_UpdateGatewayRequest validates an instance of UpdateGatewayRequest according
-// to declarative validation rules in the API schema.
-func Validate_UpdateGatewayRequest(
-	ctx context.Context, op operation.Operation, fldPath *field.Path,
-	obj, oldObj *v1alpha1.UpdateGatewayRequest) (errs field.ErrorList) {
-
-	{ // field v1alpha1.UpdateGatewayRequest.Gateway
-		fn := func(
-			fldPath *field.Path,
-			obj, oldObj *v1alpha1.Gateway,
-			oldValueCorrelated bool) (errs field.ErrorList) {
-			// don't revalidate unchanged data
-			if oldValueCorrelated && op.Type == operation.Update {
-				if axDeepEqual(obj, oldObj) {
-					return nil
-				}
-			}
-			// call field-attached validations
-			earlyReturn := false
-			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
-				errs = append(errs, e...)
-				earlyReturn = true
-			}
-			if earlyReturn {
-				return // do not proceed
-			}
-			// call the type's validation function
-			errs = append(errs, Validate_Gateway(ctx, op, fldPath, obj, oldObj)...)
-			return
-		}
-		oldVal := safe.Field(oldObj,
-			func(oldObj *v1alpha1.UpdateGatewayRequest) *v1alpha1.Gateway {
-				return oldObj.Gateway
-			})
-		errs = append(errs, fn(fldPath.Child("gateway"), obj.Gateway, oldVal, oldObj != nil)...)
-	}
-
-	return errs
-}
-
-// Validate_UpdateModelRequest validates an instance of UpdateModelRequest according
-// to declarative validation rules in the API schema.
-func Validate_UpdateModelRequest(
-	ctx context.Context, op operation.Operation, fldPath *field.Path,
-	obj, oldObj *v1alpha1.UpdateModelRequest) (errs field.ErrorList) {
-
-	{ // field v1alpha1.UpdateModelRequest.Model
-		fn := func(
-			fldPath *field.Path,
-			obj, oldObj *v1alpha1.Model,
-			oldValueCorrelated bool) (errs field.ErrorList) {
-			// don't revalidate unchanged data
-			if oldValueCorrelated && op.Type == operation.Update {
-				if axDeepEqual(obj, oldObj) {
-					return nil
-				}
-			}
-			// call field-attached validations
-			earlyReturn := false
-			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
-				errs = append(errs, e...)
-				earlyReturn = true
-			}
-			if earlyReturn {
-				return // do not proceed
-			}
-			// call the type's validation function
-			errs = append(errs, Validate_Model(ctx, op, fldPath, obj, oldObj)...)
-			return
-		}
-		oldVal := safe.Field(oldObj,
-			func(oldObj *v1alpha1.UpdateModelRequest) *v1alpha1.Model {
-				return oldObj.Model
-			})
-		errs = append(errs, fn(fldPath.Child("model"), obj.Model, oldVal, oldObj != nil)...)
-	}
-
 	return errs
 }
 

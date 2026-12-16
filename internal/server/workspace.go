@@ -76,7 +76,7 @@ func (s *Server) CreateWorkspace(ctx context.Context, req *v1alpha1.CreateWorksp
 
 	ws := req.Workspace
 	ws.Status = nil
-	ws.Metadata = defaultMetadata(ws.Metadata, nil)
+	ws.Metadata = defaultMetadata(ws.Metadata)
 
 	atespace, wsName := ws.Metadata.Atespace, ws.Metadata.Name
 	unlock, err := s.locker.Lock(ctx, "workspace", atespace, wsName)
@@ -107,11 +107,11 @@ func (s *Server) lookupSetupGateway(ctx context.Context, atespace string, spec *
 	return gw, nil
 }
 
-// saveOrLoadWorkspace handles repeated `ax apply` calls (enforcing immutability)
-// and persists a newly created Workspace. A Workspace that still needs pre-warming
-// is returned in Phase=Preparing alongside its resolved setup.gateway; an already
-// Ready Workspace (or one created while pre-warming is disabled) returns early
-// without requiring setup.gateway to still exist.
+// saveOrLoadWorkspace persists a newly created Workspace and refuses one that
+// already exists (enforcing immutability), unless its earlier create was
+// interrupted: creating that Workspace again with the same spec loads it to
+// retry the pre-warm. A Workspace that still needs pre-warming is returned in
+// Phase=Preparing alongside its resolved setup.gateway.
 func (s *Server) saveOrLoadWorkspace(ctx context.Context, ws *v1alpha1.Workspace, prewarmEnabled bool) (*v1alpha1.Workspace, *v1alpha1.Gateway, error) {
 	atespace, wsName := ws.Metadata.Atespace, ws.Metadata.Name
 	existing, err := s.store.GetWorkspace(ctx, atespace, wsName)
@@ -125,8 +125,9 @@ func (s *Server) saveOrLoadWorkspace(ctx context.Context, ws *v1alpha1.Workspace
 		if existing.GetStatus().GetPhase() == v1alpha1.WorkspacePhaseFailed {
 			return nil, nil, status.Errorf(codes.FailedPrecondition, "workspace %s/%s failed setup (%s); delete and recreate it", atespace, wsName, existing.GetStatus().GetLastSetupError())
 		}
+		// Only a Workspace whose create was interrupted can be created again.
 		if existing.GetStatus().GetPhase() != v1alpha1.WorkspacePhasePreparing {
-			return existing, nil, nil
+			return nil, nil, status.Errorf(codes.AlreadyExists, "workspace %s/%s already exists", atespace, wsName)
 		}
 	}
 

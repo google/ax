@@ -99,27 +99,3 @@ func TestValidateListGatewaysRequest(t *testing.T) {
 		})
 	}
 }
-
-func TestValidateUpdateGatewayRequest(t *testing.T) {
-	tests := []struct {
-		name string
-		req  *v1alpha1.UpdateGatewayRequest
-		want field.ErrorList
-	}{
-		{name: "valid", req: &v1alpha1.UpdateGatewayRequest{Gateway: &v1alpha1.Gateway{Metadata: &v1alpha1.ObjectMeta{Name: "gw"}}}},
-		{name: "missing gateway", req: &v1alpha1.UpdateGatewayRequest{}, want: field.ErrorList{field.Required(field.NewPath("gateway"), "")}},
-		{
-			name: "rule for every host",
-			req: &v1alpha1.UpdateGatewayRequest{Gateway: &v1alpha1.Gateway{
-				Metadata: &v1alpha1.ObjectMeta{Name: "gw"},
-				Spec:     &v1alpha1.GatewaySpec{Egress: []*ateapipb.EgressRule{{Https: &ateapipb.HttpsRule{Hostnames: []string{"*"}}}}},
-			}},
-			want: field.ErrorList{field.Invalid(field.NewPath("gateway", "spec", "egress").Index(0).Child("https", "hostnames").Index(0), nil, "")},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assertValidateErr(t, apivalidation.ValidateUpdateGatewayRequest(context.Background(), tt.req), tt.want)
-		})
-	}
-}

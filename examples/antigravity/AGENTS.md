@@ -55,7 +55,7 @@ Every command below needs `~/.ax/bin` on the `PATH`. If each command runs in a n
 
    If `GEMINI_API_KEY` is empty, stop and ask the user to export it.
 
-4. Create the Workspace, the files each task starts from, and the Gateway, which lists the hosts a task may reach:
+4. Create the Workspace, the files each task starts from, and the Gateway, which lists the hosts a task may reach. If `ax apply` reports that one already exists from an earlier run, keep it and go on:
 
    ```bash
    ax apply -f workspace.yaml

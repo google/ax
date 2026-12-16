@@ -47,12 +47,11 @@ service AX {
   rpc GetGateway(GetGatewayRequest) returns (Gateway);
   rpc ListGateways(ListGatewaysRequest) returns (ListGatewaysResponse);
   rpc CreateGateway(CreateGatewayRequest) returns (Gateway);
-  rpc UpdateGateway(UpdateGatewayRequest) returns (Gateway);
   rpc DeleteGateway(DeleteGatewayRequest) returns (google.protobuf.Empty);
 
   // Models
   rpc GetModel(GetModelRequest) returns (Model);
   rpc ListModels(ListModelsRequest) returns (ListModelsResponse);
-  rpc UpdateModel(UpdateModelRequest) returns (Model);
+  rpc CreateModel(CreateModelRequest) returns (Model);
   rpc DeleteModel(DeleteModelRequest) returns (google.protobuf.Empty);
 }

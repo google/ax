@@ -131,6 +131,17 @@ ax_quiet() {
   return 1
 }
 
+# ax_apply runs `ax apply -f` on a manifest and shows its output only when
+# it fails. Resources are immutable, so one that an earlier run created is kept.
+ax_apply() {
+  local out
+  if out="$(run_ax apply -f "$1" 2>&1)" || [[ "${out}" == *"code = AlreadyExists"* ]]; then
+    return 0
+  fi
+  printf '    %s\n' "${out//$'\n'/$'\n'    }" >&2
+  return 1
+}
+
 # render_starter_manifest writes a manifest (task-starter.yaml by default) to a
 # temp file, substituting STARTER_IMAGE when set.
 render_starter_manifest() {
@@ -306,9 +317,8 @@ step2_warm_workspace() {
   local tmp_manifest
   tmp_manifest="$(mktemp)"
   render_starter_manifest "${tmp_manifest}" "${WORKSPACE_MANIFEST}"
-  # Workspaces are immutable, and applying an identical spec again is a no-op.
-  # The first apply waits for the pre-warm: image pull, spec.setup, snapshot.
-  if ! AX_TIMEOUT=600 ax_quiet apply -f "${tmp_manifest}"; then
+  # The apply waits for the pre-warm: image pull, spec.setup, snapshot.
+  if ! AX_TIMEOUT=600 ax_apply "${tmp_manifest}"; then
     rm -f "${tmp_manifest}"
     mark_fail "${step}" "ax apply -f workspace.yaml failed"
     return
@@ -358,7 +368,7 @@ step3_starter_task_session() {
   fi
   check_gateway_secret "${step}" || return
   # A task can only bind a Gateway that already exists.
-  if ! ax_quiet apply -f "${GATEWAY_MANIFEST}"; then
+  if ! ax_apply "${GATEWAY_MANIFEST}"; then
     mark_fail "${step}" "ax apply -f gateway.yaml failed"
     return
   fi

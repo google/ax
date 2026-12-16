@@ -107,9 +107,9 @@ spec:
 `
 
 // TestE2E_WorkspaceCRUD verifies the Workspace lifecycle through the CLI:
-// `ax apply` creates the Workspace, returns unchanged on identical re-apply,
-// rejects spec mutations as immutable, surfaces the spec in `ax get` and
-// `ax describe`, and removes it via `ax delete`.
+// `ax apply` creates the Workspace, rejects creating it again, rejects spec
+// mutations as immutable, surfaces the spec in `ax get` and `ax describe`, and
+// removes it via `ax delete`.
 func TestE2E_WorkspaceCRUD(t *testing.T) {
 	ns := defaultAtespace
 	name := uniqueName("ws-crud")
@@ -123,9 +123,14 @@ func TestE2E_WorkspaceCRUD(t *testing.T) {
 	ref := "workspace.ax.io/" + name
 
 	assertContains(t, "first apply", env.apply(t, ns, manifest("e2e-v1")), ref+" created")
-	assertContains(t, "identical re-apply", env.apply(t, ns, manifest("e2e-v1")), ref+" unchanged")
 
-	out, err := env.runAX(ns, "apply", "-f", writeManifest(t, manifest("e2e-v2")))
+	out, err := env.runAX(ns, "apply", "-f", writeManifest(t, manifest("e2e-v1")))
+	if err == nil {
+		t.Fatalf("expected creating an existing workspace to fail, got:\n%s", out)
+	}
+	assertContains(t, "identical re-apply", out, "code = AlreadyExists")
+
+	out, err = env.runAX(ns, "apply", "-f", writeManifest(t, manifest("e2e-v2")))
 	if err == nil {
 		t.Fatalf("expected modifying an existing workspace to fail as immutable, got:\n%s", out)
 	}
@@ -164,21 +169,21 @@ func TestE2E_ModelCRUD(t *testing.T) {
 	name := uniqueName("model-crud")
 	env.deleteOnCleanup(t, ns, "model", name)
 
-	manifest := func(model string) string {
-		return renderYAML(t, modelCRUDManifest, map[string]string{"Name": name, "Atespace": ns, "Model": model})
+	manifest := renderYAML(t, modelCRUDManifest, map[string]string{"Name": name, "Atespace": ns, "Model": "gemini-2.5-pro"})
+
+	assertContains(t, "'ax apply'", env.apply(t, ns, manifest), "model.ax.io/"+name+" created")
+	out, err := env.runAX(ns, "apply", "-f", writeManifest(t, manifest))
+	if err == nil {
+		t.Fatalf("expected creating an existing model to fail, got:\n%s", out)
 	}
-	ref := "model.ax.io/" + name
+	assertContains(t, "duplicate 'ax apply'", out, "already exists")
 
-	assertContains(t, "first apply", env.apply(t, ns, manifest("gemini-2.5-pro")), ref+" created")
-	assertContains(t, "identical re-apply", env.apply(t, ns, manifest("gemini-2.5-pro")), ref+" unchanged")
-	assertContains(t, "modified apply", env.apply(t, ns, manifest("gemini-2.5-flash")), ref+" configured")
-
-	assertContains(t, "'ax get models'", env.mustRunAX(t, ns, "get", "models"), name, "gemini-2.5-flash")
-	assertContains(t, "'ax get model'", env.mustRunAX(t, ns, "get", "model", name), "gemini-2.5-flash")
+	assertContains(t, "'ax get models'", env.mustRunAX(t, ns, "get", "models"), name, "gemini-2.5-pro")
+	assertContains(t, "'ax get model'", env.mustRunAX(t, ns, "get", "model", name), "gemini-2.5-pro")
 	assertContains(t, "'ax describe model'", env.mustRunAX(t, ns, "describe", "model", name), "gemini-secret")
 
 	env.mustRunAX(t, ns, "delete", "model", name)
-	_, err := env.AXClient.GetModel(t.Context(), &v1alpha1.GetModelRequest{Name: name, Atespace: ns})
+	_, err = env.AXClient.GetModel(t.Context(), &v1alpha1.GetModelRequest{Name: name, Atespace: ns})
 	if status.Code(err) != codes.NotFound {
 		t.Fatalf("GetModel after delete: got %v, want NotFound", err)
 	}
@@ -219,21 +224,21 @@ func TestE2E_GatewayCRUD(t *testing.T) {
 	name := uniqueName("gw-crud")
 	env.deleteOnCleanup(t, ns, "gateway", name)
 
-	manifest := func(host string) string {
-		return renderYAML(t, gatewayCRUDManifest, map[string]string{"Name": name, "Atespace": ns, "Host": host})
-	}
-	ref := "gateway.ax.io/" + name
+	manifest := renderYAML(t, gatewayCRUDManifest, map[string]string{"Name": name, "Atespace": ns, "Host": "a.example.com"})
 
-	assertContains(t, "first apply", env.apply(t, ns, manifest("a.example.com")), ref+" created")
-	assertContains(t, "identical re-apply", env.apply(t, ns, manifest("a.example.com")), ref+" unchanged")
-	assertContains(t, "modified apply", env.apply(t, ns, manifest("b.example.com")), ref+" configured")
+	assertContains(t, "'ax apply'", env.apply(t, ns, manifest), "gateway.ax.io/"+name+" created")
+	out, err := env.runAX(ns, "apply", "-f", writeManifest(t, manifest))
+	if err == nil {
+		t.Fatalf("expected creating an existing gateway to fail, got:\n%s", out)
+	}
+	assertContains(t, "duplicate 'ax apply'", out, "already exists")
 
 	assertContains(t, "'ax get gateways'", env.mustRunAX(t, ns, "get", "gateways"), name)
-	assertContains(t, "'ax get gateway'", env.mustRunAX(t, ns, "get", "gateway", name), "b.example.com")
-	assertContains(t, "'ax describe gateway'", env.mustRunAX(t, ns, "describe", "gateway", name), "https: b.example.com")
+	assertContains(t, "'ax get gateway'", env.mustRunAX(t, ns, "get", "gateway", name), "a.example.com")
+	assertContains(t, "'ax describe gateway'", env.mustRunAX(t, ns, "describe", "gateway", name), "https: a.example.com")
 
 	env.mustRunAX(t, ns, "delete", "gateway", name)
-	_, err := env.AXClient.GetGateway(t.Context(), &v1alpha1.GetGatewayRequest{Name: name, Atespace: ns})
+	_, err = env.AXClient.GetGateway(t.Context(), &v1alpha1.GetGatewayRequest{Name: name, Atespace: ns})
 	if status.Code(err) != codes.NotFound {
 		t.Fatalf("GetGateway after delete: got %v, want NotFound", err)
 	}
@@ -660,7 +665,7 @@ spec:
 //   - ax-server is unreachable even though a rule names it.
 //   - A task without a Gateway reaches nothing.
 //   - A workspace set up through the Gateway reaches the echo server.
-//   - Editing the Gateway does not affect a task that already runs with it.
+//   - The task keeps its rules across a suspend and resume.
 func TestE2E_GatewayEgress(t *testing.T) {
 	ns := defaultAtespace
 	gw := uniqueName("gw-egress")
@@ -765,12 +770,10 @@ func TestE2E_GatewayEgress(t *testing.T) {
 		"Workspace": ws, "Gateway": gw, "Atespace": ns, "URL": echoURL,
 	}))
 
-	// 7. Editing the Gateway does not affect the task, across a suspend and
-	// resume. The edited Gateway no longer allows the echo server.
-	env.apply(t, ns, renderYAML(t, gatewayCRUDManifest, map[string]string{"Name": gw, "Atespace": ns, "Host": noRuleHost}))
+	// 7. The task keeps its rules across a suspend and resume.
 	env.mustRunAX(t, ns, "suspend", "task", bound)
 	env.mustRunAX(t, ns, "resume", "task", bound)
-	assertContains(t, "request received after the gateway was edited", received(), "Bearer e2e-token")
+	assertContains(t, "request received after a suspend and resume", received(), "Bearer e2e-token")
 }
 
 const launcherDoneManifest = `apiVersion: ax.io/v1alpha1

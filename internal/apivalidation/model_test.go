@@ -39,19 +39,19 @@ func TestValidateListModelsRequest(t *testing.T) {
 	}
 }
 
-func TestValidateUpdateModelRequest(t *testing.T) {
+func TestValidateCreateModelRequest(t *testing.T) {
 	tests := []struct {
 		name string
-		req  *v1alpha1.UpdateModelRequest
+		req  *v1alpha1.CreateModelRequest
 		want field.ErrorList
 	}{
-		{name: "valid", req: &v1alpha1.UpdateModelRequest{Model: &v1alpha1.Model{Metadata: &v1alpha1.ObjectMeta{Name: "model"}}}},
-		{name: "missing model", req: &v1alpha1.UpdateModelRequest{}, want: field.ErrorList{field.Required(field.NewPath("model"), "")}},
-		{name: "missing model.metadata", req: &v1alpha1.UpdateModelRequest{Model: &v1alpha1.Model{}}, want: field.ErrorList{field.Required(field.NewPath("model", "metadata"), "")}},
+		{name: "valid", req: &v1alpha1.CreateModelRequest{Model: &v1alpha1.Model{Metadata: &v1alpha1.ObjectMeta{Name: "model"}}}},
+		{name: "missing model", req: &v1alpha1.CreateModelRequest{}, want: field.ErrorList{field.Required(field.NewPath("model"), "")}},
+		{name: "missing model.metadata", req: &v1alpha1.CreateModelRequest{Model: &v1alpha1.Model{}}, want: field.ErrorList{field.Required(field.NewPath("model", "metadata"), "")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assertValidateErr(t, apivalidation.ValidateUpdateModelRequest(context.Background(), tt.req), tt.want)
+			assertValidateErr(t, apivalidation.ValidateCreateModelRequest(context.Background(), tt.req), tt.want)
 		})
 	}
 }

@@ -776,20 +776,24 @@ func (s *Server) ListModels(ctx context.Context, req *v1alpha1.ListModelsRequest
 	return &v1alpha1.ListModelsResponse{Models: models, NextPageToken: next}, nil
 }
 
-func (s *Server) UpdateModel(ctx context.Context, req *v1alpha1.UpdateModelRequest) (*v1alpha1.Model, error) {
+func (s *Server) CreateModel(ctx context.Context, req *v1alpha1.CreateModelRequest) (*v1alpha1.Model, error) {
 	if req == nil {
 		return nil, status.Error(codes.InvalidArgument, "model required")
 	}
 	// Validate the request, including the object within it.
-	if errs := apivalidation.ValidateUpdateModelRequest(ctx, req); len(errs) > 0 {
+	if errs := apivalidation.ValidateCreateModelRequest(ctx, req); len(errs) > 0 {
 		return nil, status.Error(codes.InvalidArgument, errs.ToAggregate().Error())
 	}
 	atespace := atespaceOrDefault(req.Model.GetMetadata().GetAtespace())
-	existing, err := s.store.GetModel(ctx, atespace, req.Model.GetMetadata().GetName())
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
+	modelName := req.Model.GetMetadata().GetName()
+	_, err := s.store.GetModel(ctx, atespace, modelName)
+	if err == nil {
+		return nil, status.Errorf(codes.AlreadyExists, "model %q already exists in atespace %q", modelName, atespace)
+	}
+	if !errors.Is(err, store.ErrNotFound) {
 		return nil, status.Errorf(codes.Internal, "getting model: %v", err)
 	}
-	req.Model.Metadata = defaultMetadata(req.Model.Metadata, existing.GetMetadata())
+	req.Model.Metadata = defaultMetadata(req.Model.Metadata)
 
 	// A Model has no Substrate side effects to serialize, so it is not locked.
 	if err := s.store.SaveModel(ctx, req.Model); err != nil {
@@ -814,28 +818,18 @@ func (s *Server) DeleteModel(ctx context.Context, req *v1alpha1.DeleteModelReque
 	return &emptypb.Empty{}, nil
 }
 
-// defaultMetadata fills in the server-assigned fields of meta for a resource
-// whose stored metadata is prev, or nil if it is new.
-func defaultMetadata(meta, prev *v1alpha1.ObjectMeta) *v1alpha1.ObjectMeta {
+// defaultMetadata fills in the server-assigned fields of meta for a new
+// resource.
+func defaultMetadata(meta *v1alpha1.ObjectMeta) *v1alpha1.ObjectMeta {
 	if meta == nil {
 		meta = &v1alpha1.ObjectMeta{}
 	}
 	meta.Atespace = atespaceOrDefault(meta.Atespace)
 	// metadata.uid and the timestamps are server-assigned; always ignore any
-	// client-supplied value, preserving prev's uid and createTime on updates
-	// and assigning fresh ones on creates.
-	if prev.GetUid() != "" {
-		meta.Uid = prev.GetUid()
-	} else {
-		meta.Uid = uuid.NewString()
-	}
+	// client-supplied value.
+	meta.Uid = uuid.NewString()
 	now := timestamppb.Now()
-	if prev.GetCreateTime() != nil {
-		meta.CreateTime = prev.GetCreateTime()
-	} else {
-		meta.CreateTime = now
-	}
-	meta.UpdateTime, meta.DeleteTime = now, nil
+	meta.CreateTime, meta.UpdateTime, meta.DeleteTime = now, now, nil
 	return meta
 }
 
