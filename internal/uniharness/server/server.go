@@ -12,59 +12,68 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package server exposes uniharness over the ax.v1alpha1.AgentService gRPC
-// API.
+// Package server exposes uniharness over the HTTP/REST + SSE Interactions API
+// (/v1beta/interactions). Only foreground interactions (background=false) are
+// supported.
 package server
 
 import (
-	"context"
-	"encoding/json"
+	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/google/ax/internal/interactions"
 	"github.com/google/ax/internal/uniharness/harness"
 	"github.com/google/ax/internal/uniharness/session"
-	"github.com/google/ax/pkg/apis/v1alpha1"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/health"
-	healthpb "google.golang.org/grpc/health/grpc_health_v1"
-	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/types/known/emptypb"
-	"google.golang.org/protobuf/types/known/structpb"
-	"google.golang.org/protobuf/types/known/timestamppb"
+	"github.com/google/uuid"
 )
 
 // Version is reported in logs.
 var Version = "0.1.0-dev"
 
-const (
-	defaultAtespace = "default"
-	maxBodyBytes    = 2 << 20 // inputs are capped at 1 MiB; leave headroom for framing
-)
+const defaultKeepaliveInterval = 15 * time.Second
 
-// Config configures the server.
+// Config configures the Interactions API server.
 type Config struct {
-	// Agent is the default registered harness name served by AgentService. Required.
-	Agent  string
-	Logger *slog.Logger
+	// Agent is the default registered harness name. Required.
+	Agent string
+	// PermissionMode is the permission mode passed to harnesses. Because the
+	// Interactions API has no interactive approval endpoint, PermissionAsk is
+	// rejected. Empty defaults to PermissionAcceptEdits.
+	PermissionMode harness.PermissionMode
+	// InteractionsDir, when non-empty, persists stored interactions across
+	// restarts. Empty keeps them in memory.
+	InteractionsDir string
+	// KeepaliveInterval controls how often SSE comment keepalives are sent
+	// while a streaming interaction is idle. Defaults to 15s.
+	KeepaliveInterval time.Duration
+	Logger            *slog.Logger
 }
 
-// Server implements ax.v1alpha1.AgentServiceServer.
+// Server serves the Interactions API backed by a uniharness session.Manager.
 type Server struct {
-	v1alpha1.UnimplementedAgentServiceServer
+	mgr               *session.Manager
+	agent             harness.Harness
+	permissionMode    harness.PermissionMode
+	keepaliveInterval time.Duration
+	log               *slog.Logger
+	store             *recordStore
+	handler           http.Handler
 
-	mgr   *session.Manager
-	agent harness.Harness
-	log   *slog.Logger
-	grpc  *grpc.Server
+	mu      sync.Mutex
+	records map[string]*record
+	active  map[string]chan struct{}
 }
 
-// New builds the gRPC server.
-func New(mgr *session.Manager, cfg Config, grpcOpts ...grpc.ServerOption) (*Server, error) {
+// New builds the HTTP Interactions API server.
+func New(mgr *session.Manager, cfg Config) (*Server, error) {
 	if cfg.Agent == "" {
 		return nil, errors.New("agent is required")
 	}
@@ -72,467 +81,736 @@ func New(mgr *session.Manager, cfg Config, grpcOpts ...grpc.ServerOption) (*Serv
 	if err != nil {
 		return nil, fmt.Errorf("agent %q: %w", cfg.Agent, err)
 	}
+	pm := cfg.PermissionMode
+	if pm == "" {
+		pm = harness.PermissionAcceptEdits
+	}
+	switch pm {
+	case harness.PermissionAcceptEdits, harness.PermissionBypass:
+	case harness.PermissionAsk:
+		return nil, errors.New("permission_mode \"ask\" is not supported by the Interactions API server")
+	default:
+		return nil, fmt.Errorf("invalid permission_mode %q", pm)
+	}
+	if cfg.KeepaliveInterval <= 0 {
+		cfg.KeepaliveInterval = defaultKeepaliveInterval
+	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	s := &Server{mgr: mgr, agent: h, log: cfg.Logger}
 
-	opts := []grpc.ServerOption{
-		grpc.MaxRecvMsgSize(maxBodyBytes),
-		grpc.ChainUnaryInterceptor(s.unaryInterceptor),
-		grpc.ChainStreamInterceptor(s.streamInterceptor),
+	s := &Server{
+		mgr:               mgr,
+		agent:             h,
+		permissionMode:    pm,
+		keepaliveInterval: cfg.KeepaliveInterval,
+		log:               cfg.Logger,
+		records:           make(map[string]*record),
+		active:            make(map[string]chan struct{}),
 	}
-	opts = append(opts, grpcOpts...)
-	s.grpc = grpc.NewServer(opts...)
-	v1alpha1.RegisterAgentServiceServer(s.grpc, s)
+	if cfg.InteractionsDir != "" {
+		st, err := newRecordStore(cfg.InteractionsDir)
+		if err != nil {
+			return nil, fmt.Errorf("interactions dir: %w", err)
+		}
+		s.store = st
+		s.restore()
+	}
 
-	hs := health.NewServer()
-	hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
-	hs.SetServingStatus(v1alpha1.AgentService_ServiceDesc.ServiceName, healthpb.HealthCheckResponse_SERVING)
-	healthpb.RegisterHealthServer(s.grpc, hs)
-
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok\n"))
+	})
+	mux.HandleFunc("POST "+interactions.BasePath, s.handleCreate)
+	mux.HandleFunc("GET "+interactions.BasePath+"/{id}", s.handleGet)
+	mux.HandleFunc("DELETE "+interactions.BasePath+"/{id}", s.handleDelete)
+	mux.HandleFunc("POST "+interactions.BasePath+"/{id}/cancel", s.handleCancel)
+	s.handler = s.withMiddleware(mux)
 	return s, nil
 }
 
-// GRPCServer returns the underlying gRPC server.
-func (s *Server) GRPCServer() *grpc.Server { return s.grpc }
+// Handler returns the server's HTTP handler.
+func (s *Server) Handler() http.Handler { return s.handler }
 
-// ---- AgentService RPCs ------------------------------------------------------
-
-// CreateSession creates a new idle session. Callers may set req.Agent to
-// choose a registered harness instead of the server's default.
-func (s *Server) CreateSession(_ context.Context, req *v1alpha1.CreateSessionRequest) (*v1alpha1.Session, error) {
-	pb, _, err := s.createSession(req, req.GetAgent())
-	return pb, err
-}
-
-func (s *Server) createSession(req *v1alpha1.CreateSessionRequest, agent string) (*v1alpha1.Session, string, error) {
-	if _, err := normalizeAtespace(req.GetAtespace()); err != nil {
-		return nil, "", err
-	}
-	id := req.GetSessionId()
-	if id != "" && !isUUID(id) {
-		return nil, "", status.Error(codes.InvalidArgument, "session_id must be a UUID")
-	}
-	if agent == "" {
-		agent = s.agent.Name()
-	}
-	sess, err := s.mgr.Create(session.CreateOptions{ID: id, Agent: agent, Model: req.GetModel()})
-	if err != nil {
-		return nil, "", s.grpcError(err)
-	}
-	info := sess.Info()
-	return sessionToProto(info), info.Agent, nil
-}
-
-// Send sends an input to an existing session and returns the session in
-// SESSION_STATE_RUNNING without waiting for the agent.
-func (s *Server) Send(_ context.Context, req *v1alpha1.SendRequest) (*v1alpha1.Session, error) {
-	pb, _, err := s.send(req, "")
-	return pb, err
-}
-
-func (s *Server) send(req *v1alpha1.SendRequest, agent string) (*v1alpha1.Session, string, error) {
-	id, err := validateSessionRef(req.GetAtespace(), req.GetSessionId())
-	if err != nil {
-		return nil, "", err
-	}
-	if req.GetInput() == nil {
-		return nil, "", status.Error(codes.InvalidArgument, "input is required")
-	}
-	pm, err := permissionModeFromProto(req.GetPermissionMode())
-	if err != nil {
-		return nil, "", err
-	}
-	p, err := s.mgr.SendWithOptions(id, session.CreateOptions{
-		Agent:          agent,
-		PermissionMode: pm,
-	}, req.GetInput().GetText())
-	if err != nil {
-		return nil, "", s.grpcError(err)
-	}
-	info := p.Session().Info()
-	pb := sessionToProto(info)
-	pb.State = v1alpha1.SessionState_SESSION_STATE_RUNNING
-	return pb, info.Agent, nil
-}
-
-// GetSession returns the current state of a session.
-func (s *Server) GetSession(ctx context.Context, req *v1alpha1.GetSessionRequest) (*v1alpha1.Session, error) {
-	id, err := validateSessionRef(req.GetAtespace(), req.GetSessionId())
-	if err != nil {
-		return nil, err
-	}
-	sess, err := s.mgr.Get(id)
-	if err != nil {
-		return nil, s.grpcError(err)
-	}
-	return sessionToProto(sess.Info()), nil
-}
-
-// StreamEvents replays retained session events with seq > since_seq and then
-// streams new events until SESSION_STATE_CLOSED.
-func (s *Server) StreamEvents(req *v1alpha1.StreamEventsRequest, stream grpc.ServerStreamingServer[v1alpha1.Event]) error {
-	id, err := validateSessionRef(req.GetAtespace(), req.GetSessionId())
-	if err != nil {
-		return err
-	}
-	since := req.GetSinceSeq()
-	if since < 0 {
-		return status.Error(codes.InvalidArgument, "since_seq must be a non-negative integer")
-	}
-	sess, err := s.mgr.Get(id)
-	if err != nil {
-		return s.grpcError(err)
-	}
-	replay, ch, cancel := sess.Subscribe(since)
-	defer cancel()
-
-	send := func(ev session.StreamEvent) (closed bool, err error) {
-		pb, ok := eventToProto(ev)
-		if !ok {
-			return false, nil
+func (s *Server) restore() {
+	now := interactions.FormatTime(time.Now())
+	for _, rec := range s.store.loadAll(func(id string, err error) {
+		s.log.Warn("skipping persisted interaction", "interaction", id, "err", err)
+	}) {
+		if rec.Interaction.Status == interactions.StatusInProgress {
+			rec.Interaction.Status = interactions.StatusFailed
+			rec.Interaction.Errors = append(rec.Interaction.Errors, interactions.Error{
+				Code:    "interrupted",
+				Message: "interaction interrupted by server restart",
+			})
+			rec.Interaction.Updated = now
+			if err := s.store.save(rec); err != nil {
+				s.log.Warn("updating interrupted interaction", "interaction", rec.Interaction.ID, "err", err)
+			}
 		}
-		if err := stream.Send(pb); err != nil {
-			return false, err
+		s.records[rec.Interaction.ID] = rec
+	}
+}
+
+func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
+	req, err := interactions.ReadCreateRequest(r)
+	if err != nil {
+		interactions.WriteHTTPError(w, err)
+		return
+	}
+	if err := req.ValidateUnsupported(); err != nil {
+		interactions.WriteError(w, http.StatusBadRequest, "invalid_argument", err.Error())
+		return
+	}
+	var model string
+	if req.AgentConfig != nil {
+		if req.AgentConfig.Gateway != nil || req.AgentConfig.Resources != nil {
+			interactions.WriteError(w, http.StatusBadRequest, "invalid_argument", "agent_config.gateway and agent_config.resources are only supported by ax-server")
+			return
 		}
-		return ev.Type == session.EventStatus && ev.Status == string(session.StatusClosed), nil
+		if err := session.ValidateModel(req.AgentConfig.Model); err != nil {
+			interactions.WriteError(w, http.StatusBadRequest, "invalid_argument", err.Error())
+			return
+		}
+		model = req.AgentConfig.Model
+	}
+	prompt, err := interactions.ExtractInputText(req.Input)
+	if err != nil {
+		interactions.WriteError(w, http.StatusBadRequest, "invalid_argument", err.Error())
+		return
+	}
+	if err := session.ValidateInput(prompt); err != nil {
+		interactions.WriteError(w, http.StatusBadRequest, "invalid_argument", err.Error())
+		return
+	}
+	shouldStore := req.ShouldStore()
+	shouldStream := req.ShouldStream()
+	if !shouldStore && req.PreviousInteractionID != "" {
+		interactions.WriteError(w, http.StatusBadRequest, "invalid_argument", "store=false cannot be used with previous_interaction_id")
+		return
 	}
 
-	for _, ev := range replay {
-		closed, err := send(ev)
-		if err != nil {
-			return err
+	p, rec, ix, done, ok := s.startInteraction(w, req, model, prompt, shouldStore)
+	if !ok {
+		return
+	}
+	sessionID := p.Session().ID()
+	sess := p.Session()
+
+	var (
+		sb         stepBuilder
+		sse        *interactions.SSEWriter
+		clientGone bool
+	)
+	if shouldStream {
+		sse = interactions.NewSSEWriter(w)
+		if err := sse.Event(interactions.SSEEvent{
+			EventType:   interactions.EventInteractionCreated,
+			EventID:     sb.nextID(),
+			Interaction: ix.ToSSE(),
+		}); err != nil {
+			clientGone = true
 		}
-		if closed {
+	}
+
+	emit := func(evs []interactions.SSEEvent) {
+		if sse == nil || clientGone {
+			return
+		}
+		for _, ev := range evs {
+			if err := sse.Event(ev); err != nil {
+				clientGone = true
+				return
+			}
+		}
+	}
+
+	var keepalive <-chan time.Time
+	if shouldStream {
+		ticker := time.NewTicker(s.keepaliveInterval)
+		defer ticker.Stop()
+		keepalive = ticker.C
+	}
+
+	lastSeq := p.FirstSeq() - 1
+	ctx := r.Context()
+	terminal := false
+	for !terminal {
+		if clientGone || ctx.Err() != nil {
+			clientGone = true
+			_ = s.mgr.Cancel(sessionID)
+			<-p.Done()
+			break
+		}
+		replay, ch, unsub := sess.Subscribe(lastSeq)
+		for _, ev := range replay {
+			lastSeq = ev.Seq
+			if ev.Type == session.EventStatus && (ev.Status == string(session.StatusIdle) || ev.Status == string(session.StatusClosed)) {
+				terminal = true
+				break
+			}
+			emit(sb.onEvent(ev))
+		}
+		for !terminal {
+			select {
+			case <-ctx.Done():
+				clientGone = true
+				_ = s.mgr.Cancel(sessionID)
+				<-p.Done()
+				terminal = true
+			case <-keepalive:
+				if !clientGone {
+					if err := sse.Keepalive(); err != nil {
+						clientGone = true
+						_ = s.mgr.Cancel(sessionID)
+						<-p.Done()
+						terminal = true
+					}
+				}
+			case ev, open := <-ch:
+				if !open {
+					// Either the session closed/shut down or this subscriber
+					// lagged behind. Re-subscribe from lastSeq while running.
+					if sess.Info().Status == session.StatusClosed {
+						<-p.Done()
+						terminal = true
+					} else if _, err := s.mgr.Get(sessionID); err != nil {
+						<-p.Done()
+						terminal = true
+					}
+					goto resubscribe
+				}
+				lastSeq = ev.Seq
+				if ev.Type == session.EventStatus && (ev.Status == string(session.StatusIdle) || ev.Status == string(session.StatusClosed)) {
+					terminal = true
+					break
+				}
+				emit(sb.onEvent(ev))
+				if clientGone {
+					_ = s.mgr.Cancel(sessionID)
+					<-p.Done()
+					terminal = true
+				}
+			}
+		}
+	resubscribe:
+		unsub()
+	}
+	<-p.Done()
+
+	res := p.Result()
+	finalStatus, tailEvents := sb.finish(res)
+	ix.Status = finalStatus
+	ix.Steps = sb.steps
+	ix.Errors = sb.errs
+	ix.Usage = usageFromHarness(res.Usage)
+	ix.Updated = interactions.FormatTime(time.Now())
+
+	s.mu.Lock()
+	if shouldStore && rec != nil {
+		rec.Interaction = *ix.Clone()
+		if s.store != nil {
+			if err := s.store.save(rec); err != nil {
+				s.log.Error("persisting completed interaction", "interaction", ix.ID, "err", err)
+			}
+		}
+	}
+	delete(s.active, ix.ID)
+	close(done)
+	s.mu.Unlock()
+
+	if !shouldStore {
+		_ = s.mgr.Delete(sessionID)
+	}
+	if clientGone || ctx.Err() != nil {
+		return
+	}
+	if shouldStream {
+		emit(tailEvents)
+		if !clientGone {
+			_ = sse.Event(interactions.SSEEvent{
+				EventType:   interactions.EventInteractionCompleted,
+				EventID:     sb.nextID(),
+				Interaction: ix.ToSSE(),
+			})
+			_ = sse.Done()
+		}
+		return
+	}
+	interactions.WriteJSON(w, http.StatusOK, ix.WithoutInput())
+}
+
+func (s *Server) startInteraction(
+	w http.ResponseWriter,
+	req *interactions.CreateRequest,
+	model, prompt string,
+	shouldStore bool,
+) (*session.Pending, *record, *interactions.Interaction, chan struct{}, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	var (
+		prev      *record
+		sessionID string
+		agentName string
+	)
+	if req.PreviousInteractionID == "" {
+		agentName = cmp.Or(req.Agent, s.agent.Name())
+	} else {
+		if !interactions.IsCanonicalUUID(req.PreviousInteractionID) {
+			interactions.WriteError(w, http.StatusNotFound, "not_found", "previous interaction not found")
+			return nil, nil, nil, nil, false
+		}
+		prev = s.records[req.PreviousInteractionID]
+		if prev == nil {
+			interactions.WriteError(w, http.StatusNotFound, "not_found", "previous interaction not found")
+			return nil, nil, nil, nil, false
+		}
+		if prev.Interaction.Status == interactions.StatusInProgress {
+			interactions.WriteError(w, http.StatusConflict, "conflict", "previous interaction is still in progress")
+			return nil, nil, nil, nil, false
+		}
+		if !prev.Head {
+			interactions.WriteError(w, http.StatusConflict, "conflict", "previous interaction is not the latest in its conversation; branching is not supported")
+			return nil, nil, nil, nil, false
+		}
+		sessionID = prev.SessionID
+		agentName = cmp.Or(req.Agent, prev.Interaction.Agent)
+	}
+	if req.AgentConfig != nil && req.AgentConfig.Type == interactions.AgentConfigAntigravity && agentName != "agy" {
+		interactions.WriteError(w, http.StatusBadRequest, "invalid_argument", `agent_config.type "antigravity" requires agent "agy"`)
+		return nil, nil, nil, nil, false
+	}
+
+	opts := session.CreateOptions{
+		Agent:          agentName,
+		Model:          model,
+		PermissionMode: string(s.permissionMode),
+	}
+	var (
+		p   *session.Pending
+		err error
+	)
+	if prev == nil {
+		p, err = s.mgr.Input("", opts, prompt)
+	} else {
+		p, err = s.mgr.SendWithOptions(sessionID, opts, prompt)
+	}
+	if err != nil {
+		s.writeSessionError(w, err)
+		return nil, nil, nil, nil, false
+	}
+
+	sessionID = p.Session().ID()
+	now := interactions.FormatTime(time.Now())
+	ix := &interactions.Interaction{
+		ID:                    uuid.NewString(),
+		Agent:                 p.Session().Info().Agent,
+		AgentConfig:           req.AgentConfig.Clone(),
+		PreviousInteractionID: req.PreviousInteractionID,
+		Status:                interactions.StatusInProgress,
+		Input:                 bytes.Clone(req.Input),
+		Created:               now,
+		Updated:               now,
+	}
+
+	var rec *record
+	if shouldStore {
+		rec = &record{
+			SessionID:   sessionID,
+			Head:        true,
+			Interaction: *ix.Clone(),
+		}
+		if prev != nil {
+			prev.Head = false
+			if s.store != nil {
+				if err := s.store.save(prev); err != nil {
+					prev.Head = true
+					_ = s.mgr.Cancel(sessionID)
+					s.log.Error("updating previous interaction", "interaction", prev.Interaction.ID, "err", err)
+					interactions.WriteError(w, http.StatusInternalServerError, "internal", "internal server error")
+					return nil, nil, nil, nil, false
+				}
+			}
+		}
+		if s.store != nil {
+			if err := s.store.save(rec); err != nil {
+				if prev != nil {
+					prev.Head = true
+					_ = s.store.save(prev)
+				}
+				_ = s.mgr.Cancel(sessionID)
+				if prev == nil {
+					_ = s.mgr.Delete(sessionID)
+				}
+				s.log.Error("persisting interaction", "interaction", ix.ID, "err", err)
+				interactions.WriteError(w, http.StatusInternalServerError, "internal", "internal server error")
+				return nil, nil, nil, nil, false
+			}
+		}
+		s.records[ix.ID] = rec
+	}
+
+	done := make(chan struct{})
+	s.active[ix.ID] = done
+	return p, rec, ix, done, true
+}
+
+func (s *Server) handleGet(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !interactions.IsCanonicalUUID(id) {
+		interactions.WriteError(w, http.StatusNotFound, "not_found", "interaction not found")
+		return
+	}
+	includeInput, err := interactions.ParseGetQuery(r)
+	if err != nil {
+		interactions.WriteError(w, http.StatusBadRequest, "invalid_argument", err.Error())
+		return
+	}
+	s.mu.Lock()
+	rec := s.records[id]
+	var ix *interactions.Interaction
+	if rec != nil {
+		ix = rec.Interaction.Clone()
+	}
+	s.mu.Unlock()
+	if ix == nil {
+		interactions.WriteError(w, http.StatusNotFound, "not_found", "interaction not found")
+		return
+	}
+	if !includeInput {
+		ix.Input = nil
+	}
+	interactions.WriteJSON(w, http.StatusOK, ix)
+}
+
+func (s *Server) handleCancel(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !interactions.IsCanonicalUUID(id) {
+		interactions.WriteError(w, http.StatusNotFound, "not_found", "interaction not found")
+		return
+	}
+	s.mu.Lock()
+	rec := s.records[id]
+	if rec == nil {
+		s.mu.Unlock()
+		interactions.WriteError(w, http.StatusNotFound, "not_found", "interaction not found")
+		return
+	}
+	if rec.Interaction.Status != interactions.StatusInProgress {
+		s.mu.Unlock()
+		interactions.WriteError(w, http.StatusConflict, "conflict", "interaction is not in progress")
+		return
+	}
+	sessionID := rec.SessionID
+	done := s.active[id]
+	s.mu.Unlock()
+
+	if err := s.mgr.Cancel(sessionID); err != nil && !errors.Is(err, session.ErrNotRunning) && !errors.Is(err, session.ErrNotFound) {
+		s.writeSessionError(w, err)
+		return
+	}
+	if done != nil {
+		select {
+		case <-done:
+		case <-r.Context().Done():
+			return
+		}
+	}
+	s.mu.Lock()
+	rec = s.records[id]
+	var ix *interactions.Interaction
+	if rec != nil {
+		ix = rec.Interaction.Clone()
+	}
+	s.mu.Unlock()
+	if ix == nil {
+		interactions.WriteError(w, http.StatusNotFound, "not_found", "interaction not found")
+		return
+	}
+	interactions.WriteJSON(w, http.StatusOK, ix.WithoutInput())
+}
+
+func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !interactions.IsCanonicalUUID(id) {
+		interactions.WriteError(w, http.StatusNotFound, "not_found", "interaction not found")
+		return
+	}
+	s.mu.Lock()
+	rec := s.records[id]
+	if rec == nil {
+		s.mu.Unlock()
+		interactions.WriteError(w, http.StatusNotFound, "not_found", "interaction not found")
+		return
+	}
+	if rec.Interaction.Status == interactions.StatusInProgress {
+		s.mu.Unlock()
+		interactions.WriteError(w, http.StatusConflict, "conflict", "cannot delete an in-progress interaction; cancel it first")
+		return
+	}
+	if s.store != nil {
+		if err := s.store.remove(id); err != nil {
+			s.mu.Unlock()
+			s.log.Error("removing interaction", "interaction", id, "err", err)
+			interactions.WriteError(w, http.StatusInternalServerError, "internal", "internal server error")
+			return
+		}
+	}
+	delete(s.records, id)
+	sessionID := rec.SessionID
+	hasMore := false
+	for _, other := range s.records {
+		if other.SessionID == sessionID {
+			hasMore = true
+			break
+		}
+	}
+	s.mu.Unlock()
+
+	if !hasMore {
+		_ = s.mgr.Delete(sessionID)
+	}
+	interactions.WriteJSON(w, http.StatusOK, struct{}{})
+}
+
+func (s *Server) writeSessionError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, session.ErrNotFound):
+		interactions.WriteError(w, http.StatusNotFound, "not_found", "session not found")
+	case errors.Is(err, session.ErrBusy), errors.Is(err, session.ErrExists), errors.Is(err, session.ErrClosed), errors.Is(err, session.ErrNotRunning):
+		interactions.WriteError(w, http.StatusConflict, "conflict", err.Error())
+	case errors.Is(err, session.ErrConflict):
+		interactions.WriteError(w, http.StatusBadRequest, "invalid_argument", strings.TrimPrefix(err.Error(), "conflict: "))
+	case errors.Is(err, session.ErrInvalid):
+		interactions.WriteError(w, http.StatusBadRequest, "invalid_argument", err.Error())
+	default:
+		s.log.Error("unexpected session error", "err", err)
+		interactions.WriteError(w, http.StatusInternalServerError, "internal", "internal server error")
+	}
+}
+
+func (s *Server) withMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rw := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		defer func() {
+			if v := recover(); v != nil {
+				s.log.Error("panic in http handler", "method", r.Method, "path", r.URL.Path, "panic", v)
+				if !rw.wrote {
+					interactions.WriteError(rw, http.StatusInternalServerError, "internal", "internal server error")
+				}
+			}
+			// Never log request payloads: they contain user prompts.
+			s.log.Info("http", "method", r.Method, "path", r.URL.Path, "status", rw.status, "dur", time.Since(start).Round(time.Millisecond))
+		}()
+		next.ServeHTTP(rw, r)
+	})
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+	wrote  bool
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	if !r.wrote {
+		r.status = code
+		r.wrote = true
+	}
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *statusRecorder) Write(p []byte) (int, error) {
+	r.wrote = true
+	return r.ResponseWriter.Write(p)
+}
+
+// Unwrap lets http.ResponseController reach the underlying Flusher for SSE.
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+// stepBuilder converts uniharness session events for one turn into
+// Interactions API steps and SSE events, coalescing adjacent text and thinking
+// chunks into single steps.
+type stepBuilder struct {
+	steps    []interactions.Step
+	errs     []interactions.Error
+	openType interactions.StepType
+	openIdx  int
+	openBuf  strings.Builder
+	seq      int
+}
+
+func (b *stepBuilder) nextID() string {
+	b.seq++
+	return strconv.Itoa(b.seq)
+}
+
+func (b *stepBuilder) closeOpen() []interactions.SSEEvent {
+	if b.openType == "" {
+		return nil
+	}
+	text := b.openBuf.String()
+	switch b.openType {
+	case interactions.StepModelOutput:
+		b.steps[b.openIdx].Content = []interactions.Content{interactions.TextContent(text)}
+	case interactions.StepThought:
+		b.steps[b.openIdx].Summary = []interactions.Content{interactions.TextContent(text)}
+	}
+	ev := interactions.SSEEvent{
+		EventType: interactions.EventStepStop,
+		EventID:   b.nextID(),
+		Index:     interactions.IntPtr(b.openIdx),
+	}
+	b.openType = ""
+	b.openBuf.Reset()
+	return []interactions.SSEEvent{ev}
+}
+
+func (b *stepBuilder) onEvent(ev session.StreamEvent) []interactions.SSEEvent {
+	var out []interactions.SSEEvent
+	switch ev.Type {
+	case harness.EventText:
+		if ev.Text == "" {
 			return nil
 		}
-	}
-	ctx := stream.Context()
-	for {
-		select {
-		case <-ctx.Done():
-			return status.FromContextError(ctx.Err()).Err()
-		case ev, ok := <-ch:
-			if !ok {
-				if sess.Info().Status == session.StatusClosed {
-					return nil
-				}
-				if _, err := s.mgr.Get(id); err != nil {
-					return status.Error(codes.Unavailable, "server shutting down")
-				}
-				return status.Error(codes.ResourceExhausted, "event stream lagged behind; reconnect with since_seq")
-			}
-			closed, err := send(ev)
-			if err != nil {
-				return err
-			}
-			if closed {
-				return nil
-			}
+		if b.openType != interactions.StepModelOutput {
+			out = append(out, b.closeOpen()...)
+			b.openIdx = len(b.steps)
+			b.openType = interactions.StepModelOutput
+			st := interactions.Step{Type: interactions.StepModelOutput}
+			b.steps = append(b.steps, st)
+			out = append(out, interactions.SSEEvent{
+				EventType: interactions.EventStepStart,
+				EventID:   b.nextID(),
+				Index:     interactions.IntPtr(b.openIdx),
+				Step:      &st,
+			})
 		}
+		b.openBuf.WriteString(ev.Text)
+		out = append(out, interactions.SSEEvent{
+			EventType: interactions.EventStepDelta,
+			EventID:   b.nextID(),
+			Index:     interactions.IntPtr(b.openIdx),
+			Delta:     &interactions.Delta{Type: interactions.DeltaText, Text: ev.Text},
+		})
+	case harness.EventThinking:
+		if ev.Text == "" {
+			return nil
+		}
+		if b.openType != interactions.StepThought {
+			out = append(out, b.closeOpen()...)
+			b.openIdx = len(b.steps)
+			b.openType = interactions.StepThought
+			st := interactions.Step{Type: interactions.StepThought}
+			b.steps = append(b.steps, st)
+			out = append(out, interactions.SSEEvent{
+				EventType: interactions.EventStepStart,
+				EventID:   b.nextID(),
+				Index:     interactions.IntPtr(b.openIdx),
+				Step:      &st,
+			})
+		}
+		b.openBuf.WriteString(ev.Text)
+		c := interactions.TextContent(ev.Text)
+		out = append(out, interactions.SSEEvent{
+			EventType: interactions.EventStepDelta,
+			EventID:   b.nextID(),
+			Index:     interactions.IntPtr(b.openIdx),
+			Delta:     &interactions.Delta{Type: interactions.DeltaThoughtSummary, Content: &c},
+		})
+	case harness.EventToolUse:
+		out = append(out, b.closeOpen()...)
+		idx := len(b.steps)
+		callID := cmp.Or(ev.CallID, fmt.Sprintf("call-%d", idx))
+		args := map[string]any{}
+		if ev.Text != "" {
+			args["summary"] = ev.Text
+		}
+		st := interactions.Step{
+			Type:      interactions.StepFunctionCall,
+			ID:        callID,
+			Name:      ev.Tool,
+			Arguments: args,
+		}
+		b.steps = append(b.steps, st)
+		cp := st.Clone()
+		out = append(out,
+			interactions.SSEEvent{EventType: interactions.EventStepStart, EventID: b.nextID(), Index: interactions.IntPtr(idx), Step: &cp},
+			interactions.SSEEvent{EventType: interactions.EventStepStop, EventID: b.nextID(), Index: interactions.IntPtr(idx)},
+		)
+	case harness.EventToolDone:
+		out = append(out, b.closeOpen()...)
+		idx := len(b.steps)
+		callID := cmp.Or(ev.CallID, fmt.Sprintf("call-%d", idx))
+		st := interactions.Step{
+			Type:    interactions.StepFunctionResult,
+			CallID:  callID,
+			Name:    ev.Tool,
+			IsError: ev.IsError,
+			Result:  ev.Text,
+		}
+		b.steps = append(b.steps, st)
+		cp := st.Clone()
+		out = append(out,
+			interactions.SSEEvent{EventType: interactions.EventStepStart, EventID: b.nextID(), Index: interactions.IntPtr(idx), Step: &cp},
+			interactions.SSEEvent{EventType: interactions.EventStepStop, EventID: b.nextID(), Index: interactions.IntPtr(idx)},
+		)
+	case harness.EventError:
+		if ev.Text == "" {
+			return nil
+		}
+		e := interactions.Error{Code: "agent_error", Message: ev.Text}
+		b.errs = append(b.errs, e)
+		out = append(out, interactions.SSEEvent{
+			EventType: interactions.EventError,
+			EventID:   b.nextID(),
+			Error:     &e,
+		})
 	}
+	return out
 }
 
-// Cancel interrupts the input or compaction currently running in a session.
-func (s *Server) Cancel(ctx context.Context, req *v1alpha1.CancelRequest) (*emptypb.Empty, error) {
-	id, err := validateSessionRef(req.GetAtespace(), req.GetSessionId())
-	if err != nil {
-		return nil, err
-	}
-	if err := s.mgr.Cancel(id); err != nil {
-		return nil, s.grpcError(err)
-	}
-	return &emptypb.Empty{}, nil
-}
-
-// AnswerPermission approves or denies a pending permission request.
-func (s *Server) AnswerPermission(ctx context.Context, req *v1alpha1.AnswerPermissionRequest) (*emptypb.Empty, error) {
-	id, err := validateSessionRef(req.GetAtespace(), req.GetSessionId())
-	if err != nil {
-		return nil, err
-	}
-	if req.GetId() == "" {
-		return nil, status.Error(codes.InvalidArgument, "id is required")
-	}
-	var allow bool
-	switch req.GetDecision() {
-	case v1alpha1.PermissionDecision_PERMISSION_DECISION_ALLOW:
-		allow = true
-	case v1alpha1.PermissionDecision_PERMISSION_DECISION_DENY:
-		allow = false
+func (b *stepBuilder) finish(res session.Result) (interactions.Status, []interactions.SSEEvent) {
+	out := b.closeOpen()
+	switch res.Status {
+	case session.ResultCompleted:
+		return interactions.StatusCompleted, out
+	case session.ResultCanceled:
+		return interactions.StatusCancelled, out
 	default:
-		return nil, status.Error(codes.InvalidArgument, "decision must be ALLOW or DENY")
-	}
-	if err := s.mgr.Respond(id, req.GetId(), allow, req.GetMessage()); err != nil {
-		return nil, s.grpcError(err)
-	}
-	return &emptypb.Empty{}, nil
-}
-
-// CompactSession asks the session's agent to compact its conversation and
-// waits until the compaction finishes.
-func (s *Server) CompactSession(ctx context.Context, req *v1alpha1.CompactSessionRequest) (*v1alpha1.CompactionResponse, error) {
-	id, err := validateSessionRef(req.GetAtespace(), req.GetSessionId())
-	if err != nil {
-		return nil, err
-	}
-	p, err := s.mgr.Compact(id)
-	if err != nil {
-		return nil, s.grpcError(err)
-	}
-	select {
-	case <-p.Done():
-	case <-ctx.Done():
-		return nil, status.FromContextError(ctx.Err()).Err()
-	}
-	res := p.Result()
-	if res.Status == session.ResultFailed && res.Output != "" {
-		res.Error = res.Output
-	}
-	state := v1alpha1.SessionState_SESSION_STATE_IDLE
-	if p.Session().Info().Status == session.StatusClosed {
-		state = v1alpha1.SessionState_SESSION_STATE_CLOSED
-	}
-	resp := &v1alpha1.CompactionResponse{
-		State:     state,
-		Usage:     usageToProto(res.Usage),
-		Error:     res.Error,
-		StartTime: timestamppb.New(res.StartedAt),
-	}
-	if res.FinishedAt != nil {
-		resp.FinishTime = timestamppb.New(*res.FinishedAt)
-	}
-	return resp, nil
-}
-
-// DeleteSession closes and removes a session.
-func (s *Server) DeleteSession(ctx context.Context, req *v1alpha1.DeleteSessionRequest) (*emptypb.Empty, error) {
-	id, err := validateSessionRef(req.GetAtespace(), req.GetSessionId())
-	if err != nil {
-		return nil, err
-	}
-	if err := s.mgr.Delete(id); err != nil {
-		return nil, s.grpcError(err)
-	}
-	return &emptypb.Empty{}, nil
-}
-
-// ---- interceptors -----------------------------------------------------------
-
-func (s *Server) unaryInterceptor(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (resp any, err error) {
-	start := time.Now()
-	defer func() {
-		if v := recover(); v != nil {
-			s.log.Error("panic in rpc", "method", info.FullMethod, "panic", v)
-			err = status.Error(codes.Internal, "internal server error")
+		msg := res.Error
+		if msg == "agent reported an error" && res.Output != "" {
+			msg = res.Output
 		}
-		// Never log request payloads: they contain inputs.
-		s.log.Info("grpc", "method", info.FullMethod, "code", status.Code(err).String(), "dur", time.Since(start).Round(time.Millisecond))
-	}()
-	return handler(ctx, req)
-}
-
-func (s *Server) streamInterceptor(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) (err error) {
-	start := time.Now()
-	defer func() {
-		if v := recover(); v != nil {
-			s.log.Error("panic in stream rpc", "method", info.FullMethod, "panic", v)
-			err = status.Error(codes.Internal, "internal server error")
+		if msg == "" {
+			msg = "agent failed"
 		}
-		s.log.Info("grpc", "method", info.FullMethod, "code", status.Code(err).String(), "dur", time.Since(start).Round(time.Millisecond))
-	}()
-	return handler(srv, ss)
-}
-
-// ---- conversion and validation ----------------------------------------------
-
-func validateSessionRef(atespace, id string) (string, error) {
-	if _, err := normalizeAtespace(atespace); err != nil {
-		return "", err
-	}
-	if id == "" {
-		return "", status.Error(codes.InvalidArgument, "session_id is required")
-	}
-	if !isUUID(id) {
-		return "", status.Error(codes.InvalidArgument, "session_id must be a UUID")
-	}
-	return id, nil
-}
-
-func normalizeAtespace(atespace string) (string, error) {
-	if atespace == "" || atespace == defaultAtespace {
-		return defaultAtespace, nil
-	}
-	return "", status.Errorf(codes.InvalidArgument, "atespace %q is not supported (only %q is allowed)", atespace, defaultAtespace)
-}
-
-func isUUID(s string) bool {
-	if len(s) != 36 {
-		return false
-	}
-	for i := 0; i < 36; i++ {
-		c := s[i]
-		if i == 8 || i == 13 || i == 18 || i == 23 {
-			if c != '-' {
-				return false
-			}
-			continue
+		if len(b.errs) == 0 || b.errs[len(b.errs)-1].Message != msg {
+			e := interactions.Error{Code: "agent_error", Message: msg}
+			b.errs = append(b.errs, e)
+			out = append(out, interactions.SSEEvent{
+				EventType: interactions.EventError,
+				EventID:   b.nextID(),
+				Error:     &e,
+			})
 		}
-		isHex := (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
-		if !isHex {
-			return false
-		}
-	}
-	return true
-}
-
-func permissionModeFromProto(m v1alpha1.PermissionMode) (string, error) {
-	switch m {
-	case v1alpha1.PermissionMode_PERMISSION_MODE_UNSPECIFIED, v1alpha1.PermissionMode_PERMISSION_MODE_ASK:
-		return string(harness.PermissionAsk), nil
-	case v1alpha1.PermissionMode_PERMISSION_MODE_ACCEPT_EDITS:
-		return string(harness.PermissionAcceptEdits), nil
-	case v1alpha1.PermissionMode_PERMISSION_MODE_BYPASS:
-		return string(harness.PermissionBypass), nil
-	default:
-		return "", status.Errorf(codes.InvalidArgument, "invalid permission_mode %v", m)
+		return interactions.StatusFailed, out
 	}
 }
 
-func sessionStateToProto(st string) v1alpha1.SessionState {
-	switch st {
-	case string(session.StatusIdle):
-		return v1alpha1.SessionState_SESSION_STATE_IDLE
-	case string(session.StatusRunning):
-		return v1alpha1.SessionState_SESSION_STATE_RUNNING
-	case string(session.StatusClosed):
-		return v1alpha1.SessionState_SESSION_STATE_CLOSED
-	default:
-		return v1alpha1.SessionState_SESSION_STATE_UNSPECIFIED
-	}
-}
-
-func usageToProto(u *harness.Usage) *v1alpha1.Usage {
+func usageFromHarness(u *harness.Usage) *interactions.Usage {
 	if u == nil || *u == (harness.Usage{}) {
 		return nil
 	}
-	return &v1alpha1.Usage{
-		InputTokens:  u.InputTokens,
-		OutputTokens: u.OutputTokens,
-		CachedTokens: u.CachedTokens,
-		TotalTokens:  u.TotalTokens,
-	}
-}
-
-func rawJSONToStruct(raw json.RawMessage) *structpb.Struct {
-	if len(raw) == 0 {
-		return nil
-	}
-	var st structpb.Struct
-	if err := st.UnmarshalJSON(raw); err != nil {
-		return nil
-	}
-	return &st
-}
-
-func sessionToProto(in session.Info) *v1alpha1.Session {
-	pb := &v1alpha1.Session{
-		Id:         in.ID,
-		LastSeq:    in.LastSeq,
-		Atespace:   defaultAtespace,
-		State:      sessionStateToProto(string(in.Status)),
-		CreateTime: timestamppb.New(in.CreatedAt),
-		UpdateTime: timestamppb.New(in.UpdatedAt),
-	}
-	for _, pp := range in.PendingPermissions {
-		pb.PendingPermissions = append(pb.PendingPermissions, &v1alpha1.PermissionRequest{
-			Id:         pp.RequestID,
-			Tool:       pp.Tool,
-			Title:      pp.Title,
-			Input:      rawJSONToStruct(pp.Input),
-			CreateTime: timestamppb.New(pp.CreatedAt),
-		})
-	}
-	return pb
-}
-
-func eventToProto(ev session.StreamEvent) (*v1alpha1.Event, bool) {
-	pb := &v1alpha1.Event{
-		Seq:  ev.Seq,
-		Time: timestamppb.New(ev.Time),
-	}
-	switch ev.Type {
-	case session.EventStatus:
-		pb.Type = &v1alpha1.Event_State{State: &v1alpha1.SessionStateEvent{
-			State:      sessionStateToProto(ev.Status),
-			Compaction: ev.Compaction,
-			Error:      ev.Error,
-			Usage:      usageToProto(ev.Usage),
-		}}
-	case session.EventInput:
-		pb.Type = &v1alpha1.Event_Input{Input: &v1alpha1.InputEvent{Text: ev.Text}}
-	case harness.EventText:
-		pb.Type = &v1alpha1.Event_Output{Output: &v1alpha1.OutputEvent{Text: ev.Text}}
-	case harness.EventThinking:
-		pb.Type = &v1alpha1.Event_Thinking{Thinking: &v1alpha1.ThinkingEvent{Text: ev.Text}}
-	case harness.EventToolUse:
-		pb.Type = &v1alpha1.Event_ToolUse{ToolUse: &v1alpha1.ToolUseEvent{
-			CallId: ev.CallID,
-			Tool:   ev.Tool,
-			Text:   ev.Text,
-		}}
-	case harness.EventToolDone:
-		pb.Type = &v1alpha1.Event_ToolResult{ToolResult: &v1alpha1.ToolResultEvent{
-			CallId:  ev.CallID,
-			Tool:    ev.Tool,
-			IsError: ev.IsError,
-		}}
-	case harness.EventError:
-		pb.Type = &v1alpha1.Event_Error{Error: &v1alpha1.ErrorEvent{Text: ev.Text}}
-	case session.EventPermissionRequest:
-		pb.Type = &v1alpha1.Event_PermissionRequest{PermissionRequest: &v1alpha1.PermissionRequestEvent{
-			Request: &v1alpha1.PermissionRequest{
-				Id:         ev.RequestID,
-				Tool:       ev.Tool,
-				Title:      ev.Text,
-				Input:      rawJSONToStruct(ev.Input),
-				CreateTime: timestamppb.New(ev.Time),
-			},
-		}}
-	case session.EventPermissionResponse:
-		dec := v1alpha1.PermissionDecision_PERMISSION_DECISION_DENY
-		if ev.Status == "allowed" {
-			dec = v1alpha1.PermissionDecision_PERMISSION_DECISION_ALLOW
-		}
-		pb.Type = &v1alpha1.Event_PermissionResponse{PermissionResponse: &v1alpha1.PermissionResponseEvent{
-			Id:       ev.RequestID,
-			Tool:     ev.Tool,
-			Decision: dec,
-			Message:  ev.Text,
-		}}
-	default:
-		return nil, false
-	}
-	return pb, true
-}
-
-func (s *Server) grpcError(err error) error {
-	switch {
-	case errors.Is(err, session.ErrNotFound):
-		return status.Error(codes.NotFound, "session not found")
-	case errors.Is(err, session.ErrNoPermission):
-		return status.Error(codes.NotFound, err.Error())
-	case errors.Is(err, session.ErrExists):
-		return status.Error(codes.AlreadyExists, err.Error())
-	case errors.Is(err, session.ErrBusy), errors.Is(err, session.ErrNotRunning), errors.Is(err, session.ErrClosed):
-		return status.Error(codes.FailedPrecondition, err.Error())
-	case errors.Is(err, session.ErrConflict):
-		return status.Error(codes.FailedPrecondition, strings.TrimPrefix(err.Error(), "conflict: "))
-	case errors.Is(err, session.ErrInvalid):
-		return status.Error(codes.InvalidArgument, err.Error())
-	default:
-		s.log.Error("unexpected error", "err", err)
-		return status.Error(codes.Internal, "internal server error")
+	return &interactions.Usage{
+		TotalInputTokens:  u.InputTokens,
+		TotalOutputTokens: u.OutputTokens,
+		TotalCachedTokens: u.CachedTokens,
+		TotalTokens:       u.TotalTokens,
 	}
 }

@@ -289,20 +289,35 @@ spec:
     key: GEMINI_API_KEY
 ```
 
-## AgentService sessions
+## Interactions API
 
-The preview [AgentService API](../pkg/apis/v1alpha1/agent_service.proto) creates a managed Task for each session. Configure the server with a digest-pinned uniharness image. The following fields belong to the `CreateSession` RPC.
+`ax-server` serves a preview subset of the Gemini Interactions API (HTTP/REST + SSE) on its API port, running `uniharness` inside a managed Task (`session-<uuid>`) in the `default` atespace for each conversation. Configure the server with a digest-pinned uniharness image (`--uniharness-image` / `AX_UNIHARNESS_IMAGE`).
+
+| Endpoint | Behavior |
+|---|---|
+| `POST /v1beta/interactions` | Runs one foreground interaction. Returns JSON (`stream: false`, default) or SSE (`stream: true`, ending with `data: [DONE]`). |
+| `GET /v1beta/interactions/{id}` | Returns a stored interaction. Pass `include_input=true` to include `input`. `stream=true` is not supported yet. |
+| `POST /v1beta/interactions/{id}/cancel` | Cancels an `in_progress` interaction. |
+| `DELETE /v1beta/interactions/{id}` | Deletes a terminal stored interaction. Deleting the last stored interaction of a conversation deletes its backing Task. |
+
+Supported `POST /v1beta/interactions` fields:
 
 | Request field | Behavior |
 |---|---|
-| `atespace` | Omit or use `default`. Other atespaces fail with `InvalidArgument` before provisioning. |
-| `session_id` | Optional UUID. AX generates one if omitted. |
-| `agent` | `agy` (default), `claude`, or `codex`. |
-| `model` | Optional model ID understood by that agent. Omit to let the CLI choose. If agy rejects the ID, the turn fails before sending the prompt. This field is independent of AX Model resources. |
-| `resources.limits.cpu` | CPU limit in Task quantity syntax. Defaults to `2`. |
-| `resources.limits.memory` | Memory limit in Task quantity syntax. Defaults to `4Gi`. |
-| `gateway.name` | An existing Gateway in `default`. When omitted, AX creates or reuses the agent's default Gateway. |
+| `agent` | `agy` (default), `claude`, or `codex`. Cannot change on follow-up turns. |
+| `input` | Required text prompt: a string, a `text` content object, an array of `text` content objects, or an array of `user_input` steps with `text` content. |
+| `previous_interaction_id` | Continues an existing conversation on the same Task. Must be the latest (head) interaction; branching is rejected with `409`, and deleting the head does not promote an earlier turn. |
+| `stream` | Streams `interaction.created`, `step.start`, `step.delta`, `step.stop`, `error`, and `interaction.completed` SSE events. Defaults to `false`. |
+| `store` | Persists the interaction (default `true`). With `false`, the interaction is not stored and the backing Task is deleted when the turn ends; cannot be combined with `previous_interaction_id`. |
+| `background` | Not supported yet; `true` fails with `400`. |
+| `agent_config.type` | `"dynamic"` (accepts `model`, `gateway`, `resources`) or `"antigravity"` (accepts `model`, only with `agent: "agy"`). |
+| `agent_config.model` | Optional model ID understood by that agent. Omit to let the CLI choose. Independent of AX Model resources. |
+| `agent_config.resources.limits.cpu` | CPU limit in Task quantity syntax. Defaults to `2`. |
+| `agent_config.resources.limits.memory` | Memory limit in Task quantity syntax. Defaults to `4Gi`. |
+| `agent_config.gateway.name` | An existing Gateway in `default`. When omitted, AX creates or reuses the agent's default Gateway. |
 
-The default Gateway reads a Secret labeled `ax.io/credential=true` in the `default` namespace. Use `gemini-api-secret` with `GEMINI_API_KEY` for agy, `anthropic-api-secret` with `ANTHROPIC_API_KEY` for Claude, or `openai-api-secret` with `OPENAI_API_KEY` for Codex. The [example client](../examples/agent/main.go) accepts `-agent`, `-model`, `-cpu`, `-memory`, and `-gateway`.
+`agent_config` is fixed on the first interaction of a conversation; follow-up turns inherit it and may repeat the same values, but changing `model`, `gateway`, or `resources` fails with `400`.
 
-A session processes one input or compaction at a time. Follow its events with `StreamEvents` and resume with the last received event's `seq`. `Session.last_seq` reports the latest sequence available from that service. Compaction publishes its own `RUNNING` and `IDLE` events with `compaction` set. If an external suspension or crash interrupts an input, the terminal `IDLE` event carries an error. AX does not resubmit the input.
+Inside the Task sandbox, `uniharness` runs with `-allow-bypass` (tools execute without interactive approval; isolation is enforced by the Substrate sandbox and egress Gateway). The default Gateway reads a Secret labeled `ax.io/credential=true` in the `default` namespace: `gemini-api-secret` (`GEMINI_API_KEY`) for `agy`, `anthropic-api-secret` (`ANTHROPIC_API_KEY`) for `claude`, or `openai-api-secret` (`OPENAI_API_KEY`) for `codex`. The [example client](../examples/agent/main.go) accepts `-agent`, `-model`, `-cpu`, `-memory`, `-gateway`, and `-prompt`.
+
+Each turn resumes the conversation's Task, runs synchronously within the request, and suspends the Task before persisting and returning the terminal response. Because `background: true` is not supported yet, turns are bounded by `atenet-router`'s `--route-timeout` (5 minutes by default). If an external suspension or disconnect interrupts a turn after `interaction.created`, the interaction finishes as `failed` (or `cancelled` on client disconnect); AX does not resubmit the input.

@@ -15,159 +15,346 @@
 package e2e_test
 
 import (
+	"bytes"
 	"context"
-	"os"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
-	"github.com/google/ax/internal/defaultagent"
+	"github.com/google/ax/internal/interactions"
 	"github.com/google/ax/pkg/apis/v1alpha1"
-	"github.com/google/uuid"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 )
 
 // The fixture image runs ax-server uniharness with a local agy ACP peer.
 // No API key or provider access is needed.
-func newAgentSession(t *testing.T, ctx context.Context) string {
+func newAgentGateway(t *testing.T) string {
 	t.Helper()
 	gw := uniqueName("agent")
 	env.deleteOnCleanup(t, defaultAtespace, "gateway", gw)
 	env.apply(t, defaultAtespace, renderYAML(t, gatewayCRUDManifest, map[string]string{
 		"Name": gw, "Atespace": defaultAtespace, "Host": "unused.example.com",
 	}))
-	session, err := env.AgentClient.CreateSession(ctx, &v1alpha1.CreateSessionRequest{
-		Agent: "agy", Model: "test-model", Gateway: &v1alpha1.GatewayRef{Name: gw},
-		Resources: &v1alpha1.ResourcesSpec{Limits: &v1alpha1.ResourceList{Cpu: "1", Memory: "1Gi"}},
-	})
+	return gw
+}
+
+func agentConfig(gw string) map[string]any {
+	return map[string]any{
+		"type":      "dynamic",
+		"model":     "test-model",
+		"gateway":   map[string]string{"name": gw},
+		"resources": map[string]any{"limits": map[string]string{"cpu": "1", "memory": "1Gi"}},
+	}
+}
+
+func doInteraction(t *testing.T, ctx context.Context, method, path string, body any) (int, []byte) {
+	t.Helper()
+	var r io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, env.AXServerURL+path, r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := session.GetId()
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("%s %s: %v", method, path, err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("reading %s %s: %v", method, path, err)
+	}
+	return resp.StatusCode, data
+}
+
+func deleteInteractionOnCleanup(t *testing.T, id string) {
+	t.Helper()
 	t.Cleanup(func() {
 		cleanup, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		if _, err := env.AgentClient.DeleteSession(cleanup, &v1alpha1.DeleteSessionRequest{SessionId: id}); err != nil {
-			t.Errorf("DeleteSession: %v", err)
+		code, data := doInteraction(t, cleanup, http.MethodDelete, interactions.BasePath+"/"+url.PathEscape(id), nil)
+		if code != http.StatusOK && code != http.StatusNotFound {
+			t.Errorf("DELETE interaction %s: HTTP %d: %s", id, code, data)
 		}
 	})
-	task := env.getTask(t, defaultAtespace, defaultagent.SessionTaskName(id))
-	assertState(t, task, v1alpha1.TaskState_TASK_STATE_SUSPENDED)
-	limits := task.GetSpec().GetProfile().GetResources().GetLimits()
-	if limits.GetCpu() != "1" || limits.GetMemory() != "1Gi" {
-		t.Fatalf("session limits: %v", limits)
-	}
-	return id
 }
 
-func agentSend(t *testing.T, ctx context.Context, id, text string) {
+func tasksForGateway(t *testing.T, ctx context.Context, gw string) []*v1alpha1.Task {
 	t.Helper()
-	_, err := env.AgentClient.Send(ctx, &v1alpha1.SendRequest{SessionId: id, Input: &v1alpha1.InputEvent{Text: text}})
-	if err != nil {
-		t.Fatalf("Send(%q): %v", text, err)
+	var matched []*v1alpha1.Task
+	var token string
+	for {
+		resp, err := env.AXClient.ListTasks(ctx, &v1alpha1.ListTasksRequest{
+			Atespace:  defaultAtespace,
+			PageSize:  100,
+			PageToken: token,
+		})
+		if err != nil {
+			t.Fatalf("ListTasks: %v", err)
+		}
+		for _, task := range resp.GetTasks() {
+			if task.GetSpec().GetGateway().GetName() == gw {
+				matched = append(matched, task)
+			}
+		}
+		if resp.GetNextPageToken() == "" {
+			return matched
+		}
+		token = resp.GetNextPageToken()
 	}
 }
 
-// Follow just one operation, resuming from the last public sequence.
-func agentEvents(t *testing.T, ctx context.Context, id string, since int64, untilOutput bool) ([]*v1alpha1.Event, int64) {
-	t.Helper()
-	ctx, cancel := context.WithCancel(ctx)
+func TestE2E_AgentInteractions(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
-	stream, err := env.AgentClient.StreamEvents(ctx, &v1alpha1.StreamEventsRequest{SessionId: id, SinceSeq: since})
+	gw := newAgentGateway(t)
+
+	// background=true is rejected without creating a Task.
+	if code, data := doInteraction(t, ctx, http.MethodPost, interactions.BasePath, map[string]any{
+		"agent": "agy", "input": "bg", "background": true, "agent_config": agentConfig(gw),
+	}); code != http.StatusBadRequest {
+		t.Fatalf("background=true: HTTP %d: %s", code, data)
+	}
+	if tasks := tasksForGateway(t, ctx, gw); len(tasks) != 0 {
+		t.Fatalf("unexpected tasks after rejected request: %d", len(tasks))
+	}
+
+	// Turn 1 (unary).
+	code, data := doInteraction(t, ctx, http.MethodPost, interactions.BasePath, map[string]any{
+		"agent": "agy", "input": "before", "agent_config": agentConfig(gw),
+	})
+	if code != http.StatusOK {
+		t.Fatalf("turn 1: HTTP %d: %s", code, data)
+	}
+	var ix1 interactions.Interaction
+	if err := json.Unmarshal(data, &ix1); err != nil {
+		t.Fatal(err)
+	}
+	deleteInteractionOnCleanup(t, ix1.ID)
+	if ix1.Status != interactions.StatusCompleted || len(ix1.Steps) != 1 || ix1.Steps[0].Content[0].Text != "test-model:before" {
+		t.Fatalf("unexpected turn 1: %+v", ix1)
+	}
+
+	tasks := tasksForGateway(t, ctx, gw)
+	if len(tasks) != 1 {
+		t.Fatalf("expected 1 backing task, got %d", len(tasks))
+	}
+	taskName := tasks[0].GetMetadata().GetName()
+	assertState(t, tasks[0], v1alpha1.TaskState_TASK_STATE_SUSPENDED)
+	limits := tasks[0].GetSpec().GetProfile().GetResources().GetLimits()
+	if limits.GetCpu() != "1" || limits.GetMemory() != "1Gi" {
+		t.Fatalf("task limits: %v", limits)
+	}
+
+	// GET omits input by default and includes it with include_input=true.
+	code, data = doInteraction(t, ctx, http.MethodGet, interactions.BasePath+"/"+ix1.ID+"?include_input=true", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET: HTTP %d: %s", code, data)
+	}
+	var got interactions.Interaction
+	_ = json.Unmarshal(data, &got)
+	if string(got.Input) != `"before"` {
+		t.Fatalf("GET input = %s", got.Input)
+	}
+
+	// Turn 2 (streaming) continues on the same Task.
+	body, _ := json.Marshal(map[string]any{
+		"previous_interaction_id": ix1.ID,
+		"input":                   "after",
+		"stream":                  true,
+	})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, env.AXServerURL+interactions.BasePath, bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var events []*v1alpha1.Event
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(resp.Body)
+		t.Fatalf("turn 2: HTTP %d: %s", resp.StatusCode, raw)
+	}
+	sr := interactions.NewSSEReader(resp.Body)
+	var completed *interactions.SSEInteraction
 	for {
-		ev, err := stream.Recv()
+		ev, ka, err := sr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
 		if err != nil {
-			t.Fatalf("stream after seq %d: %v", since, err)
+			t.Fatalf("turn 2 SSE: %v", err)
 		}
-		if ev.Seq != since+1 {
-			t.Fatalf("seq %d after %d", ev.Seq, since)
+		if !ka && ev.EventType == interactions.EventInteractionCompleted {
+			completed = ev.Interaction
 		}
-		events = append(events, ev)
-		since = ev.Seq
-		if ev.GetState().GetState() == v1alpha1.SessionState_SESSION_STATE_IDLE || (untilOutput && ev.GetOutput() != nil) {
-			return events, since
-		}
+	}
+	if completed == nil || completed.Status != interactions.StatusCompleted ||
+		len(completed.Steps) != 1 || completed.Steps[0].Content[0].Text != "test-model:after" {
+		t.Fatalf("unexpected turn 2: %+v", completed)
+	}
+	deleteInteractionOnCleanup(t, completed.ID)
+
+	tasks = tasksForGateway(t, ctx, gw)
+	if len(tasks) != 1 || tasks[0].GetMetadata().GetName() != taskName {
+		t.Fatalf("expected same single backing task %s, got %v", taskName, tasks)
+	}
+	assertState(t, tasks[0], v1alpha1.TaskState_TASK_STATE_SUSPENDED)
+
+	// Branching from ix1 is rejected.
+	if code, _ := doInteraction(t, ctx, http.MethodPost, interactions.BasePath, map[string]any{
+		"previous_interaction_id": ix1.ID, "input": "fork",
+	}); code != http.StatusConflict {
+		t.Fatalf("branch status = %d, want 409", code)
+	}
+
+	// Deleting ix1 keeps the Task; deleting ix2 removes it.
+	if code, data := doInteraction(t, ctx, http.MethodDelete, interactions.BasePath+"/"+ix1.ID, nil); code != http.StatusOK {
+		t.Fatalf("delete ix1: HTTP %d: %s", code, data)
+	}
+	if tasks := tasksForGateway(t, ctx, gw); len(tasks) != 1 {
+		t.Fatalf("expected task kept while ix2 remains, got %d", len(tasks))
+	}
+	if code, data := doInteraction(t, ctx, http.MethodDelete, interactions.BasePath+"/"+completed.ID, nil); code != http.StatusOK {
+		t.Fatalf("delete ix2: HTTP %d: %s", code, data)
+	}
+	if tasks := tasksForGateway(t, ctx, gw); len(tasks) != 0 {
+		t.Fatalf("expected task deleted after last interaction, got %d", len(tasks))
 	}
 }
 
-func checkAgentTurn(t *testing.T, ctx context.Context, id, text string, since int64) int64 {
-	t.Helper()
-	agentSend(t, ctx, id, text)
-	events, last := agentEvents(t, ctx, id, since, false)
-	if len(events) != 4 || events[0].GetState().GetState() != v1alpha1.SessionState_SESSION_STATE_RUNNING ||
-		events[1].GetInput().GetText() != text || events[2].GetOutput().GetText() != "test-model:"+text ||
-		events[3].GetState().GetError() != "" {
-		t.Fatalf("unexpected %q turn: %v", text, events)
-	}
-	assertState(t, env.getTask(t, defaultAtespace, defaultagent.SessionTaskName(id)), v1alpha1.TaskState_TASK_STATE_SUSPENDED)
-	return last
-}
-
-func TestE2E_AgentCompaction(t *testing.T) {
+func TestE2E_AgentEphemeral(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
-	id := newAgentSession(t, ctx)
-	seq := checkAgentTurn(t, ctx, id, "before", 0)
-	resp, err := env.AgentClient.CompactSession(ctx, &v1alpha1.CompactSessionRequest{SessionId: id})
-	if err != nil || resp.GetError() != "" {
-		t.Fatalf("CompactSession: %v, %v", resp, err)
+	gw := newAgentGateway(t)
+
+	code, data := doInteraction(t, ctx, http.MethodPost, interactions.BasePath, map[string]any{
+		"agent": "agy", "input": "once", "store": false, "agent_config": agentConfig(gw),
+	})
+	if code != http.StatusOK {
+		t.Fatalf("store=false: HTTP %d: %s", code, data)
 	}
-	events, seq := agentEvents(t, ctx, id, seq, false)
-	if len(events) != 2 || events[0].GetState().GetState() != v1alpha1.SessionState_SESSION_STATE_RUNNING ||
-		!events[0].GetState().GetCompaction() || !events[1].GetState().GetCompaction() || events[1].GetState().GetError() != "" {
-		t.Fatalf("unexpected compaction: %v", events)
+	var ix interactions.Interaction
+	_ = json.Unmarshal(data, &ix)
+	if ix.Status != interactions.StatusCompleted || len(ix.Steps) != 1 || ix.Steps[0].Content[0].Text != "test-model:once" {
+		t.Fatalf("unexpected ephemeral interaction: %+v", ix)
 	}
-	checkAgentTurn(t, ctx, id, "after", seq)
+	if code, _ := doInteraction(t, ctx, http.MethodGet, interactions.BasePath+"/"+ix.ID, nil); code != http.StatusNotFound {
+		t.Fatalf("GET ephemeral = %d, want 404", code)
+	}
+	if tasks := tasksForGateway(t, ctx, gw); len(tasks) != 0 {
+		t.Fatalf("expected ephemeral task deleted, got %d", len(tasks))
+	}
 }
 
 func TestE2E_AgentInterruptedInput(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
-	id := newAgentSession(t, ctx)
-	agentSend(t, ctx, id, "block")
-	events, seq := agentEvents(t, ctx, id, 0, true)
-	if events[len(events)-1].GetOutput().GetText() != "started" {
-		t.Fatalf("input did not start: %v", events)
+	gw := newAgentGateway(t)
+
+	body, _ := json.Marshal(map[string]any{
+		"agent": "agy", "input": "block", "stream": true, "agent_config": agentConfig(gw),
+	})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, env.AXServerURL+interactions.BasePath, bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := env.AgentClient.CompactSession(ctx, &v1alpha1.CompactSessionRequest{SessionId: id}); status.Code(err) != codes.FailedPrecondition {
-		t.Fatalf("busy compaction: %v", err)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
 	}
-	name := defaultagent.SessionTaskName(id)
-	assertState(t, env.getTask(t, defaultAtespace, name), v1alpha1.TaskState_TASK_STATE_RUNNING)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(resp.Body)
+		t.Fatalf("block POST: HTTP %d: %s", resp.StatusCode, raw)
+	}
+
+	sr := interactions.NewSSEReader(resp.Body)
+	var id1 string
+	for {
+		ev, ka, err := sr.Next()
+		if err != nil {
+			t.Fatalf("waiting for started: %v", err)
+		}
+		if ka {
+			continue
+		}
+		if ev.EventType == interactions.EventInteractionCreated {
+			id1 = ev.Interaction.ID
+			deleteInteractionOnCleanup(t, id1)
+		}
+		if ev.EventType == interactions.EventStepDelta && ev.Delta != nil && ev.Delta.Text == "started" {
+			break
+		}
+	}
+
+	if code, _ := doInteraction(t, ctx, http.MethodPost, interactions.BasePath, map[string]any{
+		"previous_interaction_id": id1, "input": "busy",
+	}); code != http.StatusConflict {
+		t.Fatalf("busy turn = %d, want 409", code)
+	}
+
+	tasks := tasksForGateway(t, ctx, gw)
+	if len(tasks) != 1 {
+		t.Fatalf("expected 1 backing task, got %d", len(tasks))
+	}
+	name := tasks[0].GetMetadata().GetName()
+	assertState(t, tasks[0], v1alpha1.TaskState_TASK_STATE_RUNNING)
 	env.mustRunAX(t, defaultAtespace, "suspend", "task", name)
-	events, seq = agentEvents(t, ctx, id, seq, false)
-	if events[len(events)-1].GetState().GetError() == "" {
-		t.Fatalf("missing interruption error: %v", events)
+
+	var (
+		sawErr bool
+		final  *interactions.SSEInteraction
+	)
+	for {
+		ev, ka, err := sr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("draining interrupted stream: %v", err)
+		}
+		if ka {
+			continue
+		}
+		if ev.EventType == interactions.EventError {
+			sawErr = true
+		}
+		if ev.EventType == interactions.EventInteractionCompleted {
+			final = ev.Interaction
+		}
+	}
+	if !sawErr || final == nil || final.Status != interactions.StatusFailed {
+		t.Fatalf("expected interrupted failure, sawErr=%v final=%+v", sawErr, final)
 	}
 	assertState(t, env.getTask(t, defaultAtespace, name), v1alpha1.TaskState_TASK_STATE_SUSPENDED)
-	checkAgentTurn(t, ctx, id, "restored", seq)
-}
 
-func TestE2E_AgentAtespace(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
-	id := uuid.NewString()
-	space := uniqueName("unsupported")
-	if _, err := env.AgentClient.CreateSession(ctx, &v1alpha1.CreateSessionRequest{Atespace: space, SessionId: id}); status.Code(err) != codes.InvalidArgument {
-		t.Fatalf("non-default atespace: %v", err)
+	code, data := doInteraction(t, ctx, http.MethodPost, interactions.BasePath, map[string]any{
+		"previous_interaction_id": id1, "input": "restored",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("restored turn: HTTP %d: %s", code, data)
 	}
-	if _, err := env.AXClient.GetTask(ctx, &v1alpha1.GetTaskRequest{Atespace: space, Name: defaultagent.SessionTaskName(id)}); status.Code(err) != codes.NotFound {
-		t.Fatalf("GetTask after rejection: %v", err)
+	var ix2 interactions.Interaction
+	_ = json.Unmarshal(data, &ix2)
+	deleteInteractionOnCleanup(t, ix2.ID)
+	if ix2.Status != interactions.StatusCompleted || len(ix2.Steps) != 1 || ix2.Steps[0].Content[0].Text != "test-model:restored" {
+		t.Fatalf("unexpected restored turn: %+v", ix2)
 	}
-}
-
-// Cross the router's five-minute timeout without slowing down every PR run.
-func TestE2E_AgentLongInput(t *testing.T) {
-	if os.Getenv("AX_E2E_LONG") != "true" {
-		t.Skip("set AX_E2E_LONG=true to exercise the router timeout")
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Minute)
-	defer cancel()
-	id := newAgentSession(t, ctx)
-	seq := checkAgentTurn(t, ctx, id, "long", 0)
-	checkAgentTurn(t, ctx, id, "next", seq)
+	assertState(t, env.getTask(t, defaultAtespace, name), v1alpha1.TaskState_TASK_STATE_SUSPENDED)
 }

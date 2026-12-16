@@ -16,6 +16,7 @@ package memory
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -54,13 +55,7 @@ type MemoryStore struct {
 	models           map[string]*v1alpha1.Model
 	workspaces       map[string]*v1alpha1.Workspace
 	gateways         map[string]*v1alpha1.Gateway
-	sessions         map[string]*storedSession
-}
-
-type storedSession struct {
-	rec    store.SessionRecord
-	events []*v1alpha1.Event
-	state  []byte
+	interactions     map[string]*store.InteractionRecord
 }
 
 var _ store.Store = (*MemoryStore)(nil)
@@ -74,7 +69,7 @@ func NewStore() *MemoryStore {
 		models:           make(map[string]*v1alpha1.Model),
 		workspaces:       make(map[string]*v1alpha1.Workspace),
 		gateways:         make(map[string]*v1alpha1.Gateway),
-		sessions:         make(map[string]*storedSession),
+		interactions:     make(map[string]*store.InteractionRecord),
 	}
 }
 
@@ -474,125 +469,116 @@ func (s *MemoryStore) Close() error {
 	return nil
 }
 
-func sessionKey(atespace, id string) string {
+func interactionKey(atespace, id string) string {
+	return normalizeAtespace(atespace) + "/" + id
+}
+
+func normalizeAtespace(atespace string) string {
 	if atespace == "" {
-		atespace = v1alpha1.DefaultAtespace
+		return v1alpha1.DefaultAtespace
 	}
-	return atespace + "/" + id
+	return atespace
 }
 
-func recordKey(rec *store.SessionRecord) string {
-	return sessionKey(rec.Session.GetAtespace(), rec.Session.GetId())
+func cloneInteractionRecord(rec *store.InteractionRecord) *store.InteractionRecord {
+	cp := *rec
+	cp.Atespace = normalizeAtespace(rec.Atespace)
+	cp.Data = slices.Clone(rec.Data)
+	return &cp
 }
 
-func cloneSessionRecord(rec *store.SessionRecord) *store.SessionRecord {
-	return &store.SessionRecord{
-		Session: clone(rec.Session),
-		Version: rec.Version,
-		LastSeq: rec.LastSeq,
-	}
-}
-
-func appendClonedEvents(dst []*v1alpha1.Event, baseSeq int64, events []*v1alpha1.Event) []*v1alpha1.Event {
-	for i, e := range events {
-		e.Seq = baseSeq + int64(i) + 1
-		dst = append(dst, clone(e))
-	}
-	return dst
-}
-
-// CreateSession implements store.Store.
-func (s *MemoryStore) CreateSession(ctx context.Context, rec *store.SessionRecord, events []*v1alpha1.Event, state []byte) error {
+// CreateInteraction implements store.Store.
+func (s *MemoryStore) CreateInteraction(_ context.Context, rec *store.InteractionRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	key := recordKey(rec)
-	if _, ok := s.sessions[key]; ok {
+	atespace := normalizeAtespace(rec.Atespace)
+	var prev *store.InteractionRecord
+	if rec.PreviousInteractionID != "" {
+		var ok bool
+		prev, ok = s.interactions[interactionKey(atespace, rec.PreviousInteractionID)]
+		if !ok {
+			return store.ErrNotFound
+		}
+		if prev.SessionID != rec.SessionID || !prev.Head {
+			return store.ErrConflict
+		}
+	} else {
+		for _, cur := range s.interactions {
+			if cur.Atespace == atespace && cur.SessionID == rec.SessionID && cur.Head {
+				return store.ErrConflict
+			}
+		}
+	}
+	key := interactionKey(atespace, rec.ID)
+	if _, ok := s.interactions[key]; ok {
 		return store.ErrConflict
 	}
-	rec.Version = 1
-	rec.LastSeq = int64(len(events))
-	stored := &storedSession{
-		rec:    *cloneSessionRecord(rec),
-		events: appendClonedEvents(nil, 0, events),
-		state:  slices.Clone(state),
+	if prev != nil {
+		prev.Head = false
 	}
-	s.sessions[key] = stored
+	rec.Head = true
+	s.interactions[key] = cloneInteractionRecord(rec)
 	return nil
 }
 
-// GetSession implements store.Store.
-func (s *MemoryStore) GetSession(ctx context.Context, atespace, id string) (*store.SessionRecord, error) {
+// GetInteraction implements store.Store.
+func (s *MemoryStore) GetInteraction(_ context.Context, atespace, id string) (*store.InteractionRecord, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	stored, ok := s.sessions[sessionKey(atespace, id)]
+	rec, ok := s.interactions[interactionKey(atespace, id)]
 	if !ok {
 		return nil, store.ErrNotFound
 	}
-	return cloneSessionRecord(&stored.rec), nil
+	return cloneInteractionRecord(rec), nil
 }
 
-// UpdateSession implements store.Store.
-func (s *MemoryStore) UpdateSession(ctx context.Context, rec *store.SessionRecord, events []*v1alpha1.Event, state []byte) error {
+// GetSessionHeadInteraction implements store.Store.
+func (s *MemoryStore) GetSessionHeadInteraction(_ context.Context, atespace, sessionID string) (*store.InteractionRecord, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	atespace = normalizeAtespace(atespace)
+	for _, rec := range s.interactions {
+		if rec.Atespace == atespace && rec.SessionID == sessionID && rec.Head {
+			return cloneInteractionRecord(rec), nil
+		}
+	}
+	return nil, store.ErrNotFound
+}
+
+// CountInteractionsBySession implements store.Store.
+func (s *MemoryStore) CountInteractionsBySession(_ context.Context, atespace, sessionID string) (int64, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	atespace = normalizeAtespace(atespace)
+	var n int64
+	for _, rec := range s.interactions {
+		if rec.Atespace == atespace && rec.SessionID == sessionID {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// UpdateInteraction implements store.Store.
+func (s *MemoryStore) UpdateInteraction(_ context.Context, atespace, id string, data json.RawMessage) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	key := recordKey(rec)
-	cur, ok := s.sessions[key]
+	rec, ok := s.interactions[interactionKey(atespace, id)]
 	if !ok {
 		return store.ErrNotFound
 	}
-	if cur.rec.Version != rec.Version {
-		return store.ErrConflict
-	}
-	baseSeq := cur.rec.LastSeq
-	rec.Version++
-	rec.LastSeq = baseSeq + int64(len(events))
-	cur.rec = *cloneSessionRecord(rec)
-	cur.events = appendClonedEvents(cur.events, baseSeq, events)
-	if state != nil {
-		cur.state = slices.Clone(state)
-	}
+	rec.Data = slices.Clone(data)
 	return nil
 }
 
-// ListSessionEvents implements store.Store.
-func (s *MemoryStore) ListSessionEvents(ctx context.Context, atespace, id string, sinceSeq int64) ([]*v1alpha1.Event, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	stored, ok := s.sessions[sessionKey(atespace, id)]
-	if !ok {
-		return nil, nil
-	}
-	start := max(sinceSeq, 0)
-	if start >= int64(len(stored.events)) {
-		return nil, nil
-	}
-	tail := stored.events[int(start):]
-	out := make([]*v1alpha1.Event, len(tail))
-	for i, e := range tail {
-		out[i] = clone(e)
-	}
-	return out, nil
-}
-
-// GetSessionState implements store.Store.
-func (s *MemoryStore) GetSessionState(ctx context.Context, atespace, id string) ([]byte, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	stored, ok := s.sessions[sessionKey(atespace, id)]
-	if !ok {
-		return nil, nil
-	}
-	return slices.Clone(stored.state), nil
-}
-
-// DeleteSession implements store.Store.
-func (s *MemoryStore) DeleteSession(ctx context.Context, atespace, id string) error {
+// DeleteInteraction implements store.Store.
+func (s *MemoryStore) DeleteInteraction(_ context.Context, atespace, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	key := sessionKey(atespace, id)
-	if _, ok := s.sessions[key]; !ok {
+	key := interactionKey(atespace, id)
+	if _, ok := s.interactions[key]; !ok {
 		return store.ErrNotFound
 	}
-	delete(s.sessions, key)
+	delete(s.interactions, key)
 	return nil
 }

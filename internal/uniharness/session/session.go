@@ -871,7 +871,7 @@ func (m *Manager) run(ctx context.Context, p *Pending, req harness.Request) {
 			return
 		case harness.EventResult, harness.EventUsage:
 			// Final answer and token usage are reported on the terminal result
-			// instead of separate log events so sequence numbers match AgentService.
+			// instead of separate log events.
 			return
 		case harness.EventToolUse, harness.EventToolDone:
 			if ev.CallID != "" {

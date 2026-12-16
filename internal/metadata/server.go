@@ -30,6 +30,7 @@ import (
 	"sync"
 
 	"github.com/agent-substrate/env/guest"
+	"github.com/google/ax/internal/interactions"
 	"github.com/google/ax/pkg/apis/v1alpha1"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/proto"
@@ -94,15 +95,15 @@ type ServerOptions struct {
 	// OnTask serves POST /runner/v1alpha1/task when non-nil. The push blocks
 	// until OnTask returns and replies 200 on nil error or 500 with the error.
 	OnTask func(*v1alpha1.Task, *v1alpha1.Workspace) error
-	// AgentServiceAddr is the loopback address of the in-sandbox AgentService
-	// gRPC server (such as uniharness) to proxy /ax.v1alpha1.AgentService/
-	// requests to. Defaults to $AX_AGENT_ADDR or DefaultAgentServiceAddr.
-	AgentServiceAddr string
+	// AgentAddr is the loopback address of the in-sandbox Interactions API
+	// HTTP server (such as uniharness) to proxy /v1beta/interactions requests
+	// to. Defaults to $AX_AGENT_ADDR or DefaultAgentAddr.
+	AgentAddr string
 }
 
-// DefaultAgentServiceAddr is the default loopback address where an in-sandbox
-// AgentService process (uniharness) listens.
-const DefaultAgentServiceAddr = "127.0.0.1:7777"
+// DefaultAgentAddr is the default loopback address where an in-sandbox
+// Interactions API process (uniharness) listens.
+const DefaultAgentAddr = "127.0.0.1:7777"
 
 // NewServer creates a new metadata and guest server serving the task and its
 // bound workspace, which may be nil. port is the probe and guest port; the
@@ -149,29 +150,27 @@ func NewServer(port int, task *v1alpha1.Task, ws *v1alpha1.Workspace, opts ...Se
 		probeMux.HandleFunc("POST "+v1alpha1.RunnerTaskPath, s.handleTaskPush)
 	}
 
-	agentAddr := opt.AgentServiceAddr
+	agentAddr := opt.AgentAddr
 	if agentAddr == "" {
 		agentAddr = os.Getenv("AX_AGENT_ADDR")
 	}
 	if agentAddr == "" {
-		agentAddr = DefaultAgentServiceAddr
+		agentAddr = DefaultAgentAddr
 	}
-	h2cProtocols := new(http.Protocols)
-	h2cProtocols.SetUnencryptedHTTP2(true)
+	agentTransport := http.DefaultTransport.(*http.Transport).Clone()
+	agentTransport.Proxy = nil
 	agentProxy := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(&url.URL{Scheme: "http", Host: agentAddr})
 			pr.Out.Host = pr.In.Host
 		},
-		Transport: &http.Transport{
-			Protocols: h2cProtocols,
-		},
+		Transport:     agentTransport,
 		FlushInterval: -1,
 	}
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		isGRPC := r.ProtoMajor == 2 && strings.HasPrefix(r.Header.Get("Content-Type"), "application/grpc")
-		if isGRPC && strings.HasPrefix(r.URL.Path, "/ax.v1alpha1.AgentService/") {
+		if !isGRPC && (r.URL.Path == interactions.BasePath || strings.HasPrefix(r.URL.Path, interactions.BasePath+"/")) {
 			agentProxy.ServeHTTP(w, r)
 			return
 		}

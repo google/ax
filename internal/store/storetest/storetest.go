@@ -16,144 +16,176 @@
 package storetest
 
 import (
-	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
-	"slices"
+	"reflect"
 	"testing"
 
 	"github.com/google/ax/internal/store"
-	"github.com/google/ax/pkg/apis/v1alpha1"
-	"google.golang.org/protobuf/proto"
 )
 
-// TestSessions checks the session methods of s, which must hold no sessions.
-func TestSessions(t *testing.T, s store.Store) {
+// TestInteractions checks the interaction methods of s, which must hold no
+// interactions.
+func TestInteractions(t *testing.T, s store.Store) {
 	t.Helper()
 	ctx := context.Background()
-	newSession := func(atespace, id string, state v1alpha1.SessionState) (*store.SessionRecord, []*v1alpha1.Event, []byte) {
-		rec := &store.SessionRecord{
-			Session: &v1alpha1.Session{Id: id, Atespace: atespace, State: state},
+
+	equalJSON := func(a, b json.RawMessage) bool {
+		var va, vb any
+		if err := json.Unmarshal(a, &va); err != nil {
+			t.Fatalf("unmarshal a (%s): %v", a, err)
 		}
-		events := []*v1alpha1.Event{
-			{Type: &v1alpha1.Event_State{State: &v1alpha1.SessionStateEvent{State: state}}},
+		if err := json.Unmarshal(b, &vb); err != nil {
+			t.Fatalf("unmarshal b (%s): %v", b, err)
 		}
-		return rec, events, []byte(`[{"type":"user_input"}]`)
+		return reflect.DeepEqual(va, vb)
 	}
-	equalRec := func(a, b *store.SessionRecord) bool {
-		return proto.Equal(a.Session, b.Session) && a.Version == b.Version && a.LastSeq == b.LastSeq
-	}
-	equalEvents := func(a, b []*v1alpha1.Event) bool {
-		return slices.EqualFunc(a, b, func(x, y *v1alpha1.Event) bool { return proto.Equal(x, y) })
+	equalRec := func(a, b *store.InteractionRecord) bool {
+		return a.Atespace == b.Atespace &&
+			a.ID == b.ID &&
+			a.SessionID == b.SessionID &&
+			a.PreviousInteractionID == b.PreviousInteractionID &&
+			a.Head == b.Head &&
+			equalJSON(a.Data, b.Data)
 	}
 
-	rec, ev1, state1 := newSession("default", "s1", v1alpha1.SessionState_SESSION_STATE_RUNNING)
-	if err := s.CreateSession(ctx, rec, ev1, state1); err != nil {
+	i1 := &store.InteractionRecord{
+		Atespace:  "default",
+		ID:        "i1",
+		SessionID: "s1",
+		Data:      json.RawMessage(`{"id":"i1","status":"in_progress"}`),
+	}
+	if err := s.CreateInteraction(ctx, i1); err != nil {
 		t.Fatal(err)
 	}
-	if rec.Version != 1 || rec.LastSeq != 1 || ev1[0].GetSeq() != 1 {
-		t.Errorf("after create: version=%d lastSeq=%d seq=%d, want 1/1/1", rec.Version, rec.LastSeq, ev1[0].GetSeq())
+	if !i1.Head {
+		t.Errorf("after create: i1.Head = false, want true")
 	}
-	dupRec, dupEv, dupState := newSession("default", "s1", v1alpha1.SessionState_SESSION_STATE_IDLE)
-	if err := s.CreateSession(ctx, dupRec, dupEv, dupState); !errors.Is(err, store.ErrConflict) {
-		t.Errorf("creating an existing session: error = %v, want ErrConflict", err)
+
+	// Duplicate ID and duplicate root head in the same session both conflict.
+	if err := s.CreateInteraction(ctx, &store.InteractionRecord{
+		Atespace: "default", ID: "i1", SessionID: "s2", Data: json.RawMessage(`{"id":"i1"}`),
+	}); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("duplicate ID: err = %v, want ErrConflict", err)
 	}
-	for _, seed := range []struct {
-		atespace, id string
-		state        v1alpha1.SessionState
-	}{
-		{"other", "s1", v1alpha1.SessionState_SESSION_STATE_RUNNING},
-		{"default", "s2", v1alpha1.SessionState_SESSION_STATE_IDLE},
+	if err := s.CreateInteraction(ctx, &store.InteractionRecord{
+		Atespace: "default", ID: "i1-alt", SessionID: "s1", Data: json.RawMessage(`{"id":"i1-alt"}`),
+	}); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("duplicate session head: err = %v, want ErrConflict", err)
+	}
+
+	// Same ID in another atespace and another session in default succeed.
+	for _, seed := range []*store.InteractionRecord{
+		{Atespace: "other", ID: "i1", SessionID: "s1", Data: json.RawMessage(`{"id":"i1","status":"completed"}`)},
+		{Atespace: "default", ID: "j1", SessionID: "s2", Data: json.RawMessage(`{"id":"j1","status":"completed"}`)},
 	} {
-		r, e, _ := newSession(seed.atespace, seed.id, seed.state)
-		if err := s.CreateSession(ctx, r, e, nil); err != nil {
+		if err := s.CreateInteraction(ctx, seed); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	got, err := s.GetSession(ctx, "default", "s1")
+	got, err := s.GetInteraction(ctx, "", "i1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !equalRec(got, rec) {
-		t.Errorf("GetSession = %+v, want %+v", got, rec)
+	if !equalRec(got, i1) {
+		t.Errorf("GetInteraction(i1) = %+v, want %+v", got, i1)
 	}
-	if _, err := s.GetSession(ctx, "default", "nope"); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("GetSession of a missing session: error = %v, want ErrNotFound", err)
+	// Mutating the returned slice must not affect the stored record.
+	got.Data[0] = 'X'
+	if got2, err := s.GetInteraction(ctx, "default", "i1"); err != nil || !equalRec(got2, i1) {
+		t.Errorf("GetInteraction after caller mutation = %+v, %v", got2, err)
 	}
-	gotState, err := s.GetSessionState(ctx, "default", "s1")
-	if err != nil || !bytes.Equal(gotState, state1) {
-		t.Errorf("GetSessionState = %q, %v; want %q", gotState, err, state1)
-	}
-	if nilState, err := s.GetSessionState(ctx, "default", "s2"); err != nil || nilState != nil {
-		t.Errorf("GetSessionState without saved state = %v, %v; want nil", nilState, err)
+	if _, err := s.GetInteraction(ctx, "default", "nope"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("GetInteraction(missing) = %v, want ErrNotFound", err)
 	}
 
-	// Updating with nil state appends events while preserving stored state.
-	stale, err := s.GetSession(ctx, "default", "s1")
-	if err != nil {
+	// UpdateInteraction replaces Data and preserves metadata.
+	updated := json.RawMessage(`{"id":"i1","status":"completed"}`)
+	if err := s.UpdateInteraction(ctx, "default", "i1", updated); err != nil {
 		t.Fatal(err)
 	}
-	got.Session.State = v1alpha1.SessionState_SESSION_STATE_IDLE
-	ev2 := []*v1alpha1.Event{{Type: &v1alpha1.Event_Output{Output: &v1alpha1.OutputEvent{Text: "Hello."}}}}
-	if err := s.UpdateSession(ctx, got, ev2, nil); err != nil {
+	if err := s.UpdateInteraction(ctx, "default", "nope", updated); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("UpdateInteraction(missing) = %v, want ErrNotFound", err)
+	}
+	if got, err := s.GetInteraction(ctx, "default", "i1"); err != nil || !equalJSON(got.Data, updated) || !got.Head {
+		t.Errorf("after update: got = %+v, err = %v", got, err)
+	}
+
+	// Chaining errors: missing previous, cross-session, and duplicate ID (must not clear i1.Head).
+	if err := s.CreateInteraction(ctx, &store.InteractionRecord{
+		Atespace: "default", ID: "i2", SessionID: "s1", PreviousInteractionID: "missing", Data: json.RawMessage(`{}`),
+	}); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("missing previous: err = %v, want ErrNotFound", err)
+	}
+	if err := s.CreateInteraction(ctx, &store.InteractionRecord{
+		Atespace: "default", ID: "i2", SessionID: "s2", PreviousInteractionID: "i1", Data: json.RawMessage(`{}`),
+	}); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("cross-session previous: err = %v, want ErrConflict", err)
+	}
+	if err := s.CreateInteraction(ctx, &store.InteractionRecord{
+		Atespace: "default", ID: "j1", SessionID: "s1", PreviousInteractionID: "i1", Data: json.RawMessage(`{}`),
+	}); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("duplicate ID on chain: err = %v, want ErrConflict", err)
+	}
+	if head, err := s.GetSessionHeadInteraction(ctx, "default", "s1"); err != nil || head.ID != "i1" {
+		t.Fatalf("head after failed chain = %+v, %v; want i1", head, err)
+	}
+
+	// Valid chain i1 -> i2 moves head to i2 and rejects branching from i1.
+	i2 := &store.InteractionRecord{
+		Atespace:              "default",
+		ID:                    "i2",
+		SessionID:             "s1",
+		PreviousInteractionID: "i1",
+		Data:                  json.RawMessage(`{"id":"i2","status":"completed"}`),
+	}
+	if err := s.CreateInteraction(ctx, i2); err != nil {
 		t.Fatal(err)
 	}
-	if got.Version != 2 || got.LastSeq != 2 || ev2[0].GetSeq() != 2 {
-		t.Errorf("after update: version=%d lastSeq=%d seq=%d, want 2/2/2", got.Version, got.LastSeq, ev2[0].GetSeq())
+	if got1, err := s.GetInteraction(ctx, "default", "i1"); err != nil || got1.Head {
+		t.Errorf("i1 after chaining i2: head=%v, err=%v; want false", got1.Head, err)
 	}
-	if st, err := s.GetSessionState(ctx, "default", "s1"); err != nil || !bytes.Equal(st, state1) {
-		t.Errorf("state after nil-state update = %q, %v; want %q", st, err, state1)
+	if head, err := s.GetSessionHeadInteraction(ctx, "default", "s1"); err != nil || head.ID != "i2" {
+		t.Errorf("head = %+v, %v; want i2", head, err)
 	}
-
-	// A stale version conflicts without appending events or changing state.
-	stale.Session.State = v1alpha1.SessionState_SESSION_STATE_RUNNING
-	staleEv := []*v1alpha1.Event{{Type: &v1alpha1.Event_Output{Output: &v1alpha1.OutputEvent{Text: "Stale."}}}}
-	if err := s.UpdateSession(ctx, stale, staleEv, []byte("stale")); !errors.Is(err, store.ErrConflict) {
-		t.Errorf("stale UpdateSession: error = %v, want ErrConflict", err)
+	if err := s.CreateInteraction(ctx, &store.InteractionRecord{
+		Atespace: "default", ID: "i3", SessionID: "s1", PreviousInteractionID: "i1", Data: json.RawMessage(`{}`),
+	}); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("branch from non-head: err = %v, want ErrConflict", err)
 	}
-	missingRec, _, _ := newSession("default", "nope", v1alpha1.SessionState_SESSION_STATE_RUNNING)
-	if err := s.UpdateSession(ctx, missingRec, nil, nil); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("UpdateSession of a missing session: error = %v, want ErrNotFound", err)
+	if n, err := s.CountInteractionsBySession(ctx, "default", "s1"); err != nil || n != 2 {
+		t.Errorf("count(s1) = %d, %v; want 2", n, err)
 	}
 
-	// Updating with non-nil state replaces the stored state.
-	state2 := []byte(`[{"type":"user_input"},{"type":"model_output"}]`)
-	if err := s.UpdateSession(ctx, got, nil, state2); err != nil {
+	// Deleting the head does not promote i1.
+	if err := s.DeleteInteraction(ctx, "default", "i2"); err != nil {
 		t.Fatal(err)
 	}
-	if st, err := s.GetSessionState(ctx, "default", "s1"); err != nil || !bytes.Equal(st, state2) {
-		t.Errorf("state after replacement = %q, %v; want %q", st, err, state2)
+	if _, err := s.GetSessionHeadInteraction(ctx, "default", "s1"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("head after deleting i2: err = %v, want ErrNotFound", err)
+	}
+	if err := s.CreateInteraction(ctx, &store.InteractionRecord{
+		Atespace: "default", ID: "i3", SessionID: "s1", PreviousInteractionID: "i1", Data: json.RawMessage(`{}`),
+	}); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("branch from i1 after deleting head: err = %v, want ErrConflict", err)
+	}
+	if n, err := s.CountInteractionsBySession(ctx, "default", "s1"); err != nil || n != 1 {
+		t.Errorf("count(s1) after deleting i2 = %d, %v; want 1", n, err)
 	}
 
-	// ListSessionEvents returns strictly events after sinceSeq in order.
-	allEvents := []*v1alpha1.Event{ev1[0], ev2[0]}
-	if evs, err := s.ListSessionEvents(ctx, "default", "s1", 0); err != nil || !equalEvents(evs, allEvents) {
-		t.Errorf("ListSessionEvents(0) = %v, %v; want %v", evs, err, allEvents)
-	}
-	if evs, err := s.ListSessionEvents(ctx, "default", "s1", 1); err != nil || !equalEvents(evs, ev2) {
-		t.Errorf("ListSessionEvents(1) = %v, %v; want %v", evs, err, ev2)
-	}
-	if evs, err := s.ListSessionEvents(ctx, "default", "s1", 2); err != nil || len(evs) != 0 {
-		t.Errorf("ListSessionEvents(2) = %v, %v; want empty", evs, err)
-	}
-
-	if err := s.DeleteSession(ctx, "default", "s1"); err != nil {
+	// Deleting the remaining interaction empties s1 without affecting other/i1.
+	if err := s.DeleteInteraction(ctx, "default", "i1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.GetSession(ctx, "default", "s1"); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("GetSession of a deleted session: error = %v, want ErrNotFound", err)
+	if err := s.DeleteInteraction(ctx, "default", "i1"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("deleting already deleted interaction: err = %v, want ErrNotFound", err)
 	}
-	if evs, err := s.ListSessionEvents(ctx, "default", "s1", 0); err != nil || len(evs) != 0 {
-		t.Errorf("ListSessionEvents of a deleted session = %v, %v; want empty", evs, err)
+	if n, err := s.CountInteractionsBySession(ctx, "default", "s1"); err != nil || n != 0 {
+		t.Errorf("count(s1) after deleting i1 = %d, %v; want 0", n, err)
 	}
-	if st, err := s.GetSessionState(ctx, "default", "s1"); err != nil || st != nil {
-		t.Errorf("GetSessionState of a deleted session = %v, %v; want nil", st, err)
-	}
-	if err := s.DeleteSession(ctx, "default", "s1"); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("deleting a deleted session: error = %v, want ErrNotFound", err)
-	}
-	if _, err := s.GetSession(ctx, "other", "s1"); err != nil {
-		t.Errorf("GetSession of other/s1 after deleting default/s1: %v", err)
+	if _, err := s.GetInteraction(ctx, "other", "i1"); err != nil {
+		t.Errorf("other/i1 after deleting default/i1: %v", err)
 	}
 }

@@ -1,6 +1,6 @@
 # Sessions
 
-For ordinary Tasks, `spec.sessionId` associates tasks that belong to one conversation or one multi-turn piece of work. Your agent manages the conversation history. The preview [AgentService](manifests.md#agentservice-sessions) separately manages a Task and persists the event log for each session created through its API.
+For ordinary Tasks, `spec.sessionId` associates tasks that belong to one conversation or one multi-turn piece of work. Your agent manages the conversation history. The preview [Interactions API](manifests.md#interactions-api) separately manages a Task per conversation and persists each interaction created through `/v1beta/interactions`.
 
 ## The session ID
 

@@ -29,7 +29,8 @@ import (
 // upgrades (such as locks moving from PRIMARY KEY (key) to PRIMARY KEY (key,
 // token)) are not backward-compatible with older main replicas' SQL, stop
 // existing ax-server replicas before upgrading across breaking pre-release
-// schema changes.
+// schema changes. Removed pre-release tables (such as the former AgentService
+// sessions and session_events tables) are not dropped automatically.
 //
 // TODO: Add versioned migrations before the schema first changes after release.
 //

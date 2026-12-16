@@ -15,47 +15,52 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
-	"net"
-	"strings"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/google/ax/internal/interactions"
 	"github.com/google/ax/internal/uniharness/harness"
 	"github.com/google/ax/internal/uniharness/session"
-	"github.com/google/ax/pkg/apis/v1alpha1"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials/insecure"
-	healthpb "google.golang.org/grpc/health/grpc_health_v1"
-	"google.golang.org/grpc/status"
 )
 
-type echoHarness struct{}
+type echoHarness struct{ name string }
 
-func (echoHarness) Name() string            { return "echo" }
+func (e echoHarness) Name() string {
+	if e.name != "" {
+		return e.name
+	}
+	return "echo"
+}
 func (echoHarness) DisplayName() string     { return "Echo" }
 func (echoHarness) Binary() (string, error) { return "/bin/echo", nil }
-func (echoHarness) Run(ctx context.Context, req harness.Request, emit func(harness.Event)) (harness.Result, error) {
+func (echoHarness) Run(_ context.Context, req harness.Request, emit func(harness.Event)) (harness.Result, error) {
+	if req.Prompt == "fail" {
+		return harness.Result{IsError: true, Text: "boom"}, nil
+	}
 	emit(harness.Event{Type: harness.EventSession, NativeID: "n1"})
+	emit(harness.Event{Type: harness.EventThinking, Text: "think-"})
+	emit(harness.Event{Type: harness.EventThinking, Text: "done"})
 	emit(harness.Event{Type: harness.EventToolUse, CallID: "call-1", Tool: "shell", Text: "echo " + req.Prompt})
 	emit(harness.Event{Type: harness.EventToolDone, CallID: "call-1", Tool: "shell", IsError: req.Prompt == "tool-err"})
+	emit(harness.Event{Type: harness.EventText, Text: "out:"})
 	emit(harness.Event{Type: harness.EventText, Text: req.Prompt})
-	emit(harness.Event{Type: harness.EventResult, Text: req.Prompt})
 	return harness.Result{
 		NativeSessionID: "n1",
-		Text:            req.Prompt,
-		Usage:           &harness.Usage{InputTokens: 3, OutputTokens: 2, TotalTokens: 5},
+		Text:            "out:" + req.Prompt,
+		Usage:           &harness.Usage{InputTokens: 3, OutputTokens: 2, CachedTokens: 1, TotalTokens: 5},
 	}, nil
 }
-func (echoHarness) Compact(ctx context.Context, req harness.Request, emit func(harness.Event)) (harness.Result, error) {
-	return harness.Result{
-		NativeSessionID: req.NativeSessionID,
-		Usage:           &harness.Usage{InputTokens: 10, OutputTokens: 2, TotalTokens: 12},
-	}, nil
+func (echoHarness) Compact(context.Context, harness.Request, func(harness.Event)) (harness.Result, error) {
+	return harness.Result{}, nil
 }
 
 type modeEchoHarness struct{}
@@ -63,7 +68,7 @@ type modeEchoHarness struct{}
 func (modeEchoHarness) Name() string            { return "mode" }
 func (modeEchoHarness) DisplayName() string     { return "Mode" }
 func (modeEchoHarness) Binary() (string, error) { return "/bin/echo", nil }
-func (modeEchoHarness) Run(ctx context.Context, req harness.Request, emit func(harness.Event)) (harness.Result, error) {
+func (modeEchoHarness) Run(_ context.Context, req harness.Request, emit func(harness.Event)) (harness.Result, error) {
 	out := string(req.PermissionMode)
 	emit(harness.Event{Type: harness.EventText, Text: out})
 	return harness.Result{NativeSessionID: "n1", Text: out}, nil
@@ -80,7 +85,8 @@ type blockingHarness struct {
 func (blockingHarness) Name() string            { return "block" }
 func (blockingHarness) DisplayName() string     { return "Block" }
 func (blockingHarness) Binary() (string, error) { return "/bin/true", nil }
-func (b blockingHarness) Run(ctx context.Context, req harness.Request, emit func(harness.Event)) (harness.Result, error) {
+func (b blockingHarness) Run(ctx context.Context, _ harness.Request, emit func(harness.Event)) (harness.Result, error) {
+	emit(harness.Event{Type: harness.EventText, Text: "started"})
 	select {
 	case b.started <- struct{}{}:
 	default:
@@ -96,493 +102,407 @@ func (blockingHarness) Compact(context.Context, harness.Request, func(harness.Ev
 	return harness.Result{}, nil
 }
 
-type askHarness struct{}
-
-func (askHarness) Name() string            { return "ask" }
-func (askHarness) DisplayName() string     { return "Ask" }
-func (askHarness) Binary() (string, error) { return "/bin/true", nil }
-func (askHarness) Run(ctx context.Context, req harness.Request, emit func(harness.Event)) (harness.Result, error) {
-	dec := req.Approve(ctx, harness.PermissionRequest{
-		Tool:  "Bash",
-		Title: "echo hi",
-		Input: json.RawMessage(`{"command":"echo hi"}`),
-	})
-	if !dec.Allow {
-		return harness.Result{NativeSessionID: "n1", Text: "denied: " + dec.Message}, nil
-	}
-	emit(harness.Event{Type: harness.EventText, Text: "allowed"})
-	return harness.Result{NativeSessionID: "n1", Text: "allowed"}, nil
-}
-func (askHarness) Compact(context.Context, harness.Request, func(harness.Event)) (harness.Result, error) {
-	return harness.Result{}, nil
-}
-
-func newTestServerWithHarness(t *testing.T, h harness.Harness, cfg Config) (v1alpha1.AgentServiceClient, healthpb.HealthClient) {
+func newTestServer(t *testing.T, hs []harness.Harness, allowBypass bool, cfg Config, sessionsDir string) (*httptest.Server, *session.Manager) {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	mgr, err := session.NewManager(session.Config{WorkDir: t.TempDir(), Logger: log}, harness.NewRegistry(h))
+	mgr, err := session.NewManager(session.Config{
+		WorkDir:     t.TempDir(),
+		AllowBypass: allowBypass,
+		SessionsDir: sessionsDir,
+		Logger:      log,
+	}, harness.NewRegistry(hs...))
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Agent = h.Name()
+	t.Cleanup(mgr.Shutdown)
+	if cfg.Agent == "" {
+		cfg.Agent = hs[0].Name()
+	}
 	cfg.Logger = log
-	s, err := New(mgr, cfg)
+	srv, err := New(mgr, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	conn := serve(t, s, mgr)
-	return v1alpha1.NewAgentServiceClient(conn), healthpb.NewHealthClient(conn)
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(ts.Close)
+	return ts, mgr
 }
 
-// serve runs s on a loopback listener and returns a client connection to it.
-func serve(t *testing.T, s *Server, mgr *session.Manager) *grpc.ClientConn {
+func doJSON(t *testing.T, method, url string, body any) (*http.Response, []byte) {
 	t.Helper()
-	lis, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() { _ = s.GRPCServer().Serve(lis) }()
-	conn, err := grpc.NewClient(lis.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		s.GRPCServer().Stop()
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		conn.Close()
-		mgr.Shutdown()
-		s.GRPCServer().Stop()
-	})
-	return conn
-}
-
-func recvUntil(t *testing.T, stream grpc.ServerStreamingClient[v1alpha1.Event], stop func(*v1alpha1.Event) bool) []*v1alpha1.Event {
-	t.Helper()
-	var out []*v1alpha1.Event
-	for {
-		ev, err := stream.Recv()
+	var r io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
 		if err != nil {
-			t.Fatalf("stream.Recv after %d events: %v", len(out), err)
-		}
-		out = append(out, ev)
-		if stop(ev) {
-			return out
-		}
-	}
-}
-
-func isIdle(ev *v1alpha1.Event) bool {
-	return ev.GetState().GetState() == v1alpha1.SessionState_SESSION_STATE_IDLE
-}
-
-func TestCreateSendGetStreamAndDelete(t *testing.T) {
-	client, _ := newTestServerWithHarness(t, echoHarness{}, Config{})
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	created, err := client.CreateSession(ctx, &v1alpha1.CreateSessionRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !isUUID(created.GetId()) {
-		t.Fatalf("id = %q, want UUID", created.GetId())
-	}
-	if created.GetAtespace() != "default" {
-		t.Fatalf("atespace = %q, want default", created.GetAtespace())
-	}
-	if created.GetState() != v1alpha1.SessionState_SESSION_STATE_IDLE {
-		t.Fatalf("state = %v, want SESSION_STATE_IDLE", created.GetState())
-	}
-
-	sess, err := client.Send(ctx, &v1alpha1.SendRequest{
-		SessionId:      created.GetId(),
-		Input:          &v1alpha1.InputEvent{Text: "tool-err"},
-		PermissionMode: v1alpha1.PermissionMode_PERMISSION_MODE_ACCEPT_EDITS,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if sess.GetState() != v1alpha1.SessionState_SESSION_STATE_RUNNING {
-		t.Fatalf("state = %v, want SESSION_STATE_RUNNING", sess.GetState())
-	}
-
-	stream, err := client.StreamEvents(ctx, &v1alpha1.StreamEventsRequest{SessionId: created.GetId()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	evs := recvUntil(t, stream, isIdle)
-	if len(evs) != 6 {
-		t.Fatalf("got %d events (%v), want 6", len(evs), evs)
-	}
-	for i, ev := range evs {
-		if ev.GetSeq() != int64(i+1) {
-			t.Fatalf("event %d seq = %d, want %d", i, ev.GetSeq(), i+1)
-		}
-	}
-	if evs[0].GetState().GetState() != v1alpha1.SessionState_SESSION_STATE_RUNNING {
-		t.Errorf("evs[0] = %v, want SESSION_STATE_RUNNING", evs[0])
-	}
-	if evs[1].GetInput().GetText() != "tool-err" {
-		t.Errorf("evs[1] = %v, want input tool-err", evs[1])
-	}
-	if tu := evs[2].GetToolUse(); tu.GetCallId() != "1:call-1" || tu.GetTool() != "shell" {
-		t.Errorf("evs[2] = %v, want tool_use 1:call-1/shell", evs[2])
-	}
-	if tr := evs[3].GetToolResult(); tr.GetCallId() != "1:call-1" || tr.GetTool() != "shell" || !tr.GetIsError() {
-		t.Errorf("evs[3] = %v, want tool_result 1:call-1/shell is_error=true", evs[3])
-	}
-	if evs[4].GetOutput().GetText() != "tool-err" {
-		t.Errorf("evs[4] = %v, want output tool-err", evs[4])
-	}
-	if st := evs[5].GetState(); st.GetState() != v1alpha1.SessionState_SESSION_STATE_IDLE || st.GetError() != "" || st.GetUsage().GetTotalTokens() != 5 {
-		t.Errorf("evs[5] = %v, want idle with total_tokens=5", evs[5])
-	}
-
-	// Resume strictly after seq 4.
-	resumed, err := client.StreamEvents(ctx, &v1alpha1.StreamEventsRequest{SessionId: created.GetId(), SinceSeq: 4})
-	if err != nil {
-		t.Fatal(err)
-	}
-	tail := recvUntil(t, resumed, isIdle)
-	if len(tail) != 2 || tail[0].GetSeq() != 5 || tail[1].GetSeq() != 6 {
-		t.Fatalf("tail = %v, want seq 5 and 6", tail)
-	}
-
-	got, err := client.GetSession(ctx, &v1alpha1.GetSessionRequest{SessionId: created.GetId()})
-	if err != nil || got.GetState() != v1alpha1.SessionState_SESSION_STATE_IDLE {
-		t.Fatalf("GetSession = %v, %v; want SESSION_STATE_IDLE", got, err)
-	}
-
-	if _, err := client.DeleteSession(ctx, &v1alpha1.DeleteSessionRequest{SessionId: created.GetId()}); err != nil {
-		t.Fatal(err)
-	}
-	closed := recvUntil(t, stream, func(ev *v1alpha1.Event) bool {
-		return ev.GetState().GetState() == v1alpha1.SessionState_SESSION_STATE_CLOSED
-	})
-	if closed[len(closed)-1].GetSeq() != 7 {
-		t.Fatalf("closed seq = %d, want 7", closed[len(closed)-1].GetSeq())
-	}
-	if _, err := stream.Recv(); err != io.EOF {
-		t.Fatalf("after SESSION_STATE_CLOSED recv = %v, want EOF", err)
-	}
-	if _, err := client.GetSession(ctx, &v1alpha1.GetSessionRequest{SessionId: created.GetId()}); status.Code(err) != codes.NotFound {
-		t.Fatalf("GetSession after delete = %v, want NotFound", err)
-	}
-}
-
-func TestValidationAndPerInputPermissionMode(t *testing.T) {
-	client, _ := newTestServerWithHarness(t, modeEchoHarness{}, Config{})
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	const id = "5f0c9d4e-2b1a-4c3d-9e8f-0a1b2c3d4e5f"
-	if _, err := client.Send(ctx, &v1alpha1.SendRequest{
-		SessionId: id,
-		Input:     &v1alpha1.InputEvent{Text: "hi"},
-	}); status.Code(err) != codes.NotFound {
-		t.Fatalf("Send to missing session = %v, want NotFound", err)
-	}
-
-	sess, err := client.CreateSession(ctx, &v1alpha1.CreateSessionRequest{Atespace: "default", SessionId: id})
-	if err != nil || sess.GetId() != id {
-		t.Fatalf("CreateSession = %v, %v", sess, err)
-	}
-	if _, err := client.CreateSession(ctx, &v1alpha1.CreateSessionRequest{SessionId: id}); status.Code(err) != codes.AlreadyExists {
-		t.Fatalf("duplicate CreateSession = %v, want AlreadyExists", err)
-	}
-
-	stream, err := client.StreamEvents(ctx, &v1alpha1.StreamEventsRequest{SessionId: id})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// First turn uses ACCEPT_EDITS; second omits permission_mode and resets to ASK.
-	for _, tc := range []struct {
-		mode v1alpha1.PermissionMode
-		want string
-	}{
-		{v1alpha1.PermissionMode_PERMISSION_MODE_ACCEPT_EDITS, "accept_edits"},
-		{v1alpha1.PermissionMode_PERMISSION_MODE_UNSPECIFIED, "ask"},
-	} {
-		if _, err := client.Send(ctx, &v1alpha1.SendRequest{
-			SessionId:      id,
-			Input:          &v1alpha1.InputEvent{Text: "go"},
-			PermissionMode: tc.mode,
-		}); err != nil {
 			t.Fatal(err)
 		}
-		evs := recvUntil(t, stream, isIdle)
-		if got := evs[2].GetOutput().GetText(); got != tc.want {
-			t.Fatalf("mode %v produced %q, want %q", tc.mode, got, tc.want)
-		}
+		r = bytes.NewReader(b)
 	}
-
-	for name, call := range map[string]func() error{
-		"create-non-uuid": func() error {
-			_, err := client.CreateSession(ctx, &v1alpha1.CreateSessionRequest{SessionId: "not-a-uuid"})
-			return err
-		},
-		"create-other-atespace": func() error {
-			_, err := client.CreateSession(ctx, &v1alpha1.CreateSessionRequest{Atespace: "other"})
-			return err
-		},
-		"send-missing-session-id": func() error {
-			_, err := client.Send(ctx, &v1alpha1.SendRequest{Input: &v1alpha1.InputEvent{Text: "hi"}})
-			return err
-		},
-		"send-non-uuid": func() error {
-			_, err := client.Send(ctx, &v1alpha1.SendRequest{SessionId: "not-a-uuid", Input: &v1alpha1.InputEvent{Text: "hi"}})
-			return err
-		},
-		"send-other-atespace": func() error {
-			_, err := client.Send(ctx, &v1alpha1.SendRequest{Atespace: "other", SessionId: id, Input: &v1alpha1.InputEvent{Text: "hi"}})
-			return err
-		},
-		"missing-input": func() error {
-			_, err := client.Send(ctx, &v1alpha1.SendRequest{SessionId: id})
-			return err
-		},
-		"blank-input": func() error {
-			_, err := client.Send(ctx, &v1alpha1.SendRequest{SessionId: id, Input: &v1alpha1.InputEvent{Text: "  "}})
-			return err
-		},
-		"disallowed-bypass": func() error {
-			_, err := client.Send(ctx, &v1alpha1.SendRequest{
-				SessionId:      id,
-				Input:          &v1alpha1.InputEvent{Text: "hi"},
-				PermissionMode: v1alpha1.PermissionMode_PERMISSION_MODE_BYPASS,
-			})
-			return err
-		},
-		"negative-since": func() error {
-			s, err := client.StreamEvents(ctx, &v1alpha1.StreamEventsRequest{SessionId: id, SinceSeq: -1})
-			if err != nil {
-				return err
-			}
-			_, err = s.Recv()
-			return err
-		},
-	} {
-		if err := call(); status.Code(err) != codes.InvalidArgument {
-			t.Errorf("%s: got %v, want InvalidArgument", name, err)
-		}
+	req, err := http.NewRequest(method, url, r)
+	if err != nil {
+		t.Fatal(err)
 	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp, data
 }
 
-func TestPermissionFlow(t *testing.T) {
-	client, _ := newTestServerWithHarness(t, askHarness{}, Config{})
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+func TestUnaryChainGetAndDelete(t *testing.T) {
+	ts, mgr := newTestServer(t, []harness.Harness{echoHarness{}}, false, Config{}, "")
 
-	created, err := client.CreateSession(ctx, &v1alpha1.CreateSessionRequest{})
-	if err != nil {
-		t.Fatal(err)
+	resp, data := doJSON(t, http.MethodGet, ts.URL+"/healthz", nil)
+	if resp.StatusCode != http.StatusOK || string(data) != "ok\n" {
+		t.Fatalf("healthz = %d %q", resp.StatusCode, data)
 	}
-	if _, err := client.Send(ctx, &v1alpha1.SendRequest{SessionId: created.GetId(), Input: &v1alpha1.InputEvent{Text: "run it"}}); err != nil {
-		t.Fatal(err)
-	}
-	stream, err := client.StreamEvents(ctx, &v1alpha1.StreamEventsRequest{SessionId: created.GetId()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	evs := recvUntil(t, stream, func(ev *v1alpha1.Event) bool {
-		return ev.GetPermissionRequest() != nil
+
+	// Turn 1
+	resp, data = doJSON(t, http.MethodPost, ts.URL+interactions.BasePath, map[string]any{
+		"input": "hello",
 	})
-	pr := evs[len(evs)-1].GetPermissionRequest().GetRequest()
-	if pr.GetTool() != "Bash" || pr.GetInput().AsMap()["command"] != "echo hi" {
-		t.Fatalf("permission request = %v", pr)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("create 1 = %d %s", resp.StatusCode, data)
 	}
-
-	got, err := client.GetSession(ctx, &v1alpha1.GetSessionRequest{SessionId: created.GetId()})
-	if err != nil || len(got.GetPendingPermissions()) != 1 || got.GetPendingPermissions()[0].GetId() != pr.GetId() {
-		t.Fatalf("pending permissions = %v, err = %v", got.GetPendingPermissions(), err)
-	}
-
-	if _, err := client.AnswerPermission(ctx, &v1alpha1.AnswerPermissionRequest{SessionId: created.GetId(), Id: pr.GetId()}); status.Code(err) != codes.InvalidArgument {
-		t.Fatalf("unspecified decision = %v, want InvalidArgument", err)
-	}
-	if _, err := client.AnswerPermission(ctx, &v1alpha1.AnswerPermissionRequest{
-		SessionId: created.GetId(),
-		Id:        "missing",
-		Decision:  v1alpha1.PermissionDecision_PERMISSION_DECISION_ALLOW,
-	}); status.Code(err) != codes.NotFound {
-		t.Fatalf("unknown permission id = %v, want NotFound", err)
-	}
-	if _, err := client.AnswerPermission(ctx, &v1alpha1.AnswerPermissionRequest{
-		SessionId: created.GetId(),
-		Id:        pr.GetId(),
-		Decision:  v1alpha1.PermissionDecision_PERMISSION_DECISION_ALLOW,
-	}); err != nil {
+	var ix1 interactions.Interaction
+	if err := json.Unmarshal(data, &ix1); err != nil {
 		t.Fatal(err)
 	}
-
-	rest := recvUntil(t, stream, isIdle)
-	if rest[0].GetPermissionResponse().GetDecision() != v1alpha1.PermissionDecision_PERMISSION_DECISION_ALLOW {
-		t.Fatalf("expected permission response ALLOW, got %v", rest[0])
+	if ix1.Status != interactions.StatusCompleted || ix1.Agent != "echo" || len(ix1.Input) != 0 {
+		t.Fatalf("ix1 = %+v", ix1)
 	}
-	if rest[1].GetOutput().GetText() != "allowed" {
-		t.Fatalf("expected output allowed, got %v", rest[1])
+	if len(ix1.Steps) != 4 ||
+		ix1.Steps[0].Type != interactions.StepThought || ix1.Steps[0].Summary[0].Text != "think-done" ||
+		ix1.Steps[1].Type != interactions.StepFunctionCall || ix1.Steps[1].Name != "shell" ||
+		ix1.Steps[2].Type != interactions.StepFunctionResult || ix1.Steps[2].CallID != ix1.Steps[1].ID ||
+		ix1.Steps[3].Type != interactions.StepModelOutput || ix1.Steps[3].Content[0].Text != "out:hello" {
+		t.Fatalf("unexpected steps: %+v", ix1.Steps)
+	}
+	if ix1.Usage == nil || ix1.Usage.TotalTokens != 5 || ix1.Usage.TotalCachedTokens != 1 {
+		t.Fatalf("unexpected usage: %+v", ix1.Usage)
+	}
+
+	// GET omits input unless include_input=true.
+	resp, data = doJSON(t, http.MethodGet, ts.URL+interactions.BasePath+"/"+ix1.ID, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("get = %d %s", resp.StatusCode, data)
+	}
+	var got interactions.Interaction
+	_ = json.Unmarshal(data, &got)
+	if len(got.Input) != 0 {
+		t.Fatalf("expected input omitted, got %s", got.Input)
+	}
+	resp, data = doJSON(t, http.MethodGet, ts.URL+interactions.BasePath+"/"+ix1.ID+"?include_input=true", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("get include_input = %d %s", resp.StatusCode, data)
+	}
+	_ = json.Unmarshal(data, &got)
+	if string(got.Input) != `"hello"` {
+		t.Fatalf("input = %s, want %q", got.Input, "hello")
+	}
+
+	// Turn 2 continues ix1 in the same session.
+	resp, data = doJSON(t, http.MethodPost, ts.URL+interactions.BasePath, map[string]any{
+		"previous_interaction_id": ix1.ID,
+		"input":                   "world",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("create 2 = %d %s", resp.StatusCode, data)
+	}
+	var ix2 interactions.Interaction
+	_ = json.Unmarshal(data, &ix2)
+	if ix2.PreviousInteractionID != ix1.ID || len(mgr.List()) != 1 {
+		t.Fatalf("ix2 = %+v, sessions = %d", ix2, len(mgr.List()))
+	}
+
+	// Branching from ix1 is rejected.
+	resp, _ = doJSON(t, http.MethodPost, ts.URL+interactions.BasePath, map[string]any{
+		"previous_interaction_id": ix1.ID,
+		"input":                   "branch",
+	})
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("branch status = %d, want 409", resp.StatusCode)
+	}
+
+	// Deleting ix2 (head) keeps the session while ix1 remains, and does not promote ix1.
+	resp, _ = doJSON(t, http.MethodDelete, ts.URL+interactions.BasePath+"/"+ix2.ID, nil)
+	if resp.StatusCode != http.StatusOK || len(mgr.List()) != 1 {
+		t.Fatalf("delete ix2 = %d, sessions = %d", resp.StatusCode, len(mgr.List()))
+	}
+	resp, _ = doJSON(t, http.MethodPost, ts.URL+interactions.BasePath, map[string]any{
+		"previous_interaction_id": ix1.ID,
+		"input":                   "after-delete",
+	})
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("branch after deleting head = %d, want 409", resp.StatusCode)
+	}
+
+	// Deleting ix1 removes the underlying session.
+	resp, _ = doJSON(t, http.MethodDelete, ts.URL+interactions.BasePath+"/"+ix1.ID, nil)
+	if resp.StatusCode != http.StatusOK || len(mgr.List()) != 0 {
+		t.Fatalf("delete ix1 = %d, sessions = %d", resp.StatusCode, len(mgr.List()))
 	}
 }
 
-func TestBusyAndCancel(t *testing.T) {
-	bh := blockingHarness{started: make(chan struct{}, 1), release: make(chan struct{})}
-	defer close(bh.release)
-	client, _ := newTestServerWithHarness(t, bh, Config{})
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+func TestStreamingAndFailure(t *testing.T) {
+	ts, _ := newTestServer(t, []harness.Harness{echoHarness{}}, false, Config{}, "")
 
-	created, err := client.CreateSession(ctx, &v1alpha1.CreateSessionRequest{})
+	body := bytes.NewBufferString(`{"input":"hi","stream":true}`)
+	resp, err := http.Post(ts.URL+interactions.BasePath, "application/json", body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.Send(ctx, &v1alpha1.SendRequest{SessionId: created.GetId(), Input: &v1alpha1.InputEvent{Text: "work"}}); err != nil {
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("stream resp = %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	sr := interactions.NewSSEReader(resp.Body)
+	var types []string
+	var completed *interactions.SSEInteraction
+	for {
+		ev, ka, err := sr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("Next: %v", err)
+		}
+		if ka {
+			continue
+		}
+		types = append(types, ev.EventType)
+		if ev.EventType == interactions.EventInteractionCompleted {
+			completed = ev.Interaction
+		}
+	}
+	if len(types) == 0 || types[0] != interactions.EventInteractionCreated || types[len(types)-1] != interactions.EventInteractionCompleted {
+		t.Fatalf("event types = %v", types)
+	}
+	if completed == nil || completed.Status != interactions.StatusCompleted || len(completed.Steps) != 4 {
+		t.Fatalf("completed = %+v", completed)
+	}
+
+	// Failed turn records errors and status=failed.
+	resp2, data := doJSON(t, http.MethodPost, ts.URL+interactions.BasePath, map[string]any{"input": "fail"})
+	if resp2.StatusCode != http.StatusOK {
+		t.Fatalf("fail status = %d %s", resp2.StatusCode, data)
+	}
+	var failed interactions.Interaction
+	_ = json.Unmarshal(data, &failed)
+	if failed.Status != interactions.StatusFailed || len(failed.Errors) != 1 || failed.Errors[0].Message != "boom" {
+		t.Fatalf("failed = %+v", failed)
+	}
+}
+
+func TestStoreFalseAndValidation(t *testing.T) {
+	ts, mgr := newTestServer(t, []harness.Harness{echoHarness{}, echoHarness{name: "agy"}}, false, Config{}, "")
+
+	resp, data := doJSON(t, http.MethodPost, ts.URL+interactions.BasePath, map[string]any{
+		"input": "ephemeral",
+		"store": false,
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("store=false = %d %s", resp.StatusCode, data)
+	}
+	var ix interactions.Interaction
+	_ = json.Unmarshal(data, &ix)
+	if len(mgr.List()) != 0 {
+		t.Fatalf("expected ephemeral session deleted, got %d", len(mgr.List()))
+	}
+	resp, _ = doJSON(t, http.MethodGet, ts.URL+interactions.BasePath+"/"+ix.ID, nil)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("get ephemeral = %d, want 404", resp.StatusCode)
+	}
+
+	for _, tc := range []struct {
+		name string
+		body map[string]any
+		want int
+	}{
+		{"background true", map[string]any{"input": "hi", "background": true}, http.StatusBadRequest},
+		{"top-level model", map[string]any{"input": "hi", "model": "m"}, http.StatusBadRequest},
+		{"blank input", map[string]any{"input": "   "}, http.StatusBadRequest},
+		{"unknown agent", map[string]any{"input": "hi", "agent": "nope"}, http.StatusBadRequest},
+		{"store false with prev", map[string]any{"input": "hi", "store": false, "previous_interaction_id": ix.ID}, http.StatusBadRequest},
+		{"gateway on uniharness", map[string]any{"input": "hi", "agent_config": map[string]any{"type": "dynamic", "gateway": map[string]any{"name": "gw"}}}, http.StatusBadRequest},
+		{"antigravity config on non-agy", map[string]any{"input": "hi", "agent": "echo", "agent_config": map[string]any{"type": "antigravity", "model": "m"}}, http.StatusBadRequest},
+		{"antigravity config on agy", map[string]any{"input": "hi", "agent": "agy", "agent_config": map[string]any{"type": "antigravity", "model": "m"}}, http.StatusOK},
+		{"missing prev", map[string]any{"input": "hi", "previous_interaction_id": "not-a-uuid"}, http.StatusNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, body := doJSON(t, http.MethodPost, ts.URL+interactions.BasePath, tc.body)
+			if resp.StatusCode != tc.want {
+				t.Fatalf("status = %d (%s), want %d", resp.StatusCode, body, tc.want)
+			}
+		})
+	}
+
+	resp, _ = doJSON(t, http.MethodGet, ts.URL+interactions.BasePath+"/550e8400-e29b-41d4-a716-446655440000?stream=true", nil)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("get stream=true = %d, want 400", resp.StatusCode)
+	}
+}
+
+func TestCancelAndKeepalive(t *testing.T) {
+	bh := blockingHarness{started: make(chan struct{}, 1), release: make(chan struct{})}
+	ts, _ := newTestServer(t, []harness.Harness{bh}, false, Config{KeepaliveInterval: 20 * time.Millisecond}, "")
+
+	resp, err := http.Post(ts.URL+interactions.BasePath, "application/json", bytes.NewBufferString(`{"input":"wait","stream":true}`))
+	if err != nil {
 		t.Fatal(err)
 	}
+	defer resp.Body.Close()
+
+	sr := interactions.NewSSEReader(resp.Body)
+	ev, _, err := sr.Next()
+	if err != nil || ev.EventType != interactions.EventInteractionCreated {
+		t.Fatalf("first event = %+v, %v", ev, err)
+	}
+	id := ev.Interaction.ID
 	<-bh.started
 
-	if _, err := client.Send(ctx, &v1alpha1.SendRequest{
-		SessionId: created.GetId(),
-		Input:     &v1alpha1.InputEvent{Text: "second"},
-	}); status.Code(err) != codes.FailedPrecondition {
-		t.Fatalf("busy send = %v, want FailedPrecondition", err)
+	// Wait for at least one keepalive frame.
+	sawKeepalive := false
+	for !sawKeepalive {
+		_, ka, err := sr.Next()
+		if err != nil {
+			t.Fatalf("waiting for keepalive: %v", err)
+		}
+		sawKeepalive = ka
 	}
 
-	stream, err := client.StreamEvents(ctx, &v1alpha1.StreamEventsRequest{SessionId: created.GetId()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := client.Cancel(ctx, &v1alpha1.CancelRequest{SessionId: created.GetId()}); err != nil {
-		t.Fatal(err)
-	}
-	evs := recvUntil(t, stream, isIdle)
-	last := evs[len(evs)-1].GetState()
-	if last.GetError() != "canceled" {
-		t.Fatalf("terminal idle state = %v, want error=canceled", last)
+	// Deleting while in progress fails with 409.
+	delResp, _ := doJSON(t, http.MethodDelete, ts.URL+interactions.BasePath+"/"+id, nil)
+	if delResp.StatusCode != http.StatusConflict {
+		t.Fatalf("delete in_progress = %d, want 409", delResp.StatusCode)
 	}
 
-	if _, err := client.Cancel(ctx, &v1alpha1.CancelRequest{SessionId: created.GetId()}); status.Code(err) != codes.FailedPrecondition {
-		t.Fatalf("idle cancel = %v, want FailedPrecondition", err)
+	// Cancel stops the interaction and returns status=cancelled.
+	cResp, cData := doJSON(t, http.MethodPost, ts.URL+interactions.BasePath+"/"+id+"/cancel", nil)
+	if cResp.StatusCode != http.StatusOK {
+		t.Fatalf("cancel = %d %s", cResp.StatusCode, cData)
 	}
-}
+	var cancelled interactions.Interaction
+	_ = json.Unmarshal(cData, &cancelled)
+	if cancelled.Status != interactions.StatusCancelled {
+		t.Fatalf("cancelled = %+v", cancelled)
+	}
 
-func TestCompactSession(t *testing.T) {
-	client, _ := newTestServerWithHarness(t, echoHarness{}, Config{})
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	created, err := client.CreateSession(ctx, &v1alpha1.CreateSessionRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := client.Send(ctx, &v1alpha1.SendRequest{SessionId: created.GetId(), Input: &v1alpha1.InputEvent{Text: "hello"}}); err != nil {
-		t.Fatal(err)
-	}
-	stream, err := client.StreamEvents(ctx, &v1alpha1.StreamEventsRequest{SessionId: created.GetId()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	recvUntil(t, stream, isIdle)
-
-	resp, err := client.CompactSession(ctx, &v1alpha1.CompactSessionRequest{SessionId: created.GetId()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if resp.GetState() != v1alpha1.SessionState_SESSION_STATE_IDLE || resp.GetError() != "" || resp.GetUsage().GetTotalTokens() != 12 {
-		t.Fatalf("compaction = %v", resp)
-	}
-	evs := recvUntil(t, stream, isIdle)
-	if len(evs) != 2 {
-		t.Fatalf("got %d compaction events (%v), want 2", len(evs), evs)
-	}
-	if !evs[0].GetState().GetCompaction() || !evs[1].GetState().GetCompaction() || evs[1].GetState().GetUsage().GetTotalTokens() != 12 {
-		t.Fatalf("compaction events = %v", evs)
-	}
-}
-
-func TestGRPCHealth(t *testing.T) {
-	_, hc := newTestServerWithHarness(t, echoHarness{}, Config{})
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	for _, svc := range []string{"", v1alpha1.AgentService_ServiceDesc.ServiceName} {
-		resp, err := hc.Check(ctx, &healthpb.HealthCheckRequest{Service: svc})
-		if err != nil || resp.GetStatus() != healthpb.HealthCheckResponse_SERVING {
-			t.Fatalf("health(%q) = %v, %v", svc, resp, err)
+	// Stream finishes cleanly with interaction.completed (cancelled).
+	var final *interactions.SSEInteraction
+	for {
+		ev, ka, err := sr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("drain: %v", err)
+		}
+		if !ka && ev.EventType == interactions.EventInteractionCompleted {
+			final = ev.Interaction
 		}
 	}
+	if final == nil || final.Status != interactions.StatusCancelled {
+		t.Fatalf("final = %+v", final)
+	}
+
+	// Cancelling again returns 409.
+	cResp, _ = doJSON(t, http.MethodPost, ts.URL+interactions.BasePath+"/"+id+"/cancel", nil)
+	if cResp.StatusCode != http.StatusConflict {
+		t.Fatalf("second cancel = %d, want 409", cResp.StatusCode)
+	}
 }
 
-type namedEchoHarness struct{ name string }
+func TestPermissionModeAndPersistence(t *testing.T) {
+	ts, _ := newTestServer(t, []harness.Harness{modeEchoHarness{}}, true, Config{PermissionMode: harness.PermissionBypass}, "")
+	resp, data := doJSON(t, http.MethodPost, ts.URL+interactions.BasePath, map[string]any{"input": "go"})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("bypass = %d %s", resp.StatusCode, data)
+	}
+	var ix interactions.Interaction
+	_ = json.Unmarshal(data, &ix)
+	if len(ix.Steps) != 1 || ix.Steps[0].Content[0].Text != "bypass" {
+		t.Fatalf("mode = %+v, want bypass", ix.Steps)
+	}
 
-func (h namedEchoHarness) Name() string            { return h.name }
-func (h namedEchoHarness) DisplayName() string     { return strings.ToUpper(h.name) }
-func (h namedEchoHarness) Binary() (string, error) { return "/bin/echo", nil }
-func (h namedEchoHarness) Run(ctx context.Context, req harness.Request, emit func(harness.Event)) (harness.Result, error) {
-	emit(harness.Event{Type: harness.EventText, Text: h.name + ":" + string(req.PermissionMode) + ":" + req.Prompt})
-	return harness.Result{NativeSessionID: h.name + "-1", Text: h.name + ":" + req.Prompt}, nil
-}
-func (h namedEchoHarness) Compact(context.Context, harness.Request, func(harness.Event)) (harness.Result, error) {
-	return harness.Result{}, nil
-}
-
-func TestAgentSelection(t *testing.T) {
+	// PermissionAsk is rejected at construction time.
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	reg := harness.NewRegistry(namedEchoHarness{"agy"}, namedEchoHarness{"claude"}, namedEchoHarness{"codex"})
-	mgr, err := session.NewManager(session.Config{WorkDir: t.TempDir(), Logger: log}, reg)
+	mgr, err := session.NewManager(session.Config{WorkDir: t.TempDir(), Logger: log}, harness.NewRegistry(echoHarness{}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(mgr, Config{Agent: "agy", Logger: log})
+	defer mgr.Shutdown()
+	if _, err := New(mgr, Config{Agent: "echo", PermissionMode: harness.PermissionAsk}); err == nil {
+		t.Fatal("expected error for PermissionAsk")
+	}
+
+	// Persistence across restart, including marking in_progress as failed.
+	dir := t.TempDir()
+	workDir := t.TempDir()
+	sessDir := filepath.Join(dir, "sessions")
+	ixDir := filepath.Join(dir, "interactions")
+	m1, err := session.NewManager(session.Config{WorkDir: workDir, SessionsDir: sessDir, Logger: log}, harness.NewRegistry(echoHarness{}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := v1alpha1.NewAgentServiceClient(serve(t, s, mgr))
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	created, err := client.CreateSession(ctx, &v1alpha1.CreateSessionRequest{Agent: "claude"})
+	s1, err := New(m1, Config{Agent: "echo", InteractionsDir: ixDir, Logger: log})
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := created.GetId()
-
-	// A duplicate create is rejected.
-	if _, err := client.CreateSession(ctx, &v1alpha1.CreateSessionRequest{SessionId: id}); status.Code(err) != codes.AlreadyExists {
-		t.Fatalf("duplicate create = %v, want AlreadyExists", err)
+	ts1 := httptest.NewServer(s1.Handler())
+	resp, data = doJSON(t, http.MethodPost, ts1.URL+interactions.BasePath, map[string]any{"input": "one"})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("create = %d %s", resp.StatusCode, data)
 	}
-
-	stream, err := client.StreamEvents(ctx, &v1alpha1.StreamEventsRequest{SessionId: id})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Send via gRPC stays on claude and supports per-turn permission_mode.
-	if _, err := client.Send(ctx, &v1alpha1.SendRequest{SessionId: id, Input: &v1alpha1.InputEvent{Text: "next"}}); err != nil {
-		t.Fatal(err)
-	}
-	evs := recvUntil(t, stream, isIdle)
-	if evs[2].GetOutput().GetText() != "claude:ask:next" {
-		t.Fatalf("output = %q, want claude:ask:next", evs[2].GetOutput().GetText())
-	}
-
-	if _, err := client.Send(ctx, &v1alpha1.SendRequest{
-		SessionId:      id,
-		Input:          &v1alpha1.InputEvent{Text: "edits"},
-		PermissionMode: v1alpha1.PermissionMode_PERMISSION_MODE_ACCEPT_EDITS,
+	var saved interactions.Interaction
+	_ = json.Unmarshal(data, &saved)
+	// Seed a crashed in_progress record.
+	crashedID := "550e8400-e29b-41d4-a716-446655440001"
+	if err := s1.store.save(&record{
+		SessionID:   "gone",
+		Head:        true,
+		Interaction: interactions.Interaction{ID: crashedID, Status: interactions.StatusInProgress},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	evs = recvUntil(t, stream, isIdle)
-	if !strings.HasPrefix(evs[2].GetOutput().GetText(), "claude:accept_edits:") {
-		t.Fatalf("output = %q, want claude:accept_edits prefix", evs[2].GetOutput().GetText())
+	ts1.Close()
+	m1.Shutdown()
+
+	m2, err := session.NewManager(session.Config{WorkDir: workDir, SessionsDir: sessDir, Logger: log}, harness.NewRegistry(echoHarness{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m2.Shutdown()
+	s2, err := New(m2, Config{Agent: "echo", InteractionsDir: ixDir, Logger: log})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts2 := httptest.NewServer(s2.Handler())
+	defer ts2.Close()
+
+	resp, data = doJSON(t, http.MethodGet, ts2.URL+interactions.BasePath+"/"+crashedID, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("get crashed = %d %s", resp.StatusCode, data)
+	}
+	var crashed interactions.Interaction
+	_ = json.Unmarshal(data, &crashed)
+	if crashed.Status != interactions.StatusFailed {
+		t.Fatalf("crashed status = %q, want failed", crashed.Status)
 	}
 
-	// CreateSession rejects unknown agents.
-	for name, agent := range map[string]string{
-		"blank":   " ",
-		"unknown": "gpt",
-	} {
-		if _, err := client.CreateSession(ctx, &v1alpha1.CreateSessionRequest{Agent: agent}); status.Code(err) != codes.InvalidArgument {
-			t.Errorf("CreateSession agent %s = %v, want InvalidArgument", name, err)
-		}
+	resp, data = doJSON(t, http.MethodPost, ts2.URL+interactions.BasePath, map[string]any{
+		"previous_interaction_id": saved.ID,
+		"input":                   "two",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("continue after restart = %d %s", resp.StatusCode, data)
 	}
 }

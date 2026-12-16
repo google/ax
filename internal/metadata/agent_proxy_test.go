@@ -16,50 +16,46 @@ package metadata
 
 import (
 	"context"
-	"net"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/google/ax/pkg/apis/v1alpha1"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
+	"github.com/google/ax/internal/interactions"
 )
 
-type stubAgentService struct {
-	v1alpha1.UnimplementedAgentServiceServer
-}
-
-func (stubAgentService) GetSession(_ context.Context, req *v1alpha1.GetSessionRequest) (*v1alpha1.Session, error) {
-	return &v1alpha1.Session{
-		Id:    req.GetSessionId(),
-		State: v1alpha1.SessionState_SESSION_STATE_IDLE,
-	}, nil
-}
-
-func (stubAgentService) StreamEvents(_ *v1alpha1.StreamEventsRequest, stream grpc.ServerStreamingServer[v1alpha1.Event]) error {
-	for i := int64(1); i <= 2; i++ {
-		if err := stream.Send(&v1alpha1.Event{
-			Seq:  i,
-			Type: &v1alpha1.Event_Output{Output: &v1alpha1.OutputEvent{Text: "hi"}},
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func TestServer_ProxiesAgentService(t *testing.T) {
-	lis, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	grpcSrv := grpc.NewServer()
-	v1alpha1.RegisterAgentServiceServer(grpcSrv, stubAgentService{})
-	go func() { _ = grpcSrv.Serve(lis) }()
-	defer grpcSrv.Stop()
+func TestServer_ProxiesInteractionsAPI(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET "+interactions.BasePath+"/{id}", func(w http.ResponseWriter, r *http.Request) {
+		interactions.WriteJSON(w, http.StatusOK, interactions.Interaction{
+			ID:     r.PathValue("id"),
+			Status: interactions.StatusCompleted,
+		})
+	})
+	mux.HandleFunc("POST "+interactions.BasePath, func(w http.ResponseWriter, _ *http.Request) {
+		sw := interactions.NewSSEWriter(w)
+		_ = sw.Event(interactions.SSEEvent{
+			EventType:   interactions.EventInteractionCreated,
+			EventID:     "1",
+			Interaction: &interactions.SSEInteraction{ID: "550e8400-e29b-41d4-a716-446655440000", Status: interactions.StatusInProgress},
+		})
+		_ = sw.Event(interactions.SSEEvent{
+			EventType: interactions.EventStepDelta,
+			EventID:   "2",
+			Index:     interactions.IntPtr(0),
+			Delta:     &interactions.Delta{Type: interactions.DeltaText, Text: "hi"},
+		})
+		_ = sw.Done()
+	})
+	upstream := httptest.NewServer(mux)
+	defer upstream.Close()
 
 	srv := NewServer(0, nil, nil, ServerOptions{
-		AgentServiceAddr: lis.Addr().String(),
+		AgentAddr: strings.TrimPrefix(upstream.URL, "http://"),
 	})
 	if err := srv.Start(); err != nil {
 		t.Fatal(err)
@@ -70,40 +66,53 @@ func TestServer_ProxiesAgentService(t *testing.T) {
 		_ = srv.Stop(ctx)
 	}()
 
-	conn, err := grpc.NewClient(srv.probeAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	base := "http://" + srv.probeAddr
+	resp, err := http.Get(base + interactions.BasePath + "/550e8400-e29b-41d4-a716-446655440000")
 	if err != nil {
+		t.Fatalf("GET through proxy: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET status = %d, want 200", resp.StatusCode)
+	}
+	var ix interactions.Interaction
+	if err := json.NewDecoder(resp.Body).Decode(&ix); err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	if ix.ID != "550e8400-e29b-41d4-a716-446655440000" {
+		t.Fatalf("id = %q", ix.ID)
+	}
 
-	client := v1alpha1.NewAgentServiceClient(conn)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	sess, err := client.GetSession(ctx, &v1alpha1.GetSessionRequest{SessionId: "550e8400-e29b-41d4-a716-446655440000"})
+	sresp, err := http.Post(base+interactions.BasePath, "application/json", strings.NewReader(`{"input":"hi","stream":true}`))
 	if err != nil {
-		t.Fatalf("GetSession through proxy: %v", err)
+		t.Fatalf("POST through proxy: %v", err)
 	}
-	if sess.GetId() != "550e8400-e29b-41d4-a716-446655440000" {
-		t.Fatalf("session id = %q, want 550e8400-e29b-41d4-a716-446655440000", sess.GetId())
-	}
-
-	stream, err := client.StreamEvents(ctx, &v1alpha1.StreamEventsRequest{SessionId: sess.GetId()})
-	if err != nil {
-		t.Fatalf("StreamEvents through proxy: %v", err)
-	}
+	defer sresp.Body.Close()
+	sr := interactions.NewSSEReader(sresp.Body)
 	var count int
 	for {
-		ev, err := stream.Recv()
-		if err != nil {
+		_, ka, err := sr.Next()
+		if errors.Is(err, io.EOF) {
 			break
 		}
-		count++
-		if ev.GetOutput().GetText() != "hi" {
-			t.Errorf("event %d output = %q, want hi", count, ev.GetOutput().GetText())
+		if err != nil {
+			t.Fatalf("SSE Next: %v", err)
+		}
+		if !ka {
+			count++
 		}
 	}
 	if count != 2 {
-		t.Errorf("received %d streamed events, want 2", count)
+		t.Fatalf("received %d streamed events, want 2", count)
+	}
+
+	// Prefix lookalike is not proxied.
+	other, err := http.Get(base + interactions.BasePath + "-extra")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = other.Body.Close()
+	if other.StatusCode != http.StatusNotFound {
+		t.Fatalf("lookalike status = %d, want 404", other.StatusCode)
 	}
 }

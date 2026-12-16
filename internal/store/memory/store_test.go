@@ -174,8 +174,8 @@ func TestSaveAndUpdateTask(t *testing.T) {
 	}
 }
 
-func TestSessions(t *testing.T) {
-	storetest.TestSessions(t, memory.NewStore())
+func TestInteractions(t *testing.T) {
+	storetest.TestInteractions(t, memory.NewStore())
 }
 
 func TestListTaskNamesByWorkspaceAndGateway(t *testing.T) {

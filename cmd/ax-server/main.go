@@ -34,7 +34,6 @@ import (
 	"github.com/google/ax/internal/store/postgres"
 	"github.com/google/ax/internal/substrate"
 	"github.com/google/ax/internal/telemetry"
-	"github.com/google/ax/pkg/apis/v1alpha1"
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/jackc/pgx/v5/pgconn"
 	"google.golang.org/grpc"
@@ -75,7 +74,7 @@ func main() {
 	flag.BoolVar(&substratePlaintext, "substrate-plaintext", false, "Use insecure plaintext gRPC connection to Substrate")
 	flag.StringVar(&routerURL, "router-url", "https://atenet-router.ate-system.svc.cluster.local:443", "Agent Substrate router (atenet-router) base URL, no trailing slash")
 	flag.StringVar(&runnerVolumeImage, "runner-volume-image", "", "Digest-pinned runner volume image (Dockerfile.runner-volume) to mount read-only into task containers and run the runner from (env: AX_RUNNER_VOLUME_IMAGE)")
-	flag.StringVar(&uniharnessImage, "uniharness-image", "", "Digest-pinned uniharness image (Dockerfile.uniharness) to run AgentService sessions in Tasks (env: AX_UNIHARNESS_IMAGE)")
+	flag.StringVar(&uniharnessImage, "uniharness-image", "", "Digest-pinned uniharness image (Dockerfile.uniharness) to run Interactions API conversations in Tasks (env: AX_UNIHARNESS_IMAGE)")
 	flag.Parse()
 
 	if envAddr := os.Getenv("ADDR"); envAddr != "" {
@@ -177,11 +176,10 @@ func main() {
 		RouterURL: routerURL,
 		RouterTLS: controller.RouterTLSConfig(),
 	})
-	defer agents.Close()
-	v1alpha1.RegisterAgentServiceServer(srv.GRPCServer(), agents)
+	agents.Register(srv.HTTPMux())
 	recoverCtx, recoverCancel := context.WithTimeout(context.Background(), time.Minute)
 	if err := agents.Recover(recoverCtx); err != nil {
-		slog.Warn("recovering uniharness sessions", "error", err)
+		slog.Warn("recovering uniharness interactions", "error", err)
 	}
 	recoverCancel()
 

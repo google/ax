@@ -13,8 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# End-to-end demo of AgentService backed by ax-uniharness running in a
-# per-session AX Task on a local Kind cluster.
+# End-to-end demo of the Interactions API backed by ax-uniharness running in a
+# per-conversation AX Task on a local Kind cluster.
 #
 # Usage:
 #   GEMINI_API_KEY=... ./hack/uniharness.sh

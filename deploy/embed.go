@@ -42,8 +42,8 @@ type ServerConfig struct {
 	// mounts into task containers.
 	RunnerVolumeImage string
 	// UniharnessImage is the optional digest-pinned uniharness image
-	// (Dockerfile.uniharness) ax-server uses to run AgentService sessions in
-	// per-session Tasks.
+	// (Dockerfile.uniharness) ax-server uses to run Interactions API
+	// conversations in per-conversation Tasks.
 	UniharnessImage string
 }
 

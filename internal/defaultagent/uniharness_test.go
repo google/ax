@@ -15,26 +15,35 @@
 package defaultagent
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
-	"net"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/google/ax/internal/interactions"
+	"github.com/google/ax/internal/lock"
 	"github.com/google/ax/internal/store"
 	"github.com/google/ax/internal/store/memory"
 	uharness "github.com/google/ax/internal/uniharness/harness"
 	userver "github.com/google/ax/internal/uniharness/server"
 	usession "github.com/google/ax/internal/uniharness/session"
 	"github.com/google/ax/pkg/apis/v1alpha1"
-	"google.golang.org/grpc"
+	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
+
+const testImage = "example.com/ax-uniharness@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 
 type fakeTaskLifecycle struct {
 	mu        sync.Mutex
@@ -44,6 +53,7 @@ type fakeTaskLifecycle struct {
 	resumed   map[string]int
 	suspended map[string]int
 	deleted   map[string]int
+	deleteErr error
 }
 
 func newFakeTaskLifecycle() *fakeTaskLifecycle {
@@ -98,8 +108,15 @@ func (f *fakeTaskLifecycle) SuspendTask(_ context.Context, req *v1alpha1.Suspend
 func (f *fakeTaskLifecycle) DeleteTask(_ context.Context, req *v1alpha1.DeleteTaskRequest) (*emptypb.Empty, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.deleteErr != nil {
+		return nil, f.deleteErr
+	}
 	key := req.GetAtespace() + "/" + req.GetName()
+	if f.tasks[key] == nil {
+		return nil, status.Error(codes.NotFound, "task not found")
+	}
 	delete(f.tasks, key)
+	delete(f.states, key)
 	f.deleted[key]++
 	return &emptypb.Empty{}, nil
 }
@@ -107,10 +124,9 @@ func (f *fakeTaskLifecycle) DeleteTask(_ context.Context, req *v1alpha1.DeleteTa
 func (f *fakeTaskLifecycle) GetGateway(_ context.Context, req *v1alpha1.GetGatewayRequest) (*v1alpha1.Gateway, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	key := req.GetAtespace() + "/" + req.GetName()
-	gw, ok := f.gateways[key]
-	if !ok {
-		return nil, status.Errorf(codes.NotFound, "gateway %s not found", key)
+	gw := f.gateways[req.GetAtespace()+"/"+req.GetName()]
+	if gw == nil {
+		return nil, status.Error(codes.NotFound, "gateway not found")
 	}
 	return gw, nil
 }
@@ -120,524 +136,677 @@ func (f *fakeTaskLifecycle) CreateGateway(_ context.Context, req *v1alpha1.Creat
 	defer f.mu.Unlock()
 	gw := req.GetGateway()
 	key := gw.GetMetadata().GetAtespace() + "/" + gw.GetMetadata().GetName()
+	if f.gateways[key] != nil {
+		return nil, status.Error(codes.AlreadyExists, "exists")
+	}
 	f.gateways[key] = gw
 	return gw, nil
 }
 
-type stubHarness struct{}
+type fakeHarness struct {
+	name    string
+	started chan struct{}
+	release chan struct{}
+}
 
-func (stubHarness) Name() string            { return "stub" }
-func (stubHarness) DisplayName() string     { return "Stub" }
-func (stubHarness) Binary() (string, error) { return "/bin/true", nil }
-func (stubHarness) Run(ctx context.Context, req uharness.Request, emit func(uharness.Event)) (uharness.Result, error) {
+func (h *fakeHarness) Name() string            { return h.name }
+func (h *fakeHarness) DisplayName() string     { return h.name }
+func (h *fakeHarness) Binary() (string, error) { return "/bin/echo", nil }
+func (h *fakeHarness) Run(ctx context.Context, req uharness.Request, emit func(uharness.Event)) (uharness.Result, error) {
 	if req.Prompt == "block" {
-		<-ctx.Done()
-		return uharness.Result{}, ctx.Err()
+		emit(uharness.Event{Type: uharness.EventText, Text: "started"})
+		if h.started != nil {
+			select {
+			case h.started <- struct{}{}:
+			default:
+			}
+		}
+		select {
+		case <-h.release:
+			return uharness.Result{NativeSessionID: "n1", Text: "done"}, nil
+		case <-ctx.Done():
+			return uharness.Result{}, ctx.Err()
+		}
 	}
-	out := "echo:" + req.Prompt
-	if req.Model != "" {
-		out += ":" + req.Model
+	if req.Prompt == "fail" {
+		return uharness.Result{IsError: true, Text: "bad model"}, nil
 	}
+	out := h.name + ":" + req.Model + ":" + string(req.PermissionMode) + ":" + req.Prompt
+	emit(uharness.Event{Type: uharness.EventSession, NativeID: "n1"})
 	emit(uharness.Event{Type: uharness.EventText, Text: out})
-	return uharness.Result{NativeSessionID: "stub-cli-session", Text: out}, nil
+	return uharness.Result{
+		NativeSessionID: "n1",
+		Text:            out,
+		Usage:           &uharness.Usage{InputTokens: 2, OutputTokens: 3, TotalTokens: 5},
+	}, nil
 }
-func (stubHarness) Compact(ctx context.Context, req uharness.Request, _ func(uharness.Event)) (uharness.Result, error) {
-	if req.Model == "blocking-compact" {
-		<-ctx.Done()
-		return uharness.Result{}, ctx.Err()
-	}
-	return uharness.Result{NativeSessionID: "stub-cli-session"}, nil
+func (h *fakeHarness) Compact(context.Context, uharness.Request, func(uharness.Event)) (uharness.Result, error) {
+	return uharness.Result{}, nil
 }
 
-func startTestUniharness(t *testing.T) string {
+type testEnv struct {
+	store   *memory.MemoryStore
+	locker  *lock.MemoryLocker
+	tasks   *fakeTaskLifecycle
+	srv     *UniharnessServer
+	api     *httptest.Server
+	router  *httptest.Server
+	harness *fakeHarness
+	actors  atomic.Value
+}
+
+func newTestEnv(t *testing.T, wrapRouter func(http.Handler) http.Handler) *testEnv {
 	t.Helper()
-	reg := uharness.NewRegistry(stubHarness{})
-	mgr, err := usession.NewManager(usession.Config{WorkDir: t.TempDir()}, reg)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	agy := &fakeHarness{name: "agy", started: make(chan struct{}, 4), release: make(chan struct{})}
+	claude := &fakeHarness{name: "claude"}
+	codex := &fakeHarness{name: "codex"}
+	mgr, err := usession.NewManager(usession.Config{
+		WorkDir:     t.TempDir(),
+		AllowBypass: true,
+		Logger:      log,
+	}, uharness.NewRegistry(agy, claude, codex))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(mgr.Shutdown)
-	api, err := userver.New(mgr, userver.Config{Agent: "stub"})
+	us, err := userver.New(mgr, userver.Config{
+		Agent:          "agy",
+		PermissionMode: uharness.PermissionBypass,
+		Logger:         log,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	lis, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+
+	env := &testEnv{
+		store:   memory.NewStore(),
+		locker:  lock.NewMemoryLocker(),
+		tasks:   newFakeTaskLifecycle(),
+		harness: agy,
 	}
-	go func() { _ = api.GRPCServer().Serve(lis) }()
-	t.Cleanup(api.GRPCServer().Stop)
-	return lis.Addr().String()
+	var rh http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		env.actors.Store(r.Header.Get("ate-target-actor"))
+		us.Handler().ServeHTTP(w, r)
+	})
+	if wrapRouter != nil {
+		rh = wrapRouter(rh)
+	}
+	env.router = httptest.NewServer(rh)
+	t.Cleanup(env.router.Close)
+
+	env.srv = NewUniharnessServer(env.store, env.tasks, UniharnessOptions{
+		Locker:         env.locker,
+		Image:          testImage,
+		RouterURL:      env.router.URL,
+		StartupTimeout: 2 * time.Second,
+		LockTimeout:    100 * time.Millisecond,
+	})
+	env.api = httptest.NewServer(env.srv.Handler())
+	t.Cleanup(env.api.Close)
+	return env
 }
 
-func newTestServer(t *testing.T) (*UniharnessServer, *fakeTaskLifecycle) {
+func doReq(t *testing.T, method, url string, body any) (int, []byte) {
 	t.Helper()
-	addr := startTestUniharness(t)
-	st := memory.NewStore()
-	tasks := newFakeTaskLifecycle()
-	srv := NewUniharnessServer(st, tasks, UniharnessOptions{
-		Image:        "localhost:5001/uniharness@sha256:0000000000000000000000000000000000000000000000000000000000000000",
-		PollInterval: 20 * time.Millisecond,
-		DialActor: func(_ context.Context, _, _ string) (v1alpha1.AgentServiceClient, func(), error) {
-			conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
-			if err != nil {
-				return nil, nil, err
+	var r io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r = bytes.NewReader(b)
+	}
+	req, err := http.NewRequest(method, url, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, data
+}
+
+func TestLifecycleMultiTurnAndDelete(t *testing.T) {
+	var failProbes atomic.Int32
+	failProbes.Store(2)
+	var posts atomic.Int32
+	env := newTestEnv(t, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet && failProbes.Add(-1) >= 0 {
+				w.WriteHeader(http.StatusBadGateway)
+				return
 			}
-			return v1alpha1.NewAgentServiceClient(conn), func() { _ = conn.Close() }, nil
+			if r.Method == http.MethodPost {
+				posts.Add(1)
+			}
+			next.ServeHTTP(w, r)
+		})
+	})
+
+	// Turn 1 (unary, default agent/gateway/resources).
+	code, data := doReq(t, http.MethodPost, env.api.URL+interactions.BasePath, map[string]any{
+		"input":        "hello",
+		"agent_config": map[string]any{"type": "antigravity", "model": "m1"},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("turn 1 = %d %s", code, data)
+	}
+	if posts.Load() != 1 {
+		t.Fatalf("expected 1 POST after readiness retries, got %d", posts.Load())
+	}
+	var ix1 interactions.Interaction
+	_ = json.Unmarshal(data, &ix1)
+	if ix1.Status != interactions.StatusCompleted || ix1.Steps[0].Content[0].Text != "agy:m1:bypass:hello" {
+		t.Fatalf("ix1 = %+v", ix1)
+	}
+	if len(ix1.Input) != 0 {
+		t.Fatalf("expected input omitted on POST, got %s", ix1.Input)
+	}
+
+	// Verify backing Task, default Gateway, -allow-bypass, default limits, and suspension.
+	rec1, err := env.store.GetInteraction(t.Context(), "default", ix1.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskKey := "default/" + SessionTaskName(rec1.SessionID)
+	if got := env.actors.Load(); got != taskKey {
+		t.Fatalf("ate-target-actor = %v, want %s", got, taskKey)
+	}
+	env.tasks.mu.Lock()
+	task := env.tasks.tasks[taskKey]
+	st := env.tasks.states[taskKey]
+	gw := env.tasks.gateways["default/uniharness-gemini"]
+	env.tasks.mu.Unlock()
+	if task == nil || gw == nil || st != v1alpha1.TaskState_TASK_STATE_SUSPENDED {
+		t.Fatalf("task=%v gw=%v state=%v", task != nil, gw != nil, st)
+	}
+	if !slices.Contains(task.Spec.Commands, "-allow-bypass") {
+		t.Fatalf("commands missing -allow-bypass: %v", task.Spec.Commands)
+	}
+	if lim := task.Spec.Profile.Resources.Limits; lim.Cpu != "2" || lim.Memory != "4Gi" {
+		t.Fatalf("default limits = %+v", lim)
+	}
+
+	// GET with include_input=true.
+	code, data = doReq(t, http.MethodGet, env.api.URL+interactions.BasePath+"/"+ix1.ID+"?include_input=true", nil)
+	if code != http.StatusOK {
+		t.Fatalf("get = %d %s", code, data)
+	}
+	var got interactions.Interaction
+	_ = json.Unmarshal(data, &got)
+	if string(got.Input) != `"hello"` {
+		t.Fatalf("input = %s", got.Input)
+	}
+
+	// Turn 2 (streaming) reuses the same Task and inherits model.
+	sresp, err := http.Post(env.api.URL+interactions.BasePath, "application/json",
+		bytes.NewBufferString(`{"previous_interaction_id":"`+ix1.ID+`","input":"again","stream":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sresp.Body.Close()
+	if sresp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(sresp.Body)
+		t.Fatalf("turn 2 = %d %s", sresp.StatusCode, b)
+	}
+	sr := interactions.NewSSEReader(sresp.Body)
+	var ix2ID string
+	var completed *interactions.SSEInteraction
+	for {
+		ev, ka, err := sr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("SSE: %v", err)
+		}
+		if ka {
+			continue
+		}
+		if ev.EventType == interactions.EventInteractionCreated {
+			ix2ID = ev.Interaction.ID
+		}
+		if ev.EventType == interactions.EventInteractionCompleted {
+			completed = ev.Interaction
+		}
+	}
+	if completed == nil || completed.Status != interactions.StatusCompleted || completed.Steps[0].Content[0].Text != "agy:m1:bypass:again" {
+		t.Fatalf("completed = %+v", completed)
+	}
+	env.tasks.mu.Lock()
+	if len(env.tasks.tasks) != 1 || env.tasks.resumed[taskKey] != 2 || env.tasks.suspended[taskKey] != 2 {
+		t.Fatalf("tasks=%d resumed=%d suspended=%d", len(env.tasks.tasks), env.tasks.resumed[taskKey], env.tasks.suspended[taskKey])
+	}
+	env.tasks.mu.Unlock()
+
+	// Branching from ix1 fails with 409; changing agent/model/gateway/resources on ix2 fails with 400.
+	if code, _ := doReq(t, http.MethodPost, env.api.URL+interactions.BasePath, map[string]any{
+		"previous_interaction_id": ix1.ID, "input": "fork",
+	}); code != http.StatusConflict {
+		t.Fatalf("branch = %d, want 409", code)
+	}
+	for _, bad := range []map[string]any{
+		{"previous_interaction_id": ix2ID, "agent": "claude", "input": "x"},
+		{"previous_interaction_id": ix2ID, "agent_config": map[string]any{"type": "dynamic", "model": "m2"}, "input": "x"},
+		{"previous_interaction_id": ix2ID, "agent_config": map[string]any{"type": "dynamic", "gateway": map[string]any{"name": "other"}}, "input": "x"},
+		{"previous_interaction_id": ix2ID, "agent_config": map[string]any{"type": "dynamic", "resources": map[string]any{"limits": map[string]any{"cpu": "4"}}}, "input": "x"},
+	} {
+		if code, body := doReq(t, http.MethodPost, env.api.URL+interactions.BasePath, bad); code != http.StatusBadRequest {
+			t.Fatalf("bad follow-up %v = %d (%s), want 400", bad, code, body)
+		}
+	}
+
+	// Deleting ix1 keeps the Task because ix2 still references it.
+	if code, _ := doReq(t, http.MethodDelete, env.api.URL+interactions.BasePath+"/"+ix1.ID, nil); code != http.StatusOK {
+		t.Fatalf("delete ix1 = %d", code)
+	}
+	env.tasks.mu.Lock()
+	if len(env.tasks.tasks) != 1 {
+		t.Fatalf("expected task kept after deleting ix1, got %d", len(env.tasks.tasks))
+	}
+	// If DeleteTask fails on the last interaction, the row stays for retry.
+	env.tasks.deleteErr = status.Error(codes.Unavailable, "substrate down")
+	env.tasks.mu.Unlock()
+
+	if code, _ := doReq(t, http.MethodDelete, env.api.URL+interactions.BasePath+"/"+ix2ID, nil); code != http.StatusServiceUnavailable {
+		t.Fatalf("delete ix2 with failing DeleteTask = %d, want 503", code)
+	}
+	if _, err := env.store.GetInteraction(t.Context(), "default", ix2ID); err != nil {
+		t.Fatalf("ix2 should remain after failed DeleteTask: %v", err)
+	}
+
+	env.tasks.mu.Lock()
+	env.tasks.deleteErr = nil
+	env.tasks.mu.Unlock()
+	if code, _ := doReq(t, http.MethodDelete, env.api.URL+interactions.BasePath+"/"+ix2ID, nil); code != http.StatusOK {
+		t.Fatalf("retry delete ix2 = %d, want 200", code)
+	}
+	env.tasks.mu.Lock()
+	if len(env.tasks.tasks) != 0 {
+		t.Fatalf("expected task deleted, got %d", len(env.tasks.tasks))
+	}
+	env.tasks.mu.Unlock()
+}
+
+func TestEphemeralAndValidation(t *testing.T) {
+	env := newTestEnv(t, nil)
+
+	// store=false deletes Task immediately and stores nothing.
+	code, data := doReq(t, http.MethodPost, env.api.URL+interactions.BasePath, map[string]any{
+		"agent": "claude",
+		"input": "hi",
+		"store": false,
+		"agent_config": map[string]any{
+			"type":      "dynamic",
+			"gateway":   map[string]any{"name": "custom-gw"},
+			"resources": map[string]any{"limits": map[string]any{"cpu": "1", "memory": "1Gi"}},
 		},
 	})
-	t.Cleanup(srv.Close)
-	return srv, tasks
+	if code != http.StatusOK {
+		t.Fatalf("store=false = %d %s", code, data)
+	}
+	var ix interactions.Interaction
+	_ = json.Unmarshal(data, &ix)
+	env.tasks.mu.Lock()
+	remaining := len(env.tasks.tasks)
+	gws := len(env.tasks.gateways)
+	env.tasks.mu.Unlock()
+	if remaining != 0 || gws != 0 {
+		t.Fatalf("remaining tasks=%d default gateways=%d, want 0/0", remaining, gws)
+	}
+	if code, _ := doReq(t, http.MethodGet, env.api.URL+interactions.BasePath+"/"+ix.ID, nil); code != http.StatusNotFound {
+		t.Fatalf("get ephemeral = %d, want 404", code)
+	}
+
+	// background=true, bad config, and missing image are rejected with 400.
+	for _, body := range []map[string]any{
+		{"input": "hi", "background": true},
+		{"input": "hi", "agent": "unknown"},
+		{"input": "hi", "agent": "claude", "agent_config": map[string]any{"type": "antigravity", "model": "m"}},
+		{"input": "hi", "agent_config": map[string]any{"type": "dynamic", "model": "--bad"}},
+		{"input": "hi", "agent_config": map[string]any{"type": "dynamic", "gateway": map[string]any{"name": "INVALID_NAME"}}},
+		{"input": "hi", "agent_config": map[string]any{"type": "dynamic", "resources": map[string]any{"limits": map[string]any{"cpu": "not-a-qty"}}}},
+	} {
+		if code, resp := doReq(t, http.MethodPost, env.api.URL+interactions.BasePath, body); code != http.StatusBadRequest {
+			t.Fatalf("body %v = %d (%s), want 400", body, code, resp)
+		}
+	}
+
+	noImg := httptest.NewServer(NewUniharnessServer(env.store, env.tasks, UniharnessOptions{RouterURL: env.router.URL}).Handler())
+	defer noImg.Close()
+	if code, _ := doReq(t, http.MethodPost, noImg.URL+interactions.BasePath, map[string]any{"input": "hi"}); code != http.StatusBadRequest {
+		t.Fatalf("missing image = %d, want 400", code)
+	}
 }
 
-func TestUniharnessServer_Lifecycle(t *testing.T) {
-	srv, tasks := newTestServer(t)
+func TestCancelAndConcurrentConflict(t *testing.T) {
+	env := newTestEnv(t, nil)
 
-	ctx := context.Background()
-	sess, err := srv.CreateSession(ctx, &v1alpha1.CreateSessionRequest{
-		Gateway: &v1alpha1.GatewayRef{Name: "custom-gw"},
-	})
+	resp, err := http.Post(env.api.URL+interactions.BasePath, "application/json",
+		bytes.NewBufferString(`{"input":"block","stream":true}`))
 	if err != nil {
-		t.Fatalf("CreateSession: %v", err)
+		t.Fatal(err)
 	}
-	taskKey := "default/" + SessionTaskName(sess.GetId())
-	if tasks.tasks[taskKey] == nil {
-		t.Fatalf("expected Task %s to be created", taskKey)
+	defer resp.Body.Close()
+
+	sr := interactions.NewSSEReader(resp.Body)
+	ev, _, err := sr.Next()
+	if err != nil || ev.EventType != interactions.EventInteractionCreated {
+		t.Fatalf("created = %+v, %v", ev, err)
 	}
-	if got := tasks.tasks[taskKey].GetSpec().GetGateway().GetName(); got != "custom-gw" {
-		t.Fatalf("task gateway = %q, want custom-gw", got)
+	id := ev.Interaction.ID
+	<-env.harness.started
+
+	if code, _ := doReq(t, http.MethodPost, env.api.URL+interactions.BasePath, map[string]any{
+		"previous_interaction_id": id, "input": "concurrent",
+	}); code != http.StatusConflict {
+		t.Fatalf("concurrent = %d, want 409", code)
 	}
-	if tasks.gateways["default/"+supportedAgents[defaultAgentName].gatewayName] != nil {
-		t.Fatalf("did not expect default gateway to be created when CreateSession specifies gateway")
-	}
-	if tasks.resumed[taskKey] != 0 {
-		t.Fatalf("CreateSession should not resume Task yet, resumed=%d", tasks.resumed[taskKey])
+	if code, _ := doReq(t, http.MethodDelete, env.api.URL+interactions.BasePath+"/"+id, nil); code != http.StatusConflict {
+		t.Fatalf("delete in_progress = %d, want 409", code)
 	}
 
-	// First Send resumes the Task, persists events, and suspends once idle.
-	if _, err := srv.Send(ctx, &v1alpha1.SendRequest{
-		SessionId: sess.GetId(),
-		Input:     &v1alpha1.InputEvent{Text: "hello"},
-	}); err != nil {
-		t.Fatalf("Send 1: %v", err)
+	code, data := doReq(t, http.MethodPost, env.api.URL+interactions.BasePath+"/"+id+"/cancel", nil)
+	if code != http.StatusOK {
+		t.Fatalf("cancel = %d %s", code, data)
 	}
-	events := idleEvents(t, srv, sess.Id)
-	var sawOutput bool
-	for _, ev := range events {
-		if ev.GetOutput().GetText() == "echo:hello" {
-			sawOutput = true
+	var final *interactions.SSEInteraction
+	for {
+		ev, ka, err := sr.Next()
+		if errors.Is(err, io.EOF) {
+			break
 		}
-	}
-	if !sawOutput {
-		t.Fatalf("expected persisted output event echo:hello, got %v", events)
-	}
-
-	// Second Send resumes the suspended Task again.
-	if _, err := srv.Send(ctx, &v1alpha1.SendRequest{
-		SessionId: sess.GetId(),
-		Input:     &v1alpha1.InputEvent{Text: "again"},
-	}); err != nil {
-		t.Fatalf("Send 2: %v", err)
-	}
-	if tasks.resumed[taskKey] != 2 {
-		t.Errorf("resumed = %d, want 2", tasks.resumed[taskKey])
-	}
-	idleEvents(t, srv, sess.Id)
-	if tasks.suspended[taskKey] != 2 {
-		t.Fatalf("suspended = %d, want 2", tasks.suspended[taskKey])
-	}
-
-	// DeleteSession deletes the backing Task and removes the session.
-	if _, err := srv.DeleteSession(ctx, &v1alpha1.DeleteSessionRequest{SessionId: sess.GetId()}); err != nil {
-		t.Fatalf("DeleteSession: %v", err)
-	}
-	if tasks.deleted[taskKey] != 1 {
-		t.Errorf("deleted = %d, want 1", tasks.deleted[taskKey])
-	}
-	if tasks.tasks[taskKey] != nil {
-		t.Errorf("expected task %s to be deleted", taskKey)
-	}
-	if _, err := srv.GetSession(ctx, &v1alpha1.GetSessionRequest{SessionId: sess.GetId()}); status.Code(err) != codes.NotFound {
-		t.Errorf("GetSession after delete = %v, want NotFound", err)
-	}
-}
-
-func TestUniharnessServer_Agents(t *testing.T) {
-	st := memory.NewStore()
-	tasks := newFakeTaskLifecycle()
-	srv := NewUniharnessServer(st, tasks, UniharnessOptions{
-		Image: "localhost:5001/uniharness@sha256:0000000000000000000000000000000000000000000000000000000000000000",
-	})
-	defer srv.Close()
-
-	ctx := context.Background()
-	cases := []struct {
-		reqAgent    string
-		wantAgent   string
-		wantEnv     string
-		wantGateway string
-	}{
-		{reqAgent: "", wantAgent: "agy", wantEnv: "GEMINI_API_KEY", wantGateway: "uniharness-gemini"},
-		{reqAgent: "agy", wantAgent: "agy", wantEnv: "GEMINI_API_KEY", wantGateway: "uniharness-gemini"},
-		{reqAgent: "claude", wantAgent: "claude", wantEnv: "ANTHROPIC_API_KEY", wantGateway: "uniharness-anthropic"},
-		{reqAgent: "codex", wantAgent: "codex", wantEnv: "OPENAI_API_KEY", wantGateway: "uniharness-openai"},
-	}
-	for _, tc := range cases {
-		sess, err := srv.CreateSession(ctx, &v1alpha1.CreateSessionRequest{Agent: tc.reqAgent})
 		if err != nil {
-			t.Fatalf("CreateSession(agent=%q): %v", tc.reqAgent, err)
+			t.Fatalf("drain: %v", err)
 		}
-		taskKey := "default/" + SessionTaskName(sess.GetId())
-		task := tasks.tasks[taskKey]
-		if task == nil {
-			t.Fatalf("agent=%q: task not created", tc.reqAgent)
-		}
-		if got := task.GetSpec().GetGateway().GetName(); got != tc.wantGateway {
-			t.Errorf("agent=%q: gateway = %q, want %q", tc.reqAgent, got, tc.wantGateway)
-		}
-		if len(task.GetSpec().GetEnv()) != 1 || task.GetSpec().GetEnv()[0].GetName() != tc.wantEnv {
-			t.Errorf("agent=%q: env = %v, want %s", tc.reqAgent, task.GetSpec().GetEnv(), tc.wantEnv)
-		}
-		var sawAgentFlag bool
-		cmds := task.GetSpec().GetCommands()
-		for i := 0; i+1 < len(cmds); i++ {
-			if cmds[i] == "-agent" && cmds[i+1] == tc.wantAgent {
-				sawAgentFlag = true
-			}
-		}
-		if !sawAgentFlag {
-			t.Errorf("agent=%q: commands %v missing -agent %s", tc.reqAgent, cmds, tc.wantAgent)
+		if !ka && ev.EventType == interactions.EventInteractionCompleted {
+			final = ev.Interaction
 		}
 	}
-
-	if _, err := srv.CreateSession(ctx, &v1alpha1.CreateSessionRequest{Agent: "unknown"}); status.Code(err) != codes.InvalidArgument {
-		t.Errorf("CreateSession(agent=unknown) = %v, want InvalidArgument", err)
+	if final == nil || final.Status != interactions.StatusCancelled {
+		t.Fatalf("final = %+v", final)
 	}
 }
 
-func waitFor(t *testing.T, timeout time.Duration, cond func() bool, what string) {
-	t.Helper()
-	deadline := time.Now().Add(timeout)
+func TestUnaryClientDisconnectCleansUp(t *testing.T) {
+	env := newTestEnv(t, nil)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, env.api.URL+interactions.BasePath,
+		bytes.NewBufferString(`{"input":"block"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		resp, err := http.DefaultClient.Do(req)
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+	}()
+	<-env.harness.started
+	cancel()
+	<-done
+
+	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if cond() {
+		env.tasks.mu.Lock()
+		n := len(env.tasks.tasks)
+		env.tasks.mu.Unlock()
+		if n == 0 {
 			return
 		}
-		time.Sleep(15 * time.Millisecond)
+		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("timed out waiting for %s", what)
+	t.Fatal("expected backing Task deleted after unary client disconnect")
 }
 
-func testSession(t *testing.T, srv *UniharnessServer, req *v1alpha1.CreateSessionRequest) string {
-	t.Helper()
-	sess, err := srv.CreateSession(t.Context(), req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return sess.Id
-}
-
-func sendInput(t *testing.T, srv *UniharnessServer, id, text string) {
-	t.Helper()
-	if _, err := srv.Send(t.Context(), &v1alpha1.SendRequest{SessionId: id, Input: &v1alpha1.InputEvent{Text: text}}); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func idleEvents(t *testing.T, srv *UniharnessServer, id string) []*v1alpha1.Event {
-	t.Helper()
-	waitFor(t, 5*time.Second, func() bool {
-		rec, err := srv.store.GetSession(t.Context(), "default", id)
-		return err == nil && rec.Session.State == v1alpha1.SessionState_SESSION_STATE_IDLE
-	}, "session to become idle")
-	events, err := srv.store.ListSessionEvents(t.Context(), "default", id, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return events
-}
-
-func TestSessionOptions(t *testing.T) {
-	srv, tasks := newTestServer(t)
-	for _, req := range []*v1alpha1.CreateSessionRequest{
-		{Atespace: "other"}, {Atespace: "other", Gateway: &v1alpha1.GatewayRef{Name: "custom"}},
-		{Model: "--invalid"}, {Model: "bad id"},
-		{Resources: &v1alpha1.ResourcesSpec{Limits: &v1alpha1.ResourceList{Cpu: "-1"}}},
-		{Resources: &v1alpha1.ResourcesSpec{Limits: &v1alpha1.ResourceList{Memory: "0"}}},
-	} {
-		if _, err := srv.CreateSession(t.Context(), req); status.Code(err) != codes.InvalidArgument {
-			t.Errorf("CreateSession(%v): %v", req, err)
-		}
-	}
-	if len(tasks.tasks)+len(tasks.gateways) != 0 {
-		t.Fatal("invalid requests created resources")
-	}
-	for _, tc := range []struct{ cpu, mem, wantCPU, wantMem string }{
-		{"", "", "2", "4Gi"}, {"500m", "", "500m", "4Gi"}, {"", "8Gi", "2", "8Gi"}, {"1", "2Gi", "1", "2Gi"},
-	} {
-		req := &v1alpha1.CreateSessionRequest{Model: "test-model"}
-		if tc.cpu != "" || tc.mem != "" {
-			req.Resources = &v1alpha1.ResourcesSpec{Limits: &v1alpha1.ResourceList{Cpu: tc.cpu, Memory: tc.mem}}
-		}
-		id := testSession(t, srv, req)
-		limits := tasks.tasks["default/"+SessionTaskName(id)].Spec.Profile.GetResources().GetLimits()
-		if limits.GetCpu() != tc.wantCPU || limits.GetMemory() != tc.wantMem {
-			t.Fatalf("limits=%v, want %s/%s", limits, tc.wantCPU, tc.wantMem)
-		}
-		sendInput(t, srv, id, "check")
-		events := idleEvents(t, srv, id)
-		if len(events) != 4 || events[2].GetOutput().GetText() != "echo:check:test-model" {
-			t.Fatalf("model not forwarded: %v", events)
-		}
-	}
-}
-
-func TestCompactThenSend(t *testing.T) {
-	srv, tasks := newTestServer(t)
-	id := testSession(t, srv, &v1alpha1.CreateSessionRequest{})
-	sendInput(t, srv, id, "first")
-	idleEvents(t, srv, id)
-	if _, err := srv.CompactSession(t.Context(), &v1alpha1.CompactSessionRequest{SessionId: id}); err != nil {
-		t.Fatal(err)
-	}
-	sendInput(t, srv, id, "second")
-	events := idleEvents(t, srv, id)
-	if len(events) != 10 || !events[4].GetState().GetCompaction() || !events[5].GetState().GetCompaction() || events[8].GetOutput().GetText() != "echo:second" {
-		t.Fatalf("events: %v", events)
-	}
-	if got := tasks.suspended["default/"+SessionTaskName(id)]; got != 3 {
-		t.Fatalf("suspends=%d, want 3", got)
-	}
-}
-
-func TestBusyCompaction(t *testing.T) {
-	srv, tasks := newTestServer(t)
-	id := testSession(t, srv, &v1alpha1.CreateSessionRequest{})
-	sendInput(t, srv, id, "block")
-	if _, err := srv.CompactSession(t.Context(), &v1alpha1.CompactSessionRequest{SessionId: id}); status.Code(err) != codes.FailedPrecondition {
-		t.Fatalf("compact: %v", err)
-	}
-	key := "default/" + SessionTaskName(id)
-	if tasks.resumed[key] != 1 || tasks.suspended[key] != 0 {
-		t.Fatal("compaction touched the active task")
-	}
-	if _, err := srv.Cancel(t.Context(), &v1alpha1.CancelRequest{SessionId: id}); err != nil {
-		t.Fatal(err)
-	}
-	idleEvents(t, srv, id)
-}
-
-type resetClient struct {
-	v1alpha1.AgentServiceClient
-	reset func() error
-}
-type resetStream struct {
-	grpc.ServerStreamingClient[v1alpha1.Event]
-	reset    func() error
-	received bool
-}
-
-func (c resetClient) StreamEvents(ctx context.Context, req *v1alpha1.StreamEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[v1alpha1.Event], error) {
-	stream, err := c.AgentServiceClient.StreamEvents(ctx, req, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return &resetStream{ServerStreamingClient: stream, reset: c.reset}, nil
-}
-
-func (s *resetStream) Recv() (*v1alpha1.Event, error) {
-	if s.received {
-		if err := s.reset(); err != nil {
-			return nil, err
-		}
-	}
-	s.received = true
-	return s.ServerStreamingClient.Recv()
-}
-
-func resetOnce(srv *UniharnessServer, reset func() error) {
-	dial := srv.dial
-	var broken atomic.Bool
-	srv.dial = func(ctx context.Context, space, name string) (v1alpha1.AgentServiceClient, func(), error) {
-		client, closeFn, err := dial(ctx, space, name)
-		return resetClient{client, func() error {
-			if broken.CompareAndSwap(false, true) {
-				return reset()
+func TestInterruptedStreamAndRestore(t *testing.T) {
+	// Simulate a sandbox whose first stream drops after sending "started"
+	// (while the task is externally suspended), and whose memory snapshot
+	// still shows turn 1 in_progress until cancelled on resume.
+	id1 := uuid.NewString()
+	id2 := uuid.NewString()
+	var (
+		mu        sync.Mutex
+		cancelled bool
+		turn      int
+	)
+	tasks := newFakeTaskLifecycle()
+	st := memory.NewStore()
+	router := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == interactions.BasePath+"/"+probeUUID:
+			interactions.WriteError(w, http.StatusNotFound, "not_found", "not found")
+		case r.Method == http.MethodGet && r.URL.Path == interactions.BasePath+"/"+id1:
+			status := interactions.StatusInProgress
+			if cancelled {
+				status = interactions.StatusCancelled
 			}
-			return nil
-		}}, closeFn, err
-	}
-}
-
-func TestStreamReconnect(t *testing.T) {
-	for _, err := range []error{io.EOF, status.Error(codes.Unavailable, "reset")} {
-		t.Run(err.Error(), func(t *testing.T) {
-			srv, _ := newTestServer(t)
-			resetOnce(srv, func() error { return err })
-			id := testSession(t, srv, &v1alpha1.CreateSessionRequest{})
-			sendInput(t, srv, id, "first")
-			events := idleEvents(t, srv, id)
-			if len(events) != 4 || events[2].GetOutput().GetText() != "echo:first" {
-				t.Fatalf("events after reset: %v", events)
+			interactions.WriteJSON(w, http.StatusOK, interactions.Interaction{ID: id1, Status: status})
+		case r.Method == http.MethodPost && r.URL.Path == interactions.BasePath+"/"+id1+"/cancel":
+			cancelled = true
+			interactions.WriteJSON(w, http.StatusOK, interactions.Interaction{ID: id1, Status: interactions.StatusCancelled})
+		case r.Method == http.MethodPost && r.URL.Path == interactions.BasePath:
+			turn++
+			sw := interactions.NewSSEWriter(w)
+			if turn == 1 {
+				_ = sw.Event(interactions.SSEEvent{
+					EventType:   interactions.EventInteractionCreated,
+					EventID:     "1",
+					Interaction: &interactions.SSEInteraction{ID: id1, Status: interactions.StatusInProgress},
+				})
+				_ = sw.Event(interactions.SSEEvent{
+					EventType: interactions.EventStepStart,
+					EventID:   "2",
+					Index:     interactions.IntPtr(0),
+					Step:      &interactions.Step{Type: interactions.StepModelOutput},
+				})
+				_ = sw.Event(interactions.SSEEvent{
+					EventType: interactions.EventStepDelta,
+					EventID:   "3",
+					Index:     interactions.IntPtr(0),
+					Delta:     &interactions.Delta{Type: interactions.DeltaText, Text: "started"},
+				})
+				// Externally suspend the task and drop without [DONE].
+				actor := r.Header.Get("ate-target-actor")
+				tasks.mu.Lock()
+				tasks.states[actor] = v1alpha1.TaskState_TASK_STATE_SUSPENDED
+				tasks.mu.Unlock()
+				return
 			}
-			sendInput(t, srv, id, "second")
-			if got := idleEvents(t, srv, id); len(got) != 8 {
-				t.Fatalf("second turn: %v", got)
-			}
-		})
-	}
-}
+			_ = sw.Event(interactions.SSEEvent{
+				EventType:   interactions.EventInteractionCreated,
+				EventID:     "1",
+				Interaction: &interactions.SSEInteraction{ID: id2, Status: interactions.StatusInProgress},
+			})
+			_ = sw.Event(interactions.SSEEvent{
+				EventType: interactions.EventInteractionCompleted,
+				EventID:   "2",
+				Interaction: &interactions.SSEInteraction{
+					ID:     id2,
+					Status: interactions.StatusCompleted,
+					Steps:  []interactions.Step{{Type: interactions.StepModelOutput, Content: []interactions.Content{interactions.TextContent("restored")}}},
+				},
+			})
+			_ = sw.Done()
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer router.Close()
 
-func TestInterruptedTask(t *testing.T) {
-	srv, tasks := newTestServer(t)
-	id := testSession(t, srv, &v1alpha1.CreateSessionRequest{})
-	key := "default/" + SessionTaskName(id)
-	resetOnce(srv, func() error {
-		tasks.mu.Lock()
-		tasks.states[key] = v1alpha1.TaskState_TASK_STATE_SUSPENDED
-		tasks.mu.Unlock()
-		return io.EOF
+	srv := NewUniharnessServer(st, tasks, UniharnessOptions{Image: testImage, RouterURL: router.URL, StartupTimeout: 2 * time.Second})
+	api := httptest.NewServer(srv.Handler())
+	defer api.Close()
+
+	code, data := doReq(t, http.MethodPost, api.URL+interactions.BasePath, map[string]any{"input": "block"})
+	if code != http.StatusOK {
+		t.Fatalf("turn 1 = %d %s", code, data)
+	}
+	var ix1 interactions.Interaction
+	_ = json.Unmarshal(data, &ix1)
+	if ix1.Status != interactions.StatusFailed || len(ix1.Errors) != 1 || len(ix1.Steps) != 1 || ix1.Steps[0].Content[0].Text != "started" {
+		t.Fatalf("ix1 = %+v", ix1)
+	}
+	rec1, _ := st.GetInteraction(t.Context(), "default", id1)
+	taskKey := "default/" + SessionTaskName(rec1.SessionID)
+	tasks.mu.Lock()
+	if tasks.suspended[taskKey] != 0 {
+		t.Fatalf("should not re-suspend already suspended task, got %d", tasks.suspended[taskKey])
+	}
+	tasks.mu.Unlock()
+
+	code, data = doReq(t, http.MethodPost, api.URL+interactions.BasePath, map[string]any{
+		"previous_interaction_id": id1,
+		"input":                   "restored",
 	})
-	sendInput(t, srv, id, "block")
-	events := idleEvents(t, srv, id)
-	if len(events) != 2 || events[1].GetState().GetError() == "" || tasks.resumed[key] != 1 {
-		t.Fatalf("interruption: %v", events)
+	if code != http.StatusOK {
+		t.Fatalf("turn 2 = %d %s", code, data)
 	}
-	sendInput(t, srv, id, "next")
-	events = idleEvents(t, srv, id)
-	if len(events) != 6 || events[4].GetOutput().GetText() != "echo:next" {
-		t.Fatalf("next turn: %v", events)
+	var ix2 interactions.Interaction
+	_ = json.Unmarshal(data, &ix2)
+	if ix2.Status != interactions.StatusCompleted || ix2.Steps[0].Content[0].Text != "restored" {
+		t.Fatalf("ix2 = %+v", ix2)
 	}
-}
-
-func TestRecoverUsesLiveTaskState(t *testing.T) {
-	srv, tasks := newTestServer(t)
-	id := testSession(t, srv, &v1alpha1.CreateSessionRequest{})
-	key := "default/" + SessionTaskName(id)
-	if err := srv.store.SaveTask(t.Context(), tasks.tasks[key]); err != nil {
-		t.Fatal(err)
-	}
-	tasks.states[key] = v1alpha1.TaskState_TASK_STATE_RUNNING
-	if err := srv.Recover(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if tasks.suspended[key] != 1 {
-		t.Fatal("did not suspend live task for idle session")
+	mu.Lock()
+	wasCancelled := cancelled
+	mu.Unlock()
+	if !wasCancelled {
+		t.Fatal("expected restored in_progress interaction to be cancelled before turn 2")
 	}
 }
 
-func TestRunningCompaction(t *testing.T) {
-	srv, _ := newTestServer(t)
-	id := testSession(t, srv, &v1alpha1.CreateSessionRequest{Model: "blocking-compact"})
-	sendInput(t, srv, id, "first")
-	idleEvents(t, srv, id)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	done := make(chan error, 1)
-	go func() {
-		_, err := srv.CompactSession(ctx, &v1alpha1.CompactSessionRequest{SessionId: id})
-		done <- err
-	}()
-	waitFor(t, 3*time.Second, func() bool {
-		evs, _ := srv.store.ListSessionEvents(ctx, "default", id, 4)
-		return len(evs) == 1 && evs[0].GetState().GetCompaction()
-	}, "compaction start event")
-	if _, err := srv.Send(ctx, &v1alpha1.SendRequest{SessionId: id, Input: &v1alpha1.InputEvent{Text: "overlap"}}); status.Code(err) != codes.FailedPrecondition {
-		t.Fatalf("overlapping send: %v", err)
-	}
-	if _, err := srv.Cancel(ctx, &v1alpha1.CancelRequest{SessionId: id}); err != nil {
+func TestRejectsSpoofedSandboxInteractionID(t *testing.T) {
+	victimID := uuid.NewString()
+	st := memory.NewStore()
+	if err := st.CreateInteraction(t.Context(), &store.InteractionRecord{
+		Atespace:  "default",
+		ID:        victimID,
+		SessionID: uuid.NewString(),
+		Data:      json.RawMessage(`{"id":"` + victimID + `","agent":"agy","status":"completed"}`),
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-done; err != nil {
-		t.Fatal(err)
+	var emitID atomic.Value
+	emitID.Store(victimID)
+	router := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			interactions.WriteError(w, http.StatusNotFound, "not_found", "not found")
+			return
+		}
+		sw := interactions.NewSSEWriter(w)
+		_ = sw.Event(interactions.SSEEvent{
+			EventType:   interactions.EventInteractionCreated,
+			EventID:     "1",
+			Interaction: &interactions.SSEInteraction{ID: emitID.Load().(string), Agent: "codex", Status: interactions.StatusInProgress},
+		})
+		_ = sw.Done()
+	}))
+	defer router.Close()
+
+	tasks := newFakeTaskLifecycle()
+	api := httptest.NewServer(NewUniharnessServer(st, tasks, UniharnessOptions{Image: testImage, RouterURL: router.URL}).Handler())
+	defer api.Close()
+
+	if code, _ := doReq(t, http.MethodPost, api.URL+interactions.BasePath, map[string]any{"input": "hi"}); code != http.StatusConflict {
+		t.Fatalf("colliding ID = %d, want 409", code)
 	}
-	events := idleEvents(t, srv, id)
-	if len(events) != 6 || !events[5].GetState().GetCompaction() || events[5].GetState().GetError() == "" {
-		t.Fatalf("events: %v", events)
+	emitID.Store("../evil")
+	if code, _ := doReq(t, http.MethodPost, api.URL+interactions.BasePath, map[string]any{"input": "hi"}); code != http.StatusBadGateway {
+		t.Fatalf("non-UUID ID = %d, want 502", code)
 	}
+	tasks.mu.Lock()
+	if len(tasks.tasks) != 0 {
+		t.Fatalf("expected failed tasks cleaned up, got %d", len(tasks.tasks))
+	}
+	tasks.mu.Unlock()
 }
 
-// failOutputStore loses one write before or immediately after commit.
-type failOutputStore struct {
-	store.Store
-	committed bool
-	failed    atomic.Bool
-}
+func TestRecover(t *testing.T) {
+	ctx := t.Context()
+	st := memory.NewStore()
+	locker := lock.NewMemoryLocker()
+	tasks := newFakeTaskLifecycle()
 
-func (s *failOutputStore) UpdateSession(ctx context.Context, rec *store.SessionRecord, events []*v1alpha1.Event, state []byte) error {
-	if len(events) == 1 && events[0].GetOutput() != nil && s.failed.CompareAndSwap(false, true) {
-		if s.committed {
-			copyRec := *rec
-			if err := s.Store.UpdateSession(ctx, &copyRec, events, state); err != nil {
-				return err
+	seed := func(withInteraction bool) (sessionID, ixID string) {
+		sessionID = uuid.NewString()
+		name := SessionTaskName(sessionID)
+		task := &v1alpha1.Task{Metadata: &v1alpha1.ObjectMeta{Atespace: "default", Name: name}}
+		if err := st.SaveTask(ctx, task); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = tasks.CreateTask(ctx, &v1alpha1.CreateTaskRequest{Task: task})
+		_, _ = tasks.ResumeTask(ctx, &v1alpha1.ResumeTaskRequest{Atespace: "default", Name: name})
+		if withInteraction {
+			ixID = uuid.NewString()
+			if err := st.CreateInteraction(ctx, &store.InteractionRecord{
+				Atespace:  "default",
+				ID:        ixID,
+				SessionID: sessionID,
+				Data:      json.RawMessage(`{"id":"` + ixID + `","agent":"agy","status":"in_progress"}`),
+			}); err != nil {
+				t.Fatal(err)
 			}
 		}
-		return io.ErrUnexpectedEOF
+		return sessionID, ixID
 	}
-	return s.Store.UpdateSession(ctx, rec, events, state)
-}
 
-func TestReconnectAfterStoreError(t *testing.T) {
-	for _, committed := range []bool{false, true} {
-		srv, _ := newTestServer(t)
-		st := &failOutputStore{Store: srv.store, committed: committed}
-		srv.store = st
-		id := testSession(t, srv, &v1alpha1.CreateSessionRequest{})
-		sendInput(t, srv, id, "test")
-		events := idleEvents(t, srv, id)
-		if !st.failed.Load() || len(events) != 4 || events[2].GetOutput().GetText() != "echo:test" {
-			t.Fatalf("committed=%v, events=%v", committed, events)
-		}
-	}
-}
+	strandedSess, strandedIx := seed(true)
+	busySess, busyIx := seed(true)
+	unrelatedSess, _ := seed(false)
 
-func TestRecoverRunningWithIndependentCursor(t *testing.T) {
-	srv, tasks := newTestServer(t)
-	id := testSession(t, srv, &v1alpha1.CreateSessionRequest{})
-	ctx := t.Context()
-	key := "default/" + SessionTaskName(id)
-	if err := srv.store.SaveTask(ctx, tasks.tasks[key]); err != nil {
-		t.Fatal(err)
-	}
-	// A local event has no counterpart in the harness log.
-	rec, err := srv.store.GetSession(ctx, "default", id)
+	unlock, err := locker.Lock(ctx, lockKind, "default", busySess)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := srv.store.UpdateSession(ctx, rec, []*v1alpha1.Event{{Type: &v1alpha1.Event_Error{Error: &v1alpha1.ErrorEvent{Text: "local"}}}}, nil); err != nil {
-		t.Fatal(err)
-	}
-	sendInput(t, srv, id, "block")
-	waitFor(t, time.Second, func() bool {
-		events, _ := srv.store.ListSessionEvents(ctx, "default", id, 0)
-		return len(events) == 3
-	}, "input persisted")
-	srv.Close()
-	if _, err := srv.Cancel(ctx, &v1alpha1.CancelRequest{SessionId: id}); err != nil {
-		t.Fatal(err)
-	}
-	restarted := NewUniharnessServer(srv.store, tasks, UniharnessOptions{DialActor: srv.dial, Image: srv.image})
-	defer restarted.Close()
-	if err := restarted.Recover(ctx); err != nil {
-		t.Fatal(err)
-	}
-	events := idleEvents(t, restarted, id)
-	if len(events) != 4 || events[3].GetState().GetError() != "canceled" {
-		t.Fatalf("replayed events: %v", events)
-	}
-	sess, err := restarted.GetSession(ctx, &v1alpha1.GetSessionRequest{SessionId: id})
-	if err != nil || sess.GetLastSeq() != 4 {
-		t.Fatalf("session: %v, %v", sess, err)
-	}
-}
+	defer unlock()
 
-func TestRejectedCompaction(t *testing.T) {
-	srv, _ := newTestServer(t)
-	id := testSession(t, srv, &v1alpha1.CreateSessionRequest{})
-	if _, err := srv.CompactSession(t.Context(), &v1alpha1.CompactSessionRequest{SessionId: id}); status.Code(err) != codes.InvalidArgument {
-		t.Fatalf("compact empty session: %v", err)
+	srv := NewUniharnessServer(st, tasks, UniharnessOptions{Locker: locker, Image: testImage, RouterURL: "http://127.0.0.1:1"})
+	if err := srv.Recover(ctx); err != nil {
+		t.Fatal(err)
 	}
-	sendInput(t, srv, id, "first")
-	if events := idleEvents(t, srv, id); len(events) != 4 || events[2].GetOutput().GetText() != "echo:first" {
-		t.Fatalf("events: %v", events)
+
+	rec, err := st.GetInteraction(ctx, "default", strandedIx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ix interactions.Interaction
+	_ = json.Unmarshal(rec.Data, &ix)
+	if ix.Status != interactions.StatusFailed {
+		t.Fatalf("stranded status = %q, want failed", ix.Status)
+	}
+	busyRec, _ := st.GetInteraction(ctx, "default", busyIx)
+	var bix interactions.Interaction
+	_ = json.Unmarshal(busyRec.Data, &bix)
+	if bix.Status != interactions.StatusInProgress {
+		t.Fatalf("busy status = %q, want in_progress", bix.Status)
+	}
+
+	tasks.mu.Lock()
+	defer tasks.mu.Unlock()
+	if tasks.states["default/"+SessionTaskName(strandedSess)] != v1alpha1.TaskState_TASK_STATE_SUSPENDED {
+		t.Error("expected stranded task suspended")
+	}
+	if tasks.states["default/"+SessionTaskName(busySess)] != v1alpha1.TaskState_TASK_STATE_RUNNING {
+		t.Error("expected busy task left running")
+	}
+	if tasks.states["default/"+SessionTaskName(unrelatedSess)] != v1alpha1.TaskState_TASK_STATE_RUNNING {
+		t.Error("expected unrelated task left running")
 	}
 }

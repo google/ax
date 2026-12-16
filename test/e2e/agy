@@ -25,7 +25,7 @@ def send(**message):
     print(json.dumps({"jsonrpc": "2.0", **message}), flush=True)
 
 
-assert sys.argv[1:] == ["acp"]
+assert sys.argv[1:] == ["acp", "--dangerously-skip-permissions"]
 assert os.environ["GEMINI_API_KEY"] == "placeholder"
 model = "default"
 session = "ax-e2e"

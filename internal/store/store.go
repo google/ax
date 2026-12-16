@@ -16,6 +16,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/google/ax/pkg/apis/v1alpha1"
@@ -27,19 +28,24 @@ var (
 	ErrConflict = errors.New("resource changed since it was read")
 )
 
-// SessionRecord holds an AgentService session's metadata and optimistic
-// concurrency counters. Events live in an append-only log (ListSessionEvents),
-// and agent-private state is stored separately as opaque bytes
-// (GetSessionState).
-type SessionRecord struct {
-	// Session is the session metadata.
-	Session *v1alpha1.Session
-	// Version is 1 when the session is created and increments on every
-	// UpdateSession.
-	Version int64
-	// LastSeq is the sequence number of the session's last event, or 0 if it
-	// has none.
-	LastSeq int64
+// InteractionRecord holds a stored Interactions API interaction and the
+// metadata linking it to its backing conversation Task.
+type InteractionRecord struct {
+	Atespace string
+	ID       string
+	// SessionID identifies the conversation and its backing Task
+	// (session-<SessionID>). Interactions chained via PreviousInteractionID
+	// share one SessionID.
+	SessionID string
+	// PreviousInteractionID is the preceding interaction in the chain, or
+	// empty for the first interaction of a conversation.
+	PreviousInteractionID string
+	// Head reports whether this interaction is the latest turn in its session.
+	// Because the sandbox and harness session are mutable, only the head may
+	// be continued; deleting the head does not promote an earlier interaction.
+	Head bool
+	// Data is the JSON-encoded Interaction resource.
+	Data json.RawMessage
 }
 
 // TODO(jbd): Better pagination.
@@ -75,31 +81,31 @@ type Store interface {
 	// DeleteModel returns ErrNotFound if the model does not exist.
 	DeleteModel(ctx context.Context, atespace, name string) error
 
-	// CreateSession stores a new session, keyed by rec.Session's atespace and
-	// id, appends events numbered sequentially from 1, and stores state when
-	// non-nil. On success it sets rec.Version to 1, rec.LastSeq to len(events),
-	// and each event's Seq. It returns ErrConflict if the session exists.
-	CreateSession(ctx context.Context, rec *SessionRecord, events []*v1alpha1.Event, state []byte) error
-	// GetSession returns the session's metadata, or ErrNotFound if it does not
+	// CreateInteraction stores a new interaction as the head of its session.
+	// When rec.PreviousInteractionID is non-empty, it atomically verifies that
+	// the previous interaction exists in the same atespace and session and is
+	// currently the head, clearing its Head flag; it returns ErrNotFound if the
+	// previous interaction does not exist, or ErrConflict if it is not the head
+	// or belongs to another session. It also returns ErrConflict if rec.ID
+	// already exists or the session already has a head. On success rec.Head is
+	// set to true.
+	CreateInteraction(ctx context.Context, rec *InteractionRecord) error
+	// GetInteraction returns the stored interaction, or ErrNotFound if it does
+	// not exist.
+	GetInteraction(ctx context.Context, atespace, id string) (*InteractionRecord, error)
+	// GetSessionHeadInteraction returns the current head interaction for
+	// sessionID in atespace, or ErrNotFound if the session has no head.
+	GetSessionHeadInteraction(ctx context.Context, atespace, sessionID string) (*InteractionRecord, error)
+	// CountInteractionsBySession returns the number of stored interactions for
+	// sessionID in atespace.
+	CountInteractionsBySession(ctx context.Context, atespace, sessionID string) (int64, error)
+	// UpdateInteraction replaces the stored Data of an existing interaction. It
+	// returns ErrNotFound if the interaction does not exist.
+	UpdateInteraction(ctx context.Context, atespace, id string, data json.RawMessage) error
+	// DeleteInteraction removes the interaction without promoting an earlier
+	// interaction to head. It returns ErrNotFound if the interaction does not
 	// exist.
-	GetSession(ctx context.Context, atespace, id string) (*SessionRecord, error)
-	// UpdateSession updates rec conditionally when the stored version still
-	// equals rec.Version, atomically appending events (numbered sequentially
-	// after the stored LastSeq) and replacing state when non-nil (leaving it
-	// unchanged when nil). On success it increments rec.Version, updates
-	// rec.LastSeq, and sets each appended event's Seq. It returns ErrNotFound
-	// if the session does not exist, or ErrConflict if it changed since it was
-	// read.
-	UpdateSession(ctx context.Context, rec *SessionRecord, events []*v1alpha1.Event, state []byte) error
-	// ListSessionEvents returns the session's events with seq greater than
-	// sinceSeq, oldest first, or nil if none match.
-	ListSessionEvents(ctx context.Context, atespace, id string, sinceSeq int64) ([]*v1alpha1.Event, error)
-	// GetSessionState returns the opaque agent state stored for the session, or
-	// nil if none has been saved.
-	GetSessionState(ctx context.Context, atespace, id string) ([]byte, error)
-	// DeleteSession removes the session, its events, and its state. It returns
-	// ErrNotFound if the session does not exist.
-	DeleteSession(ctx context.Context, atespace, id string) error
+	DeleteInteraction(ctx context.Context, atespace, id string) error
 
 	Close() error
 }

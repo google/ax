@@ -64,6 +64,7 @@ type Server struct {
 	// task's status owned by its actor, which the store never holds.
 	substrate  *substrate.Client
 	grpcServer *grpc.Server
+	httpMux    *http.ServeMux
 }
 
 // NewServer creates a new AX API server.
@@ -98,6 +99,11 @@ func NewServer(s store.Store, taskManager *controller.TaskManager, opts ...Optio
 		return srv.grpcServer.GetServiceInfo()
 	})))
 	v1alpha1.RegisterAXServer(srv.grpcServer, srv)
+	srv.httpMux = http.NewServeMux()
+	srv.httpMux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok\n"))
+	})
 	return srv
 }
 
@@ -106,19 +112,19 @@ func (s *Server) GRPCServer() *grpc.Server {
 	return s.grpcServer
 }
 
-// Handler returns the HTTP handler for the server, routing gRPC and HTTP health checks.
+// HTTPMux returns the HTTP mux serving non-gRPC endpoints on the API port.
+func (s *Server) HTTPMux() *http.ServeMux {
+	return s.httpMux
+}
+
+// Handler returns the HTTP handler for the server, routing gRPC and HTTP endpoints.
 func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.ProtoMajor == 2 && strings.HasPrefix(r.Header.Get("Content-Type"), "application/grpc") {
 			s.grpcServer.ServeHTTP(w, r)
 			return
 		}
-		if r.URL.Path == "/healthz" {
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("ok\n"))
-			return
-		}
-		http.NotFound(w, r)
+		s.httpMux.ServeHTTP(w, r)
 	})
 }
 

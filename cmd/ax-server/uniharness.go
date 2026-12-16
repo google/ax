@@ -16,10 +16,13 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -30,19 +33,17 @@ import (
 	"github.com/google/ax/internal/uniharness/harness"
 	"github.com/google/ax/internal/uniharness/server"
 	"github.com/google/ax/internal/uniharness/session"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials"
 )
 
 func runUniharness(args []string) error {
 	fs := flag.NewFlagSet("uniharness", flag.ExitOnError)
 	var (
 		addr             = fs.String("addr", "127.0.0.1:7777", "listen address; the API has no authentication, so keep it on loopback")
-		agentName        = fs.String("agent", "agy", "default agent for gRPC AgentService sessions: agy, claude or codex")
-		allowBypass      = fs.Bool("allow-bypass", false, `allow sessions with PERMISSION_MODE_BYPASS (agent runs tools without approval)`)
+		agentName        = fs.String("agent", "agy", "default agent for Interactions API requests: agy, claude or codex")
+		allowBypass      = fs.Bool("allow-bypass", false, "run agents in bypass permission mode (tools execute without approval; intended for isolated sandboxes)")
 		agentIdleTimeout = fs.Duration("agent-idle-timeout", 10*time.Minute, "stop a session's agent process after it has been idle this long (it restarts on the next input)")
-		runTimeout       = fs.Duration("run-timeout", 30*time.Minute, "maximum time an agent may spend on one run (input or compaction)")
-		configDir        = fs.String("config-dir", "", `directory where uniharness keeps its files, such as sessions (default "~/.uniharness"; "none" keeps everything in memory)`)
+		runTimeout       = fs.Duration("run-timeout", 30*time.Minute, "maximum time an agent may spend on one interaction")
+		configDir        = fs.String("config-dir", "", `directory where uniharness keeps its files, such as sessions and interactions (default "~/.uniharness"; "none" keeps everything in memory)`)
 		tlsCert          = fs.String("tls-cert", "", "TLS certificate file")
 		tlsKey           = fs.String("tls-key", "", "TLS key file")
 		workDir          = fs.String("workdir", "", "directory the agent works in (default: current directory)")
@@ -79,9 +80,10 @@ func runUniharness(args []string) error {
 		}
 		*configDir = filepath.Join(home, ".uniharness")
 	}
-	sessionsDir := "" // in memory
+	var sessionsDir, interactionsDir string // empty keeps state in memory
 	if *configDir != "none" {
 		sessionsDir = filepath.Join(*configDir, "sessions")
+		interactionsDir = filepath.Join(*configDir, "interactions")
 	}
 
 	mgr, err := session.NewManager(session.Config{
@@ -97,20 +99,16 @@ func runUniharness(args []string) error {
 	}
 	defer mgr.Shutdown()
 
-	useTLS := *tlsCert != "" || *tlsKey != ""
-	var grpcOpts []grpc.ServerOption
-	if useTLS {
-		creds, err := credentials.NewServerTLSFromFile(*tlsCert, *tlsKey)
-		if err != nil {
-			return err
-		}
-		grpcOpts = append(grpcOpts, grpc.Creds(creds))
+	pm := harness.PermissionAcceptEdits
+	if *allowBypass {
+		pm = harness.PermissionBypass
 	}
-
 	api, err := server.New(mgr, server.Config{
-		Agent:  agent.Name(),
-		Logger: log,
-	}, grpcOpts...)
+		Agent:           agent.Name(),
+		PermissionMode:  pm,
+		InteractionsDir: interactionsDir,
+		Logger:          log,
+	})
 	if err != nil {
 		return err
 	}
@@ -120,38 +118,54 @@ func runUniharness(args []string) error {
 		log.Warn("listening on a non-loopback address: the API has no authentication, so anyone who can reach it can run agents on this machine", "addr", *addr)
 	}
 
+	useTLS := *tlsCert != "" || *tlsKey != ""
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	log.Info("uniharness listening", "addr", *addr, "agent", agent.Name(), "tls", useTLS, "workdir", mgr.WorkDir(), "version", server.Version)
+	log.Info("uniharness listening", "addr", *addr, "agent", agent.Name(), "permission_mode", pm, "tls", useTLS, "workdir", mgr.WorkDir(), "version", server.Version)
 
-	return serveGRPC(ctx, *addr, api.GRPCServer(), mgr, log)
+	return serveHTTP(ctx, *addr, api.Handler(), *tlsCert, *tlsKey, mgr, log)
 }
 
-func serveGRPC(ctx context.Context, addr string, gs *grpc.Server, mgr *session.Manager, log *slog.Logger) error {
+func serveHTTP(ctx context.Context, addr string, handler http.Handler, tlsCert, tlsKey string, mgr *session.Manager, log *slog.Logger) error {
 	lis, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
+	hs := &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	useTLS := tlsCert != "" || tlsKey != ""
+	if useTLS {
+		hs.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	} else {
+		hs.Protocols = new(http.Protocols)
+		hs.Protocols.SetHTTP1(true)
+		hs.Protocols.SetUnencryptedHTTP2(true)
+	}
+
 	errc := make(chan error, 1)
 	go func() {
-		errc <- gs.Serve(lis)
+		if useTLS {
+			errc <- hs.ServeTLS(lis, tlsCert, tlsKey)
+		} else {
+			errc <- hs.Serve(lis)
+		}
 	}()
 	select {
 	case err := <-errc:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
 		return err
 	case <-ctx.Done():
 		log.Info("shutting down")
 		mgr.Shutdown()
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			gs.GracefulStop()
-		}()
-		select {
-		case <-done:
-		case <-time.After(15 * time.Second):
-			gs.Stop()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := hs.Shutdown(shutdownCtx); err != nil {
+			_ = hs.Close()
 		}
 		return nil
 	}

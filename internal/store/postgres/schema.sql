@@ -47,29 +47,26 @@ CREATE TABLE IF NOT EXISTS models (
 );
 CREATE INDEX IF NOT EXISTS models_atespace_saved_at_idx ON models (atespace, saved_at DESC, name);
 
--- AgentService sessions. data is the Session protojson, state holds optional
--- opaque agent-private bytes (such as raw model history), and events live in
--- the append-only session_events table. version increments on every update so
--- concurrent updates are detected, and last_seq tracks the highest event seq.
-CREATE TABLE IF NOT EXISTS sessions (
-    atespace text        NOT NULL,
-    id       text        NOT NULL,
-    version  bigint      NOT NULL,
-    last_seq bigint      NOT NULL,
-    data     jsonb       NOT NULL,
-    state    bytea,
-    saved_at timestamptz NOT NULL,
+-- Interactions API records. data is the Interaction JSON document (including
+-- input, which GET omits unless include_input=true). Chained interactions
+-- share session_id, which identifies the backing Task (session-<session_id>).
+-- head marks the latest turn in a session; because the sandbox is mutable, only
+-- the head may be continued, and deleting it does not promote an earlier turn.
+CREATE TABLE IF NOT EXISTS interactions (
+    atespace                text        NOT NULL,
+    id                      text        NOT NULL,
+    session_id              text        NOT NULL,
+    previous_interaction_id text        NOT NULL DEFAULT '',
+    head                    boolean     NOT NULL DEFAULT false,
+    data                    jsonb       NOT NULL,
+    saved_at                timestamptz NOT NULL,
     PRIMARY KEY (atespace, id)
 );
-
-CREATE TABLE IF NOT EXISTS session_events (
-    atespace   text   NOT NULL,
-    session_id text   NOT NULL,
-    seq        bigint NOT NULL,
-    data       jsonb  NOT NULL,
-    PRIMARY KEY (atespace, session_id, seq),
-    FOREIGN KEY (atespace, session_id) REFERENCES sessions (atespace, id) ON DELETE CASCADE
-);
+CREATE INDEX IF NOT EXISTS interactions_session_idx
+    ON interactions (atespace, session_id);
+CREATE UNIQUE INDEX IF NOT EXISTS interactions_session_head_idx
+    ON interactions (atespace, session_id)
+    WHERE head;
 
 -- Leases backing the distributed Locker. Multiple shared ('S') leases may
 -- coexist for the same key, whereas an exclusive ('X') lease requires no other
