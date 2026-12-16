@@ -102,8 +102,12 @@ func applyMigrationsFrom(ctx context.Context, pool *pgxpool.Pool, migrations fs.
 		_ = db.Close()
 		return err
 	}
+	err = migrateToLatest(ctx, provider)
+	if err == nil {
+		err = checkSchemaCompat(ctx, db, provider)
+	}
 	// Close also closes db, but not the pool behind it.
-	return errors.Join(migrateToLatest(ctx, provider), provider.Close())
+	return errors.Join(err, provider.Close())
 }
 
 func newMigrationProvider(ctx context.Context, db *sql.DB, migrations fs.FS) (*goose.Provider, error) {
@@ -157,6 +161,28 @@ func migrateToLatest(ctx context.Context, provider *goose.Provider) error {
 		"appliedMigrations", applied,
 		"duration", time.Since(started),
 	)
+	return nil
+}
+
+// checkSchemaCompat refuses a database whose migrations removed something this
+// binary still uses. That happens when ax-server is rolled back further than
+// the previous release. It does not stop a replica that is already running.
+func checkSchemaCompat(ctx context.Context, db *sql.DB, provider *goose.Provider) error {
+	_, latest, err := provider.GetVersions(ctx)
+	if err != nil {
+		return fmt.Errorf("getting postgres migration versions: %w", err)
+	}
+	var minVersion int64
+	err = db.QueryRowContext(ctx, `SELECT min_binary_version FROM schema_compat`).Scan(&minVersion)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errors.New("unsupported postgres schema: schema_compat has no row")
+	}
+	if err != nil {
+		return fmt.Errorf("reading postgres schema compatibility: %w", err)
+	}
+	if latest < minVersion {
+		return fmt.Errorf("unsupported postgres schema: it needs an ax-server with migration %d or newer, and this one has up to %d. Run a newer ax-server", minVersion, latest)
+	}
 	return nil
 }
 

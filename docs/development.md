@@ -69,6 +69,8 @@ Smoke test of `ax local start` on a real Kind cluster, with images built into a 
 make test-local-install
 ```
 
+Changing the PostgreSQL schema means adding a migration. [schema-migrations.md](schema-migrations.md) has the rules and the Postgres test command.
+
 ## Contributing
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) for contribution guidelines, CLA requirements, and PR workflows.
