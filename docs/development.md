@@ -24,6 +24,18 @@ make images                # build and push ax-server and ax-runner-volume to $A
 make build-local-cluster
 ```
 
+### Faster cold starts
+
+Most of a first `ax local start` goes to downloads: the Agent Substrate and Postgres images, and the gVisor releases. `make local-node-image` builds a Kind node image that already holds them, from the manifests of your checkout, and prints the `AX_NODE_IMAGE` to export. New clusters then start from it, including those of `make build-local-cluster`:
+
+```bash
+make local-node-image
+export AX_NODE_IMAGE=ax-local-node:<substrate version>-<arch>
+make build-local-cluster   # or: ax local start --node-image "$AX_NODE_IMAGE" ...
+```
+
+The node image applies when a cluster is created, so run `ax local delete` first to move an existing cluster onto it. Rebuild it after a Substrate bump.
+
 To run the steps by hand against `kind-registry`:
 
 ```bash

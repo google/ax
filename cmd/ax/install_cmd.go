@@ -58,11 +58,13 @@ Flags:
   --workers int                Number of gVisor worker replicas (default: 1)
   --server-image string        ax-server image reference, tag or @sha256 %s
   --runner-volume-image string Runner volume image mounted into tasks, tag or @sha256 %s
+  --node-image string          Kind node image for a new cluster (default: $AX_NODE_IMAGE, else %s)
   -o, --output string          Output format of status; "json" also reports the container host
   -n, --namespace string       Kubernetes namespace for AX (default: "ax-system")`,
 		cluster.DefaultName,
 		formatImageFlagDefault(axdeploy.DefaultServerImage(), "AX_SERVER_IMAGE"),
 		formatImageFlagDefault(axdeploy.DefaultRunnerVolumeImage(), "AX_RUNNER_VOLUME_IMAGE"),
+		cluster.DefaultNodeImage,
 	)
 }
 
@@ -114,8 +116,11 @@ type localFlags struct {
 	subcmd  string
 	name    string
 	workers int
-	output  string
-	help    bool
+	// nodeImage is the Kind node image of a new cluster, for a node image
+	// with the cluster's images preloaded (hack/build-local-node-image.sh).
+	nodeImage string
+	output    string
+	help      bool
 }
 
 func parseLocalArgs(args []string) (localFlags, error) {
@@ -134,6 +139,7 @@ func parseLocalArgs(args []string) (localFlags, error) {
 	fs.StringVar(&out.name, "name", cluster.DefaultName, "local cluster name")
 	fs.IntVar(&out.workers, "workers", 1, "worker replicas")
 	out.register(fs)
+	fs.StringVar(&out.nodeImage, "node-image", os.Getenv("AX_NODE_IMAGE"), "Kind node image for a new cluster")
 	fs.StringVar(&out.output, "o", "", "output format of status: json")
 	fs.StringVar(&out.output, "output", "", "output format of status: json")
 	fs.BoolVar(&out.help, "h", false, "help")
@@ -187,6 +193,7 @@ func runLocal(axNamespace string, args []string) error {
 		// Step 1: Provision or resume the local Kind cluster and select its kubeconfig context.
 		info, err := provider.Up(ctx, cluster.UpOptions{
 			Name:          parsed.name,
+			NodeImage:     parsed.nodeImage,
 			Images:        []string{srvImg, runnerImg},
 			LocalRegistry: localRegistry,
 		})
