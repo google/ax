@@ -578,7 +578,7 @@ kubeadmConfigPatches:
 - |
   kind: KubeletConfiguration
   serializeImagePulls: false
-  maxParallelImagePulls: 4
+  maxParallelImagePulls: 8
 `
 }
 

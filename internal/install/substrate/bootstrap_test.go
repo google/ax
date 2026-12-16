@@ -135,6 +135,51 @@ func TestRenderSystemBundleStampsAuthzAndEnvHash(t *testing.T) {
 	}
 }
 
+func TestRenderSystemBundleStripsTelemetry(t *testing.T) {
+	raw, err := embeddedManifests.ReadFile("manifests/05-ate-system.yaml")
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	rendered, err := RenderSystemBundle(raw, "deadbeef1234", "ax-system")
+	if err != nil {
+		t.Fatalf("RenderSystemBundle: %v", err)
+	}
+	if strings.Contains(string(rendered), "otel-system") {
+		t.Fatalf("expected no otel-system references in rendered system bundle")
+	}
+
+	var otelConfig map[string]any
+	var sawObservabilityNetPol bool
+	dec := yaml.NewDecoder(bytes.NewReader(rendered))
+	for {
+		var doc map[string]any
+		if err := dec.Decode(&doc); err == io.EOF {
+			break
+		} else if err != nil {
+			t.Fatalf("decoding manifest: %v", err)
+		}
+		kind, _ := doc["kind"].(string)
+		meta, _ := doc["metadata"].(map[string]any)
+		name, _ := meta["name"].(string)
+		ns, _ := meta["namespace"].(string)
+		if name == "ate-prometheus" {
+			t.Errorf("unexpected %s %s/%s in rendered system bundle", kind, ns, name)
+		}
+		if kind == "ConfigMap" && ns == NamespaceAteSystem && name == "ate-otel-config" {
+			otelConfig, _ = doc["data"].(map[string]any)
+		}
+		if kind == "NetworkPolicy" && ns == NamespaceAteSystem && name == "ate-system-observability" {
+			sawObservabilityNetPol = true
+		}
+	}
+	if !sawObservabilityNetPol {
+		t.Errorf("expected NetworkPolicy ate-system/ate-system-observability to remain")
+	}
+	if len(otelConfig) != 2 || otelConfig["OTEL_TRACES_EXPORTER"] != "none" || otelConfig["OTEL_METRICS_EXPORTER"] != "none" {
+		t.Errorf("ate-otel-config data = %v, want only OTEL_TRACES_EXPORTER=none and OTEL_METRICS_EXPORTER=none", otelConfig)
+	}
+}
+
 // funcRunner fakes kubectl with a function, and records the commands.
 type funcRunner struct {
 	calls []string

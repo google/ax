@@ -44,8 +44,9 @@ const (
 	NamespacePodCert   = "podcertificate-controller-system"
 	NamespaceWorkers   = "ate-workers"
 
-	versionAnnotation = "ax.io/substrate-version"
-	envHashAnnotation = "ate.dev/env-hash"
+	namespaceOtelSystem = "otel-system"
+	versionAnnotation   = "ax.io/substrate-version"
+	envHashAnnotation   = "ate.dev/env-hash"
 
 	inClusterIssuer = "https://kubernetes.default.svc"
 )
@@ -340,9 +341,10 @@ func Bootstrap(ctx context.Context, opts BootstrapOptions) error {
 	return nil
 }
 
-// RenderSystemBundle stamps ate.dev/env-hash on ate-api-server and pre-wires
+// RenderSystemBundle stamps ate.dev/env-hash on ate-api-server, pre-wires
 // initial bootstrapOwners and ingressAllowedSPIFFEIDs for axNamespace so
-// initial `ax local start` needs zero post-install rolling restarts.
+// initial `ax local start` needs zero post-install rolling restarts, and
+// strips Substrate's local otel-system telemetry stack.
 func RenderSystemBundle(raw []byte, envHash, axNamespace string) ([]byte, error) {
 	if axNamespace == "" {
 		axNamespace = v1alpha1.DefaultSystemNamespace
@@ -357,6 +359,7 @@ func RenderSystemBundle(raw []byte, envHash, axNamespace string) ([]byte, error)
 
 	stampedAPI := false
 	stampedRouter := false
+	rewroteOtelConfig := false
 	for {
 		var doc map[string]any
 		err := dec.Decode(&doc)
@@ -366,13 +369,21 @@ func RenderSystemBundle(raw []byte, envHash, axNamespace string) ([]byte, error)
 		if err != nil {
 			return nil, fmt.Errorf("decoding ate-system manifest: %w", err)
 		}
-		if len(doc) == 0 {
+		if len(doc) == 0 || isTelemetryResource(doc) {
 			continue
 		}
 		kind, _ := doc["kind"].(string)
 		meta, _ := doc["metadata"].(map[string]any)
 		name, _ := meta["name"].(string)
+		ns, _ := meta["namespace"].(string)
 
+		if kind == "ConfigMap" && ns == NamespaceAteSystem && name == "ate-otel-config" {
+			doc["data"] = map[string]string{
+				"OTEL_TRACES_EXPORTER":  "none",
+				"OTEL_METRICS_EXPORTER": "none",
+			}
+			rewroteOtelConfig = true
+		}
 		if kind == "Deployment" && name == "ate-api-server" {
 			// Single-node local clusters do not benefit from multi-replica HA
 			// control-plane pods, and slimming to 1 replica significantly lowers
@@ -406,7 +417,33 @@ func RenderSystemBundle(raw []byte, envHash, axNamespace string) ([]byte, error)
 	if !stampedAPI || !stampedRouter {
 		return nil, fmt.Errorf("ate-system bundle missing Deployment (ate-api-server=%v, atenet-router=%v)", stampedAPI, stampedRouter)
 	}
+	if !rewroteOtelConfig {
+		return nil, fmt.Errorf("ate-system bundle missing ConfigMap ate-otel-config")
+	}
 	return out.Bytes(), nil
+}
+
+func isTelemetryResource(doc map[string]any) bool {
+	kind, _ := doc["kind"].(string)
+	meta, _ := doc["metadata"].(map[string]any)
+	name, _ := meta["name"].(string)
+	ns, _ := meta["namespace"].(string)
+	if (kind == "Namespace" && name == namespaceOtelSystem) || ns == namespaceOtelSystem || (kind == "ClusterRole" && name == "ate-prometheus") {
+		return true
+	}
+	if kind != "RoleBinding" && kind != "ClusterRoleBinding" {
+		return false
+	}
+	subjects, _ := doc["subjects"].([]any)
+	if len(subjects) == 0 {
+		return false
+	}
+	for _, s := range subjects {
+		if sm, _ := s.(map[string]any); sm["namespace"] != namespaceOtelSystem {
+			return false
+		}
+	}
+	return true
 }
 
 // RenderEgressBundle adds a liveness probe to the envoy sidecar of

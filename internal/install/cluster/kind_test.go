@@ -63,6 +63,7 @@ func TestBuildKindConfig(t *testing.T) {
 		"PodCertificateRequest: true",
 		`"certificates.k8s.io/v1beta1": "true"`,
 		"serializeImagePulls: false",
+		"maxParallelImagePulls: 8",
 	} {
 		if !strings.Contains(cfg, want) {
 			t.Fatalf("missing %q in BuildKindConfig():\n%s", want, cfg)
