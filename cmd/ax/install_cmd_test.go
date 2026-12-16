@@ -31,7 +31,7 @@ import (
 
 func TestParseLocalArgs(t *testing.T) {
 	def, err := parseLocalArgs([]string{"start"})
-	if err != nil || def.subcmd != "start" || def.workers != 1 || def.name != cluster.DefaultName {
+	if err != nil || def.subcmd != "start" || def.workers != 1 || def.name != cluster.DefaultName || def.withTelemetry {
 		t.Fatalf("expected default start flags, got %+v, %v", def, err)
 	}
 	if def.serverImage != "" || def.runnerVolumeImage != "" {
@@ -42,16 +42,21 @@ func TestParseLocalArgs(t *testing.T) {
 		"start",
 		"--name", "dev",
 		"--workers", "2",
+		"--with-telemetry",
 		"--server-image", "ghcr.io/google/ax/ax-server:v0.1.0",
 		"--runner-volume-image", "ghcr.io/google/ax/ax-runner-volume:v0.1.0",
 	})
 	if err != nil {
 		t.Fatalf("parseLocalArgs: %v", err)
 	}
-	if got.subcmd != "start" || got.name != "dev" || got.workers != 2 ||
+	if got.subcmd != "start" || got.name != "dev" || got.workers != 2 || !got.withTelemetry ||
 		got.serverImage != "ghcr.io/google/ax/ax-server:v0.1.0" ||
 		got.runnerVolumeImage != "ghcr.io/google/ax/ax-runner-volume:v0.1.0" {
 		t.Fatalf("unexpected parsed flags: %+v", got)
+	}
+
+	if _, err := parseLocalArgs([]string{"status", "--with-telemetry"}); err == nil {
+		t.Fatal("expected error for --with-telemetry on a subcommand other than start")
 	}
 
 	helpFlags, err := parseLocalArgs(nil)

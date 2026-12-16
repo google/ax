@@ -56,6 +56,7 @@ Subcommands:
 Flags:
   --name string                Local cluster name (default: %q)
   --workers int                Number of gVisor worker replicas (default: 1)
+  --with-telemetry             Install Substrate's local otel-system stack (OTel Collector, Jaeger, Prometheus)
   --server-image string        ax-server image reference, tag or @sha256 %s
   --runner-volume-image string Runner volume image mounted into tasks, tag or @sha256 %s
   -o, --output string          Output format of status; "json" also reports the container host
@@ -109,11 +110,12 @@ func (f *imageFlags) register(fs *flag.FlagSet) {
 
 type localFlags struct {
 	imageFlags
-	subcmd  string
-	name    string
-	workers int
-	output  string
-	help    bool
+	subcmd        string
+	name          string
+	workers       int
+	withTelemetry bool
+	output        string
+	help          bool
 }
 
 func parseLocalArgs(args []string) (localFlags, error) {
@@ -131,6 +133,7 @@ func parseLocalArgs(args []string) (localFlags, error) {
 	out := localFlags{subcmd: subcmd}
 	fs.StringVar(&out.name, "name", cluster.DefaultName, "local cluster name")
 	fs.IntVar(&out.workers, "workers", 1, "worker replicas")
+	fs.BoolVar(&out.withTelemetry, "with-telemetry", false, "install Substrate's local otel-system telemetry stack")
 	out.register(fs)
 	fs.StringVar(&out.output, "o", "", "output format of status: json")
 	fs.StringVar(&out.output, "output", "", "output format of status: json")
@@ -148,6 +151,9 @@ func parseLocalArgs(args []string) (localFlags, error) {
 	}
 	if out.output != "" && subcmd != "status" {
 		return localFlags{}, fmt.Errorf("-o is only supported by 'ax local status'")
+	}
+	if out.withTelemetry && subcmd != "start" {
+		return localFlags{}, fmt.Errorf("--with-telemetry is only supported by 'ax local start'")
 	}
 	return out, nil
 }
@@ -205,6 +211,7 @@ func runLocal(axNamespace string, args []string) error {
 			KubeContext:    info.KubeContext,
 			AXNamespace:    axNamespace,
 			WorkerReplicas: parsed.workers,
+			WithTelemetry:  parsed.withTelemetry,
 			Out:            os.Stdout,
 		}); err != nil {
 			return err

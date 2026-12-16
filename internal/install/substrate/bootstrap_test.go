@@ -116,7 +116,7 @@ func TestRenderSystemBundleStampsAuthzAndEnvHash(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
-	rendered, err := RenderSystemBundle(raw, "deadbeef1234", "ax-custom")
+	rendered, err := RenderSystemBundle(raw, "deadbeef1234", "ax-custom", false)
 	if err != nil {
 		t.Fatalf("RenderSystemBundle: %v", err)
 	}
@@ -140,7 +140,7 @@ func TestRenderSystemBundleStripsTelemetry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
-	rendered, err := RenderSystemBundle(raw, "deadbeef1234", "ax-system")
+	rendered, err := RenderSystemBundle(raw, "deadbeef1234", "ax-system", false)
 	if err != nil {
 		t.Fatalf("RenderSystemBundle: %v", err)
 	}
@@ -177,6 +177,22 @@ func TestRenderSystemBundleStripsTelemetry(t *testing.T) {
 	}
 	if len(otelConfig) != 2 || otelConfig["OTEL_TRACES_EXPORTER"] != "none" || otelConfig["OTEL_METRICS_EXPORTER"] != "none" {
 		t.Errorf("ate-otel-config data = %v, want only OTEL_TRACES_EXPORTER=none and OTEL_METRICS_EXPORTER=none", otelConfig)
+	}
+
+	withTelemetry, err := RenderSystemBundle(raw, "deadbeef1234", "ax-system", true)
+	if err != nil {
+		t.Fatalf("RenderSystemBundle(withTelemetry=true): %v", err)
+	}
+	for _, want := range []string{
+		"namespace: otel-system",
+		"name: opentelemetry-collector",
+		"name: jaeger",
+		"name: prometheus",
+		"OTEL_EXPORTER_OTLP_ENDPOINT: http://opentelemetry-collector.otel-system.svc:4317",
+	} {
+		if !strings.Contains(string(withTelemetry), want) {
+			t.Errorf("expected %q in rendered system bundle when withTelemetry=true", want)
+		}
 	}
 }
 
@@ -241,7 +257,7 @@ func TestRenderBundlesAddEnvoyLivenessProbe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile 05-ate-system.yaml: %v", err)
 	}
-	renderedSystem, err := RenderSystemBundle(rawSystem, "deadbeef1234", "ax-system")
+	renderedSystem, err := RenderSystemBundle(rawSystem, "deadbeef1234", "ax-system", false)
 	if err != nil {
 		t.Fatalf("RenderSystemBundle: %v", err)
 	}
@@ -308,23 +324,29 @@ spec:
 // atenet-router but not at atenet-egress, whose envoy container gets stuck
 // the same way, and reported the cluster healthy.
 func TestAlreadyHealthyRequiresEveryWorkload(t *testing.T) {
-	healthy := func(unready string) bool {
+	healthy := func(unready string, wantTelemetry bool) bool {
 		r := &funcRunner{run: func(cmd, _ string) (executil.Result, error) {
 			switch {
 			case strings.Contains(cmd, "get namespace"):
 				return executil.Result{Stdout: "v1.2.3"}, nil
 			case strings.Contains(cmd, "get deployment ax-workers"):
 				return executil.Result{Stdout: "1"}, nil
-			case unready != "" && strings.Contains(cmd, "wait --for=condition=Ready") && strings.Contains(cmd, unready):
-				return executil.Result{}, fmt.Errorf("timed out waiting for the condition on %s", unready)
+			case unready != "" && strings.Contains(cmd, unready):
+				return executil.Result{}, fmt.Errorf("not ready: %s", unready)
 			}
 			return executil.Result{}, nil
 		}}
 		k := &kubeHelper{runner: r, kubectl: "kubectl", context: "ax-local"}
-		return k.alreadyHealthy(context.Background(), "v1.2.3", 1)
+		return k.alreadyHealthy(context.Background(), "v1.2.3", 1, wantTelemetry)
 	}
-	if !healthy("") {
+	if !healthy("", false) || !healthy("", true) {
 		t.Fatal("alreadyHealthy = false with every pod Ready")
+	}
+	if !healthy("opentelemetry-collector", false) {
+		t.Fatal("alreadyHealthy(wantTelemetry=false) = false when otel-system is absent")
+	}
+	if healthy("opentelemetry-collector", true) {
+		t.Fatal("alreadyHealthy(wantTelemetry=true) = true when otel-system is absent")
 	}
 	for _, unready := range []string{
 		"pod/postgres-0",
@@ -338,7 +360,7 @@ func TestAlreadyHealthyRequiresEveryWorkload(t *testing.T) {
 		"app=atelet",
 		"ate.dev/worker-pool=ax-workers",
 	} {
-		if healthy(unready) {
+		if healthy(unready, false) {
 			t.Errorf("alreadyHealthy = true while %s is not Ready", unready)
 		}
 	}

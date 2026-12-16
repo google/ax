@@ -78,6 +78,7 @@ type BootstrapOptions struct {
 	KubeContext    string
 	AXNamespace    string
 	WorkerReplicas int
+	WithTelemetry  bool
 	RolloutTimeout time.Duration
 	Runner         executil.Runner
 	ToolURLs       executil.ToolURLs
@@ -176,7 +177,7 @@ func Bootstrap(ctx context.Context, opts BootstrapOptions) error {
 
 	// Fast-path: if Substrate at this exact version and the worker pool are
 	// already healthy, skip re-applying control-plane bundles.
-	if k.alreadyHealthy(ctx, version, workers) {
+	if k.alreadyHealthy(ctx, version, workers, opts.WithTelemetry) {
 		fmt.Fprintf(out, "==> Substrate %s is already healthy on context %q.\n", version, opts.KubeContext)
 		return nil
 	}
@@ -275,7 +276,7 @@ func Bootstrap(ctx context.Context, opts BootstrapOptions) error {
 	if err != nil {
 		return err
 	}
-	patchedSystemYAML, err := RenderSystemBundle(rawSystemYAML, envHash, axNS)
+	patchedSystemYAML, err := RenderSystemBundle(rawSystemYAML, envHash, axNS, opts.WithTelemetry)
 	if err != nil {
 		return err
 	}
@@ -344,8 +345,9 @@ func Bootstrap(ctx context.Context, opts BootstrapOptions) error {
 // RenderSystemBundle stamps ate.dev/env-hash on ate-api-server, pre-wires
 // initial bootstrapOwners and ingressAllowedSPIFFEIDs for axNamespace so
 // initial `ax local start` needs zero post-install rolling restarts, and
-// strips Substrate's local otel-system telemetry stack.
-func RenderSystemBundle(raw []byte, envHash, axNamespace string) ([]byte, error) {
+// strips Substrate's local otel-system telemetry stack unless withTelemetry is
+// true.
+func RenderSystemBundle(raw []byte, envHash, axNamespace string, withTelemetry bool) ([]byte, error) {
 	if axNamespace == "" {
 		axNamespace = v1alpha1.DefaultSystemNamespace
 	}
@@ -369,7 +371,7 @@ func RenderSystemBundle(raw []byte, envHash, axNamespace string) ([]byte, error)
 		if err != nil {
 			return nil, fmt.Errorf("decoding ate-system manifest: %w", err)
 		}
-		if len(doc) == 0 || isTelemetryResource(doc) {
+		if len(doc) == 0 || (!withTelemetry && isTelemetryResource(doc)) {
 			continue
 		}
 		kind, _ := doc["kind"].(string)
@@ -377,7 +379,7 @@ func RenderSystemBundle(raw []byte, envHash, axNamespace string) ([]byte, error)
 		name, _ := meta["name"].(string)
 		ns, _ := meta["namespace"].(string)
 
-		if kind == "ConfigMap" && ns == NamespaceAteSystem && name == "ate-otel-config" {
+		if !withTelemetry && kind == "ConfigMap" && ns == NamespaceAteSystem && name == "ate-otel-config" {
 			doc["data"] = map[string]string{
 				"OTEL_TRACES_EXPORTER":  "none",
 				"OTEL_METRICS_EXPORTER": "none",
@@ -417,7 +419,7 @@ func RenderSystemBundle(raw []byte, envHash, axNamespace string) ([]byte, error)
 	if !stampedAPI || !stampedRouter {
 		return nil, fmt.Errorf("ate-system bundle missing Deployment (ate-api-server=%v, atenet-router=%v)", stampedAPI, stampedRouter)
 	}
-	if !rewroteOtelConfig {
+	if !withTelemetry && !rewroteOtelConfig {
 		return nil, fmt.Errorf("ate-system bundle missing ConfigMap ate-otel-config")
 	}
 	return out.Bytes(), nil
@@ -895,7 +897,7 @@ func (k *kubeHelper) waitDeploymentCreatedAndReady(ctx context.Context, namespac
 	return k.rolloutStatus(ctx, namespace, "deployment/"+name, remaining)
 }
 
-func (k *kubeHelper) alreadyHealthy(ctx context.Context, wantVersion string, wantWorkers int) bool {
+func (k *kubeHelper) alreadyHealthy(ctx context.Context, wantVersion string, wantWorkers int, wantTelemetry bool) bool {
 	escapedKey := strings.ReplaceAll(versionAnnotation, ".", `\.`)
 	res, err := k.run(ctx, nil, "get", "namespace", NamespaceAteSystem, "-o", fmt.Sprintf("jsonpath={.metadata.annotations['%s']}", escapedKey))
 	if err != nil || strings.TrimSpace(res.Stdout) != wantVersion {
@@ -919,6 +921,9 @@ func (k *kubeHelper) alreadyHealthy(ctx context.Context, wantVersion string, wan
 		if _, err := k.run(ctx, nil, "-n", selector.ns, "wait", "--for=condition=Ready", "pod", "-l", selector.sel, "--timeout=90s"); err != nil {
 			return false
 		}
+	}
+	if wantTelemetry && !k.resourceExists(ctx, namespaceOtelSystem, "deployment", "opentelemetry-collector") {
+		return false
 	}
 	return true
 }
