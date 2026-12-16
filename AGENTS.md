@@ -52,8 +52,9 @@ Opt-in tiers (`docs/development.md`, `test/e2e/README.md`):
 - **New API fields** go in the kind's `.proto` (shared messages in
   `common.proto`), get mapped in `types.go`, get validated with `+k8s:` tags or
   in `internal/apivalidation`, and get documented in `docs/manifests.md`.
-- **Postgres schema.** `schema.sql` and `schema.go` in `internal/store/postgres`
-  change together.
+- **Postgres schema.** Change it with a new `NNNNNN_name.sql` file in
+  `internal/store/postgres/migrations`. Never edit a merged migration or
+  `legacy_schema.sql`. `hack/verify-migrations.sh origin/main` checks this.
 - **Substrate.** Only `internal/substrate/client.go` constructs a Control API
   client; add new calls there. Unit tests use the in-process fakes
   (`mockControlServer` in `internal/controller/task_test.go`,

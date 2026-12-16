@@ -92,6 +92,15 @@ spec:
             limits:
               cpu: 1000m
               memory: 1Gi
+          # ax-server applies schema migrations before it serves /healthz, for
+          # up to a minute. This keeps the liveness probe from killing it before
+          # then, so it can report migrations that need "ax-server migrate".
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 18
           readinessProbe:
             httpGet:
               path: /healthz

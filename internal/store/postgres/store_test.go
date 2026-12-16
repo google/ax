@@ -56,27 +56,6 @@ func openTest(t *testing.T, opts Options) *Store {
 	return s
 }
 
-func TestCreateSchemaConcurrent(t *testing.T) {
-	s := openTest(t, Options{})
-	ctx := context.Background()
-	if _, err := s.pool.Exec(ctx, `DROP TABLE tasks, workspaces, gateways, models, session_events, sessions, locks`); err != nil {
-		t.Fatal(err)
-	}
-	// Simulate several replicas starting at once.
-	errs := make(chan error, 4)
-	for range 4 {
-		go func() { errs <- createSchema(ctx, s.pool) }()
-	}
-	for range 4 {
-		if err := <-errs; err != nil {
-			t.Fatalf("createSchema: %v", err)
-		}
-	}
-	if err := s.SaveTask(ctx, &v1alpha1.Task{Metadata: &v1alpha1.ObjectMeta{Name: "after-create"}}); err != nil {
-		t.Fatalf("SaveTask after createSchema: %v", err)
-	}
-}
-
 func TestDeleteModel(t *testing.T) {
 	s := openTest(t, Options{})
 	ctx := context.Background()
@@ -347,37 +326,6 @@ func TestSharedRLockAndExclusiveLock(t *testing.T) {
 		t.Fatalf("RLock while exclusive Lock held = %v, want DeadlineExceeded", err)
 	}
 	wUnlock()
-}
-
-func TestSchemaUpgradesLegacySingleColumnLocksPK(t *testing.T) {
-	s := openTest(t, Options{LockTTL: time.Second, LockRetryInterval: 20 * time.Millisecond})
-	ctx := t.Context()
-
-	// Recreate the pre-RLock locks schema (single-column PRIMARY KEY on key, no mode).
-	if _, err := s.pool.Exec(ctx, `
-		DROP TABLE locks;
-		CREATE TABLE locks (
-			key        text        PRIMARY KEY,
-			token      text        NOT NULL,
-			expires_at timestamptz NOT NULL
-		);
-	`); err != nil {
-		t.Fatalf("recreating legacy locks table: %v", err)
-	}
-	if err := createSchema(ctx, s.pool); err != nil {
-		t.Fatalf("createSchema upgrade: %v", err)
-	}
-
-	u1, err := s.RLock(ctx, "workspace", "default", "upgraded")
-	if err != nil {
-		t.Fatalf("first RLock after upgrade: %v", err)
-	}
-	defer u1()
-	u2, err := s.RLock(ctx, "workspace", "default", "upgraded")
-	if err != nil {
-		t.Fatalf("second RLock after upgrade: %v", err)
-	}
-	defer u2()
 }
 
 func TestSaveTaskPreservesUnspecifiedState(t *testing.T) {

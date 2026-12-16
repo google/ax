@@ -16,6 +16,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -40,10 +41,25 @@ import (
 	"google.golang.org/grpc"
 )
 
+const (
+	defaultStoreURL = "postgres://ax@localhost:5432/ax?sslmode=disable"
+	// openTimeout bounds connecting to the store and applying its schema
+	// migrations at startup. The startupProbe in deploy/ax-server.yaml allows
+	// for it. "ax-server migrate" applies migrations that need longer.
+	openTimeout = time.Minute
+)
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "uniharness" {
 		if err := runUniharness(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "uniharness:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "migrate" {
+		if err := runMigrate(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "migrate:", err)
 			os.Exit(1)
 		}
 		return
@@ -66,7 +82,7 @@ func main() {
 
 	flag.StringVar(&listenAddr, "addr", ":8080", "HTTP listen address")
 	flag.StringVar(&metricsAddr, "metrics-addr", ":9090", "Listen address for Prometheus /metrics; empty disables it")
-	flag.StringVar(&storeURL, "store", "postgres://ax@localhost:5432/ax?sslmode=disable", "PostgreSQL connection URL (env: AX_STORE). libpq variables such as PGPASSWORD fill in what it leaves out")
+	flag.StringVar(&storeURL, "store", defaultStoreURL, "PostgreSQL connection URL (env: AX_STORE). libpq variables such as PGPASSWORD fill in what it leaves out")
 	flag.StringVar(&substrateEndpoint, "substrate-endpoint", "api.ate-system.svc.cluster.local:443", "Agent Substrate Control API endpoint")
 	flag.StringVar(&substrateAuthority, "substrate-authority", "api.ate-system.svc", "Authority / TLS ServerName for Substrate endpoint")
 	flag.StringVar(&substrateTokenFile, "substrate-token-file", "", "Path to bearer token file for Substrate auth")
@@ -133,9 +149,14 @@ func main() {
 		"runnerVolumeImage", runnerVolumeImage,
 	)
 
-	openCtx, openCancel := context.WithTimeout(context.Background(), time.Minute)
+	openCtx, openCancel := context.WithTimeout(context.Background(), openTimeout)
 	backend, err := postgres.Open(openCtx, storeURL, postgres.Options{})
 	openCancel()
+	if errors.Is(err, postgres.ErrMigrationTimeout) {
+		slog.Error(`schema migrations did not finish within the startup limit. Run "ax-server migrate" with the same store, which has no limit, then start ax-server again`,
+			"store", describeStore(storeURL), "limit", openTimeout.String(), "error", err)
+		os.Exit(1)
+	}
 	if err != nil {
 		slog.Error("opening store", "store", describeStore(storeURL), "error", err)
 		os.Exit(1)

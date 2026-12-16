@@ -192,6 +192,7 @@ verify: generate
 	go mod tidy
 	go fmt ./...
 	$(GOLANGCI_LINT) run ./...
+	./hack/verify-migrations.sh
 
 test:
 	@echo "==> Running tests..."
