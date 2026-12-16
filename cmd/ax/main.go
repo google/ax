@@ -139,12 +139,12 @@ func main() {
 	}
 
 	switch cmd {
-	case "apply":
+	case "create":
 		var atespaceFlag *string
 		if opts.atespaceExplicit {
 			atespaceFlag = &atespace
 		}
-		err = runApply(serverURL, atespaceFlag, cleanArgs)
+		err = runCreate(serverURL, atespaceFlag, cleanArgs)
 	case "get":
 		err = runGet(serverURL, atespace, cleanArgs)
 	case "describe":
@@ -246,7 +246,7 @@ Usage:
   ax [command] [flags]
 
 Available Commands:
-  apply -f <file|url>     Apply resources (tasks, workspaces, gateways, models) from a file, URL, or stdin
+  create -f <file|url>    Create resources (tasks, workspaces, gateways, models) from a file, URL, or stdin
   get tasks               List tasks
   get task <name>         Get a specific task
   get workspaces          List workspaces
@@ -294,7 +294,7 @@ func getAXClient(serverURL string) (v1alpha1.AXClient, *grpc.ClientConn, error) 
 }
 
 // A nil atespace leaves manifest atespaces unchanged and lets the server default missing ones.
-func runApply(serverURL string, atespace *string, args []string) error {
+func runCreate(serverURL string, atespace *string, args []string) error {
 	data, ok, err := manifestFromArgs(args)
 	if err != nil {
 		return err
@@ -334,17 +334,17 @@ func runApply(serverURL string, atespace *string, args []string) error {
 			}
 		}
 
-		kind, name, err := applyDocument(ctx, client, &doc, atespace)
+		kind, name, err := createDocument(ctx, client, &doc, atespace)
 		if err != nil {
-			return fmt.Errorf("applying document %d: %w", docIndex, err)
+			return fmt.Errorf("creating document %d: %w", docIndex, err)
 		}
 		fmt.Printf("%s.ax.io/%s created\n", strings.ToLower(kind), name)
 	}
 }
 
-// applyDocument decodes one manifest by its kind and creates the resource with
+// createDocument decodes one manifest by its kind and creates the resource with
 // the matching RPC. It reports the kind and the name of the resource.
-func applyDocument(ctx context.Context, client v1alpha1.AXClient, doc *yaml.Node, atespace *string) (kind, name string, err error) {
+func createDocument(ctx context.Context, client v1alpha1.AXClient, doc *yaml.Node, atespace *string) (kind, name string, err error) {
 	var head struct {
 		Kind string `yaml:"kind"`
 	}
@@ -358,7 +358,7 @@ func applyDocument(ctx context.Context, client v1alpha1.AXClient, doc *yaml.Node
 		if err := doc.Decode(&task); err != nil {
 			return "", "", err
 		}
-		if err := setApplyAtespace(task.Metadata, atespace); err != nil {
+		if err := setCreateAtespace(task.Metadata, atespace); err != nil {
 			return "", "", err
 		}
 		// CreateTask builds a workspace snapshot when the task's profile differs
@@ -376,7 +376,7 @@ func applyDocument(ctx context.Context, client v1alpha1.AXClient, doc *yaml.Node
 		if err := doc.Decode(&ws); err != nil {
 			return "", "", err
 		}
-		if err := setApplyAtespace(ws.Metadata, atespace); err != nil {
+		if err := setCreateAtespace(ws.Metadata, atespace); err != nil {
 			return "", "", err
 		}
 		// CreateWorkspace returns only once the workspace is pre-warmed.
@@ -390,7 +390,7 @@ func applyDocument(ctx context.Context, client v1alpha1.AXClient, doc *yaml.Node
 		if err := doc.Decode(&gw); err != nil {
 			return "", "", err
 		}
-		if err := setApplyAtespace(gw.Metadata, atespace); err != nil {
+		if err := setCreateAtespace(gw.Metadata, atespace); err != nil {
 			return "", "", err
 		}
 		res, err := client.CreateGateway(ctx, &v1alpha1.CreateGatewayRequest{Gateway: &gw})
@@ -401,7 +401,7 @@ func applyDocument(ctx context.Context, client v1alpha1.AXClient, doc *yaml.Node
 		if err := doc.Decode(&m); err != nil {
 			return "", "", err
 		}
-		if err := setApplyAtespace(m.Metadata, atespace); err != nil {
+		if err := setCreateAtespace(m.Metadata, atespace); err != nil {
 			return "", "", err
 		}
 		res, err := client.CreateModel(ctx, &v1alpha1.CreateModelRequest{Model: &m})
@@ -414,8 +414,8 @@ func applyDocument(ctx context.Context, client v1alpha1.AXClient, doc *yaml.Node
 	}
 }
 
-// setApplyAtespace fills a missing atespace or rejects a mismatch with an explicit flag.
-func setApplyAtespace(meta *v1alpha1.ObjectMeta, atespace *string) error {
+// setCreateAtespace fills a missing atespace or rejects a mismatch with an explicit flag.
+func setCreateAtespace(meta *v1alpha1.ObjectMeta, atespace *string) error {
 	if meta == nil || atespace == nil {
 		return nil
 	}
@@ -1127,7 +1127,7 @@ func runSSH(serverURL, atespace, kubeContext, axNamespace string, args []string)
 	}
 
 	if !task.GetSpec().GetDebug() {
-		return fmt.Errorf("task %q does not expose guest services; set spec.debug: true and re-apply to enable ax ssh", taskName)
+		return fmt.Errorf("task %q does not expose guest services; delete the task and create it again with spec.debug: true to enable ax ssh", taskName)
 	}
 
 	actor := task.Status.GetActor()

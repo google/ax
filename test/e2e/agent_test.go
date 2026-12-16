@@ -33,7 +33,7 @@ func newAgentSession(t *testing.T, ctx context.Context) string {
 	t.Helper()
 	gw := uniqueName("agent")
 	env.deleteOnCleanup(t, defaultAtespace, "gateway", gw)
-	env.apply(t, defaultAtespace, renderYAML(t, gatewayCRUDManifest, map[string]string{
+	env.create(t, defaultAtespace, renderYAML(t, gatewayCRUDManifest, map[string]string{
 		"Name": gw, "Atespace": defaultAtespace, "Host": "unused.example.com",
 	}))
 	session, err := env.AgentClient.CreateSession(ctx, &v1alpha1.CreateSessionRequest{

@@ -46,7 +46,7 @@ func (m *mockAXClient) CreateWorkspace(ctx context.Context, in *v1alpha1.CreateW
 	return m.AXClient.CreateWorkspace(ctx, in, opts...)
 }
 
-func TestApplyDocument_CreateNewTask(t *testing.T) {
+func TestCreateDocument_CreateNewTask(t *testing.T) {
 	manifestYAML := `
 apiVersion: ax.io/v1alpha1
 kind: Task
@@ -76,9 +76,9 @@ spec:
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	docNode := node.Content[0]
-	kind, name, err := applyDocument(ctx, client, docNode, nil)
+	kind, name, err := createDocument(ctx, client, docNode, nil)
 	if err != nil {
-		t.Fatalf("expected applyDocument to succeed, got: %v", err)
+		t.Fatalf("expected createDocument to succeed, got: %v", err)
 	}
 	if !created {
 		t.Errorf("expected CreateTask to be called")
@@ -88,7 +88,7 @@ spec:
 	}
 }
 
-func TestApplyDocument_ExistingTaskFailsImmutable(t *testing.T) {
+func TestCreateDocument_ExistingTaskFailsImmutable(t *testing.T) {
 	manifestYAML := `
 apiVersion: ax.io/v1alpha1
 kind: Task
@@ -112,16 +112,16 @@ spec:
 	}
 
 	docNode := node.Content[0]
-	_, _, err := applyDocument(context.Background(), client, docNode, nil)
+	_, _, err := createDocument(context.Background(), client, docNode, nil)
 	if err == nil {
-		t.Fatalf("expected error applying to existing task, got nil")
+		t.Fatalf("expected error creating an existing task, got nil")
 	}
 	if !strings.Contains(err.Error(), "already exists and is immutable") {
-		t.Errorf("applyDocument() error = %v, want mentioning %q", err, "already exists and is immutable")
+		t.Errorf("createDocument() error = %v, want mentioning %q", err, "already exists and is immutable")
 	}
 }
 
-func TestApplyDocument_Workspace(t *testing.T) {
+func TestCreateDocument_Workspace(t *testing.T) {
 	manifestYAML := `
 apiVersion: ax.io/v1alpha1
 kind: Workspace
@@ -160,12 +160,12 @@ spec:
 				return in.GetWorkspace(), nil
 			},
 		}
-		kind, name, err := applyDocument(t.Context(), client, docNode, nil)
+		kind, name, err := createDocument(t.Context(), client, docNode, nil)
 		if err != nil {
-			t.Fatalf("applyDocument() failed: %v", err)
+			t.Fatalf("createDocument() failed: %v", err)
 		}
 		if kind != "Workspace" || name != "dev-ws" {
-			t.Errorf("applyDocument() = (%q, %q), want (\"Workspace\", \"dev-ws\")", kind, name)
+			t.Errorf("createDocument() = (%q, %q), want (\"Workspace\", \"dev-ws\")", kind, name)
 		}
 	})
 
@@ -175,8 +175,8 @@ spec:
 				return nil, status.Error(codes.AlreadyExists, "workspace default/dev-ws already exists")
 			},
 		}
-		if _, _, err := applyDocument(t.Context(), client, docNode, nil); status.Code(err) != codes.AlreadyExists {
-			t.Fatalf("applyDocument() error = %v, want AlreadyExists", err)
+		if _, _, err := createDocument(t.Context(), client, docNode, nil); status.Code(err) != codes.AlreadyExists {
+			t.Fatalf("createDocument() error = %v, want AlreadyExists", err)
 		}
 	})
 }

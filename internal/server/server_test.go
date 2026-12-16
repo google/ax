@@ -148,10 +148,10 @@ func TestServerGRPC(t *testing.T) {
 		t.Errorf("expected name 'grpc-task', got %s", task.Metadata.Name)
 	}
 	if task.Metadata.CreateTime == nil {
-		t.Errorf("expected creation timestamp to be populated on applied task")
+		t.Errorf("expected creation timestamp to be populated on created task")
 	}
 	if task.Metadata.Uid == "" {
-		t.Errorf("expected server-assigned uid to be populated on applied task")
+		t.Errorf("expected server-assigned uid to be populated on created task")
 	}
 	if task.Spec.SessionId != task.Metadata.Uid {
 		t.Errorf("expected session_id to default to metadata.uid (%q), got %q", task.Metadata.Uid, task.Spec.SessionId)
@@ -423,7 +423,7 @@ func TestCreate_RejectsInvalidNames(t *testing.T) {
 
 	// Nothing invalid was persisted.
 	if resp, err := srv.ListTasks(ctx, &v1alpha1.ListTasksRequest{}); err != nil || len(resp.GetTasks()) != 0 {
-		t.Errorf("ListTasks after rejected applies = %v, %v; want empty", resp.GetTasks(), err)
+		t.Errorf("ListTasks after rejected creates = %v, %v; want empty", resp.GetTasks(), err)
 	}
 
 	// Valid names still go through, with and without an explicit atespace.
@@ -1594,9 +1594,9 @@ func TestServer_TransientSubstrateUnavailableRecovery(t *testing.T) {
 }
 
 // Resuming and reverting actors map to TASK_STATE_RESUMING and
-// TASK_STATE_REVERTING on read, and CreateTask must reject re-applying an
-// already-created task rather than running the create path and suspending the
-// resuming actor.
+// TASK_STATE_REVERTING on read, and CreateTask must reject creating an
+// already-created task again rather than running the create path and
+// suspending the resuming actor.
 func TestCreateTask_RejectsResumingTask(t *testing.T) {
 	for actorState, wantState := range map[ateapipb.ActorState]v1alpha1.TaskState{
 		ateapipb.ActorState_ACTOR_STATE_RESUMING:  v1alpha1.TaskState_TASK_STATE_RESUMING,

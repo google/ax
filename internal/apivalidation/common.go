@@ -42,7 +42,7 @@ func axDeepEqual[T any](a, b T) bool {
 // spec.resources.limits is copied onto the Substrate ActorTemplate, which
 // enforces the same rules as below: cpu and memory only, each quantity greater
 // than zero, and a cpu limit below 1000 cores. Checking them here means a bad
-// value fails at apply time instead of when the template is created.
+// value fails at admission instead of when the template is created.
 
 // ValidateResources reports the problems with a profile's resource
 // requirements. A nil or empty value is valid: omitted cpu and memory limits

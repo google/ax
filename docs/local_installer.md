@@ -54,7 +54,7 @@ spec:
   commands: ["sleep", "infinity"]
 EOF
 
-ax apply -f /tmp/demo-task.yaml   # created suspended
+ax create -f /tmp/demo-task.yaml   # created suspended
 ax resume task demo-task
 ax ssh demo-task -- sh -c 'echo hello > /workspace/hello.txt'
 ax suspend task demo-task         # checkpoints /workspace
@@ -71,10 +71,10 @@ The cluster needs Kubernetes 1.36+ (GKE 1.37+) with `ClusterTrustBundle` and `Po
 ```bash
 ax ctx <remote-context>
 ax install
-ax apply -f /tmp/demo-task.yaml   # the same manifest, unchanged
+ax create -f /tmp/demo-task.yaml   # the same manifest, unchanged
 ```
 
-To copy a running local task (with its Workspace and Gateway) instead of re-applying it:
+To copy a running local task (with its Workspace and Gateway) instead of creating it again:
 
 ```bash
 ax ctx ax-local

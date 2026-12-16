@@ -229,7 +229,7 @@ func (e *stageError) Unwrap() error { return e.underlyingErr }
 // the outcome into the WorkspaceStatus persisted in the store:
 //   - No setup/profile -> Phase=Ready immediately (no setup actor needed).
 //   - Tag created      -> Phase=Ready, SetupComplete=True, SnapshotReady=True.
-//   - Transient error  -> Phase=Preparing so re-applying retries.
+//   - Transient error  -> Phase=Preparing so creating it again retries.
 //   - Permanent error  -> Phase=Failed with stage-specific reason (TemplateCreationFailed,
 //     GatewayBindingFailed, SetupFailed, or SnapshotTagFailed) and LastSetupError recorded.
 func (m *WorkspaceManager) Prepare(ctx context.Context, ws *v1alpha1.Workspace, setupGateway *v1alpha1.Gateway) (*v1alpha1.WorkspaceStatus, error) {
