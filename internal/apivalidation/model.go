@@ -28,11 +28,8 @@ func ValidateListModelsRequest(ctx context.Context, req *v1alpha1.ListModelsRequ
 	return Validate_ListModelsRequest(ctx, op, nil, req, nil)
 }
 
-func ValidateUpdateModelRequest(ctx context.Context, req *v1alpha1.UpdateModelRequest) field.ErrorList {
+func ValidateCreateModelRequest(ctx context.Context, req *v1alpha1.CreateModelRequest) field.ErrorList {
 	// Call the generated validation.
-	// We model this as a create rather than an update because updates assume
-	// the existence of a "current" value, which we do not have. This is
-	// validating the request itself.
 	op := operation.Operation{Type: operation.Create}
-	return Validate_UpdateModelRequest(ctx, op, nil, req, nil)
+	return Validate_CreateModelRequest(ctx, op, nil, req, nil)
 }

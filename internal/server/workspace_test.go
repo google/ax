@@ -100,7 +100,7 @@ func TestCreateWorkspace_Immutability(t *testing.T) {
 			Commands: []string{"echo setup"},
 		},
 	}
-	created, err := srv.CreateWorkspace(ctx, &v1alpha1.CreateWorkspaceRequest{
+	_, err := srv.CreateWorkspace(ctx, &v1alpha1.CreateWorkspaceRequest{
 		Workspace: &v1alpha1.Workspace{
 			Metadata: &v1alpha1.ObjectMeta{Name: "imm-ws"},
 			Spec:     wsSpec,
@@ -110,17 +110,14 @@ func TestCreateWorkspace_Immutability(t *testing.T) {
 		t.Fatalf("CreateWorkspace() failed: %v", err)
 	}
 
-	again, err := srv.CreateWorkspace(ctx, &v1alpha1.CreateWorkspaceRequest{
+	_, err = srv.CreateWorkspace(ctx, &v1alpha1.CreateWorkspaceRequest{
 		Workspace: &v1alpha1.Workspace{
 			Metadata: &v1alpha1.ObjectMeta{Name: "imm-ws"},
 			Spec:     wsSpec,
 		},
 	})
-	if err != nil {
-		t.Fatalf("CreateWorkspace(idempotent) failed: %v", err)
-	}
-	if !again.GetMetadata().GetCreateTime().AsTime().Equal(created.GetMetadata().GetCreateTime().AsTime()) {
-		t.Errorf("CreateTime = %v, want %v", again.GetMetadata().GetCreateTime(), created.GetMetadata().GetCreateTime())
+	if status.Code(err) != codes.AlreadyExists {
+		t.Fatalf("CreateWorkspace(again) = %v, want AlreadyExists", err)
 	}
 
 	_, err = srv.CreateWorkspace(ctx, &v1alpha1.CreateWorkspaceRequest{
@@ -200,19 +197,11 @@ func TestWorkspacePrewarmLifecycle(t *testing.T) {
 		t.Fatalf("ListTags = (%+v, %v), want 1 prewarmed tag", tags, err)
 	}
 
-	// Idempotent re-apply returns Ready without re-running setup, even if the
-	// temporary setup gateway has since been deleted.
+	// The temporary setup gateway can be deleted once the Workspace is Ready.
+	// Creating the Workspace again is then refused as immutable, not for the
+	// missing gateway.
 	if _, err := srv.DeleteGateway(ctx, &v1alpha1.DeleteGatewayRequest{Name: "setup-gw"}); err != nil {
 		t.Fatalf("DeleteGateway(setup-gw): %v", err)
-	}
-	again, err := srv.CreateWorkspace(ctx, &v1alpha1.CreateWorkspaceRequest{
-		Workspace: &v1alpha1.Workspace{
-			Metadata: &v1alpha1.ObjectMeta{Name: "prewarm-ws"},
-			Spec:     wsSpec,
-		},
-	})
-	if err != nil || again.GetStatus().GetPhase() != v1alpha1.WorkspacePhaseReady || coord.calls.Load() != 1 {
-		t.Fatalf("re-apply after deleting setup-gw = (%+v, %v), calls=%d", again, err, coord.calls.Load())
 	}
 	if _, err := srv.CreateWorkspace(ctx, &v1alpha1.CreateWorkspaceRequest{
 		Workspace: &v1alpha1.Workspace{
@@ -220,7 +209,7 @@ func TestWorkspacePrewarmLifecycle(t *testing.T) {
 			Spec:     &v1alpha1.WorkspaceSpec{Profile: prewarmProfile, Setup: &v1alpha1.WorkspaceSetup{Commands: []string{"changed"}, Gateway: &v1alpha1.GatewayRef{Name: "setup-gw"}}},
 		},
 	}); status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "immutable") {
-		t.Fatalf("mutated re-apply after deleting setup-gw = %v, want immutable error", err)
+		t.Fatalf("mutated create after deleting setup-gw = %v, want immutable error", err)
 	}
 
 	// While a task binds the Workspace, DeleteWorkspace is refused and keeps
@@ -352,7 +341,7 @@ func TestWorkspacePrewarm_TransientRetryHeals(t *testing.T) {
 		t.Fatalf("CreateTask(preparing workspace) = %v, want FailedPrecondition mentioning still preparing", err)
 	}
 
-	// Clear transient Substrate error; re-applying the same manifest finishes Prepare.
+	// Clear transient Substrate error; creating the same Workspace again finishes Prepare.
 	sub.SetErrors(substratetest.Errors{})
 	ready, err := srv.CreateWorkspace(ctx, &v1alpha1.CreateWorkspaceRequest{
 		Workspace: &v1alpha1.Workspace{
@@ -475,7 +464,7 @@ func TestWorkspacePrewarm_IgnoresClientSuppliedUID(t *testing.T) {
 	}
 
 	// Simulate copying `ax get workspace ws-a` (which includes metadata.uid),
-	// renaming metadata.name to ws-b, and applying it. The server must ignore
+	// renaming metadata.name to ws-b, and creating it. The server must ignore
 	// the client-supplied UID so ws-b runs its own setup and gets its own Tag.
 	wsB, err := srv.CreateWorkspace(ctx, &v1alpha1.CreateWorkspaceRequest{
 		Workspace: &v1alpha1.Workspace{
@@ -544,7 +533,7 @@ func TestWorkspacePrewarm_SubstrateGRPCCanceledStaysPreparing(t *testing.T) {
 		t.Fatalf("stored phase = %q, want Preparing", stored.GetStatus().GetPhase())
 	}
 
-	// Clearing the error and re-applying must succeed without delete-and-recreate.
+	// Clearing the error and creating it again must succeed without delete-and-recreate.
 	sub.SetErrors(substratetest.Errors{})
 	ready, err := srv.CreateWorkspace(t.Context(), &v1alpha1.CreateWorkspaceRequest{
 		Workspace: &v1alpha1.Workspace{

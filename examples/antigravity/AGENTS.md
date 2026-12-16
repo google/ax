@@ -27,7 +27,7 @@ When a step says to wait, check every 15 seconds. If the condition is not met af
 
 Every command below needs `~/.ax/bin` on the `PATH`. If each command runs in a new shell, start it with `export PATH="$HOME/.ax/bin:$PATH"`.
 
-1. If `ax version` fails or prints a version older than `v0.4.0`, install the CLI. Then start AX locally. `ax local start` reuses the local cluster if it already exists:
+1. If `ax version` fails or prints a version older than `v0.5.0`, install the CLI. Then start AX locally. `ax local start` reuses the local cluster if it already exists:
 
    ```bash
    curl -fsSL https://github.com/google/ax/releases/latest/download/install.sh | sh
@@ -38,7 +38,7 @@ Every command below needs `~/.ax/bin` on the `PATH`. If each command runs in a n
 
    `ax local start` takes a few minutes. Go on when `ax local status` shows the AX server as available.
 
-2. Run `ax get tasks`. If it lists `fix-test` or `probe` from an earlier run, delete them, because applying a task again does not restart it:
+2. Run `ax get tasks`. If it lists `fix-test` or `probe` from an earlier run, delete them, because `ax create` fails for a task that already exists:
 
    ```bash
    ax delete task fix-test
@@ -55,11 +55,11 @@ Every command below needs `~/.ax/bin` on the `PATH`. If each command runs in a n
 
    If `GEMINI_API_KEY` is empty, stop and ask the user to export it.
 
-4. Create the Workspace, the files each task starts from, and the Gateway, which lists the hosts a task may reach:
+4. Create the Workspace, the files each task starts from, and the Gateway, which lists the hosts a task may reach. If `ax create` reports that one already exists from an earlier run, keep it and go on:
 
    ```bash
-   ax apply -f workspace.yaml
-   ax apply -f gateway.yaml
+   ax create -f workspace.yaml
+   ax create -f gateway.yaml
    ```
 
    Wait until `ax describe workspace wordcount` shows `SetupComplete True` and `SnapshotReady True`.
@@ -67,7 +67,7 @@ Every command below needs `~/.ax/bin` on the `PATH`. If each command runs in a n
 5. Run the agent task. New tasks start suspended:
 
    ```bash
-   ax apply -f task-agent.yaml
+   ax create -f task-agent.yaml
    ax resume task fix-test
    ```
 
@@ -80,7 +80,7 @@ Every command below needs `~/.ax/bin` on the `PATH`. If each command runs in a n
 6. Run the probe task, which runs no agent and prints what its sandbox can see:
 
    ```bash
-   ax apply -f task-probe.yaml
+   ax create -f task-probe.yaml
    ax resume task probe
    ```
 

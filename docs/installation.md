@@ -261,7 +261,7 @@ spec:
     image: ${AX_TASK_IMAGE}
   commands: ["sleep", "infinity"]
 EOF
-"$AX_BIN" --context "$AX_CONTEXT" -n ax-system apply -f "$AX_INSTALL_DIR/task.yaml"
+"$AX_BIN" --context "$AX_CONTEXT" -n ax-system create -f "$AX_INSTALL_DIR/task.yaml"
 "$AX_BIN" --context "$AX_CONTEXT" -n ax-system describe task "$AX_CHECK_TASK"
 ```
 
@@ -273,7 +273,7 @@ kubectl --context "$AX_CONTEXT" -n ax-system logs deployment/ax-server --since=1
 ```
 
 A failed creation leaves no task. To recreate a `Suspended` check task, delete
-it before applying it again; tasks are immutable. Once creation succeeds,
+it before creating it again; tasks are immutable. Once creation succeeds,
 resume it:
 
 ```bash

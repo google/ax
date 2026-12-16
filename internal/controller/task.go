@@ -168,7 +168,7 @@ func (m *TaskManager) ensureSubstrateResources(ctx context.Context, task *v1alph
 	effective := EffectiveProfile(ws.GetSpec().GetProfile(), task.Spec.GetProfile())
 
 	// Resource limits are enforced by the template, so they are checked here as
-	// well as at apply time: a task must never run without limits it asked for.
+	// well as at admission: a task must never run without limits it asked for.
 	if effective.GetAteTemplate().GetName() == "" {
 		if errs := apivalidation.ValidateResources(ctx, effective.GetResources()); len(errs) > 0 {
 			return fmt.Errorf("validating resources: %w", errs.ToAggregate())

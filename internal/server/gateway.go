@@ -67,23 +67,7 @@ func (s *Server) CreateGateway(ctx context.Context, req *v1alpha1.CreateGatewayR
 	if errs := apivalidation.ValidateCreateGatewayRequest(ctx, req); len(errs) > 0 {
 		return nil, status.Error(codes.InvalidArgument, errs.ToAggregate().Error())
 	}
-	return s.saveGateway(ctx, req.Gateway, true)
-}
-
-func (s *Server) UpdateGateway(ctx context.Context, req *v1alpha1.UpdateGatewayRequest) (*v1alpha1.Gateway, error) {
-	if req == nil {
-		return nil, status.Error(codes.InvalidArgument, "gateway required")
-	}
-	// Validate the request, including the object within it.
-	if errs := apivalidation.ValidateUpdateGatewayRequest(ctx, req); len(errs) > 0 {
-		return nil, status.Error(codes.InvalidArgument, errs.ToAggregate().Error())
-	}
-	return s.saveGateway(ctx, req.Gateway, false)
-}
-
-// saveGateway saves gw. The gateway must be new when create is set, and must
-// exist otherwise.
-func (s *Server) saveGateway(ctx context.Context, gw *v1alpha1.Gateway, create bool) (*v1alpha1.Gateway, error) {
+	gw := req.Gateway
 	atespace := atespaceOrDefault(gw.Metadata.Atespace)
 	gwName := gw.Metadata.Name
 
@@ -94,18 +78,15 @@ func (s *Server) saveGateway(ctx context.Context, gw *v1alpha1.Gateway, create b
 	}
 	defer unlock()
 
-	existing, err := s.store.GetGateway(ctx, atespace, gwName)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return nil, status.Errorf(codes.Internal, "getting gateway: %v", err)
-	}
-	exists := err == nil
-	if create && exists {
+	// Gateways are immutable: a task's rules are those of the Gateway it binds.
+	_, err = s.store.GetGateway(ctx, atespace, gwName)
+	if err == nil {
 		return nil, status.Errorf(codes.AlreadyExists, "gateway %q already exists in atespace %q", gwName, atespace)
 	}
-	if !create && !exists {
-		return nil, status.Errorf(codes.NotFound, "gateway %q not found in atespace %q", gwName, atespace)
+	if !errors.Is(err, store.ErrNotFound) {
+		return nil, status.Errorf(codes.Internal, "getting gateway: %v", err)
 	}
-	gw.Metadata = defaultMetadata(gw.Metadata, existing.GetMetadata())
+	gw.Metadata = defaultMetadata(gw.Metadata)
 
 	if err := s.store.SaveGateway(ctx, gw); err != nil {
 		return nil, status.Errorf(codes.Internal, "saving gateway: %v", err)

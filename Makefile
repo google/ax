@@ -39,7 +39,7 @@ BUF := go tool -modfile=hack/tools/buf/go.mod buf
 GOLANGCI_LINT := go tool -modfile=hack/tools/golangci-lint/go.mod golangci-lint
 VALIDATION_GEN := go tool -modfile=hack/tools/code-generator/go.mod validation-gen
 
-.PHONY: build install images push-runner-volume push-uniharness check-image-repo generate deploy deploy-server deploy-postgres apply-example verify test test-e2e test-local-install build-local-cluster e2e-setup e2e-run e2e-cleanup clean
+.PHONY: build install images push-runner-volume push-uniharness check-image-repo generate deploy deploy-server deploy-postgres create-example verify test test-e2e test-local-install build-local-cluster e2e-setup e2e-run e2e-cleanup clean
 
 ## --------------------------------------
 ## Build Targets
@@ -154,10 +154,10 @@ deploy-server: check-image-repo
 		-e 's|$${AX_RUNNER_VOLUME_IMAGE}|$(AX_RUNNER_VOLUME_IMAGE)|g' \
 		deploy/ax-server.yaml | kubectl apply -f -
 
-# Apply example task and resources
-apply-example:
-	@echo "==> Applying example task and resources using bin/ax..."
-	./bin/ax apply -f examples/simple.yaml
+# Create example task and resources
+create-example:
+	@echo "==> Creating example task and resources using bin/ax..."
+	./bin/ax create -f examples/simple.yaml
 
 ## --------------------------------------
 ## API Targets

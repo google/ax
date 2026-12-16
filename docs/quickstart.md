@@ -136,14 +136,14 @@ spec:
       - "git tag start"
 ```
 
-In the manifest, `atespace` is the AX equivalent of a Kubernetes namespace (this quickstart uses `default`). Apply the manifest and check its status:
+In the manifest, `atespace` is the AX equivalent of a Kubernetes namespace (this quickstart uses `default`). Create the Workspace and check its status:
 
 ```bash
-ax apply -f workspace.yaml
+ax create -f workspace.yaml
 ax describe workspace wordcount
 ```
 
-`ax apply` waits for the setup and the snapshot to finish (a few seconds in testing). In the `ax describe` output, the conditions show `SetupComplete True` and `SnapshotReady True`.
+`ax create` waits for the setup and the snapshot to finish (a few seconds in testing). In the `ax describe` output, the conditions show `SetupComplete True` and `SnapshotReady True`.
 
 ## 4. Create the Gateway
 
@@ -170,10 +170,10 @@ spec:
               credentialUri: "ate-secret://k8s.io/default/default/gemini-api/api-key"
 ```
 
-Apply the Gateway manifest:
+Create the Gateway:
 
 ```bash
-ax apply -f gateway.yaml
+ax create -f gateway.yaml
 ```
 
 Note one limit of this Gateway before you run an agent with it: the Gateway attaches the key to every request the sandbox sends to the Gemini API host, on any path. The key stays out of the sandbox environment, but code in the sandbox can still use the key for any Gemini API call and spend its quota. Use a key from a project you created for this quickstart.
@@ -242,10 +242,10 @@ AX runs the task's commands but does not record how they ended, so the task reco
 
 `GEMINI_API_KEY` holds only the word `placeholder`, and the Gateway swaps it for the real key. The Gateway replaces the header only when a request has one, which is why the task sends a placeholder. The task sets no model, so `agy` uses its default model.
 
-New tasks start suspended, so apply the task and then resume it:
+New tasks start suspended, so create the task and then resume it:
 
 ```bash
-ax apply -f task-agent.yaml
+ax create -f task-agent.yaml
 ax resume task fix-test
 ax get tasks
 ```
@@ -344,10 +344,10 @@ spec:
       touch /workspace/.ax/probe-done
 ```
 
-Apply and resume the probe task:
+Create and resume the probe task:
 
 ```bash
-ax apply -f task-probe.yaml
+ax create -f task-probe.yaml
 ax resume task probe
 ```
 

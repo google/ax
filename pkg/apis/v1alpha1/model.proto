@@ -70,7 +70,7 @@ message ListModelsResponse {
   string next_page_token = 2;
 }
 
-message UpdateModelRequest {
+message CreateModelRequest {
   // +k8s:required
   Model model = 1;
 }

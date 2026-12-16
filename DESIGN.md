@@ -7,7 +7,7 @@ Storing millions of short-lived tasks as Kubernetes CRDs pushes etcd past its co
 PostgreSQL holds resources as protojson documents alongside the leases that back AX's distributed locks. Lock waiters poll; nothing depends on `LISTEN/NOTIFY`, so any connection pooler works. `ax-server` creates any missing tables when it starts; there are no versioned migrations yet. The bundled manifest runs a single-instance StatefulSet with a persistent volume; any reachable PostgreSQL works. Storage sits behind the `store.Store` and `lock.Locker` interfaces. The store holds only what AX owns: specs, metadata (`uid`, `deleteTime`), and the parts of a task's status that describe AX's own work (`ateTemplate`, workspace setup). Everything that belongs to the task's actor (its state, `actor`, and the `Ready` condition) is read from Agent Substrate whenever a task is fetched or listed, so AX never keeps a copy that can drift from the actor. The split lives in a few helpers in `internal/server/server.go` (`getStoredTask`, `getTask`, `listTasks`, `saveTask`, `updateTask`, `deleteTask`), so storage implementations never need to know about Substrate.
 
 ```
-                      ax apply -f task.yaml
+                     ax create -f task.yaml
                                 │
                                 ▼
                             ax-server
@@ -30,7 +30,7 @@ writes. It identifies the current actor for correlation with Substrate telemetry
 
 | Binary | Role |
 |---|---|
-| `ax` | Developer CLI. Applies manifests, inspects resources, tunnels to the cluster. |
+| `ax` | Developer CLI. Creates resources from manifests, inspects resources, tunnels to the cluster. |
 | `ax-server` | Direct-execution gRPC API on port 8080. Validates manifests, manages distributed locks, reconciles directly with Agent Substrate, and persists state to PostgreSQL. |
 | `ax-runner` | Entrypoint inside every task container. Bootstraps the workspace, serves metadata, and runs the agent command. A thin wrapper over the `runner` package, which custom images can embed directly. |
 
@@ -55,7 +55,7 @@ The control plane exposes the `ax.v1alpha1.AX` gRPC service. Health checks are p
 |---|---|
 | `GetWorkspace` | Get a workspace by atespace and name. |
 | `ListWorkspaces` | List workspaces in an atespace, with pagination. |
-| `CreateWorkspace` | Create a workspace (workspaces are immutable once created; re-applying an identical spec is idempotent). |
+| `CreateWorkspace` | Create a workspace (workspaces are immutable once created). |
 | `DeleteWorkspace` | Delete a workspace (refused while a task binds it). |
 
 **Gateways**
@@ -64,8 +64,7 @@ The control plane exposes the `ax.v1alpha1.AX` gRPC service. Health checks are p
 |---|---|
 | `GetGateway` | Get a gateway by atespace and name. |
 | `ListGateways` | List gateways in an atespace. |
-| `CreateGateway` | Create a gateway (fails if it already exists). |
-| `UpdateGateway` | Update a gateway (fails if it does not exist). |
+| `CreateGateway` | Create a gateway (gateways are immutable once created). |
 | `DeleteGateway` | Delete a gateway (refused while a task binds it). |
 
 **Models**
@@ -74,7 +73,7 @@ The control plane exposes the `ax.v1alpha1.AX` gRPC service. Health checks are p
 |---|---|
 | `GetModel` | Get a model configuration by atespace and name. |
 | `ListModels` | List model configurations in an atespace. |
-| `UpdateModel` | Create or update a model configuration. |
+| `CreateModel` | Create a model configuration (models are immutable once created). |
 | `DeleteModel` | Delete a model configuration. |
 
 Request and response types follow the `<Method>Request` / `<Method>Response` convention. Generated Go types live in [`pkg/apis/v1alpha1`](pkg/apis/v1alpha1).

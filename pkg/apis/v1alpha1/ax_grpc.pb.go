@@ -47,11 +47,10 @@ const (
 	AX_GetGateway_FullMethodName      = "/ax.v1alpha1.AX/GetGateway"
 	AX_ListGateways_FullMethodName    = "/ax.v1alpha1.AX/ListGateways"
 	AX_CreateGateway_FullMethodName   = "/ax.v1alpha1.AX/CreateGateway"
-	AX_UpdateGateway_FullMethodName   = "/ax.v1alpha1.AX/UpdateGateway"
 	AX_DeleteGateway_FullMethodName   = "/ax.v1alpha1.AX/DeleteGateway"
 	AX_GetModel_FullMethodName        = "/ax.v1alpha1.AX/GetModel"
 	AX_ListModels_FullMethodName      = "/ax.v1alpha1.AX/ListModels"
-	AX_UpdateModel_FullMethodName     = "/ax.v1alpha1.AX/UpdateModel"
+	AX_CreateModel_FullMethodName     = "/ax.v1alpha1.AX/CreateModel"
 	AX_DeleteModel_FullMethodName     = "/ax.v1alpha1.AX/DeleteModel"
 )
 
@@ -77,12 +76,11 @@ type AXClient interface {
 	GetGateway(ctx context.Context, in *GetGatewayRequest, opts ...grpc.CallOption) (*Gateway, error)
 	ListGateways(ctx context.Context, in *ListGatewaysRequest, opts ...grpc.CallOption) (*ListGatewaysResponse, error)
 	CreateGateway(ctx context.Context, in *CreateGatewayRequest, opts ...grpc.CallOption) (*Gateway, error)
-	UpdateGateway(ctx context.Context, in *UpdateGatewayRequest, opts ...grpc.CallOption) (*Gateway, error)
 	DeleteGateway(ctx context.Context, in *DeleteGatewayRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// Models
 	GetModel(ctx context.Context, in *GetModelRequest, opts ...grpc.CallOption) (*Model, error)
 	ListModels(ctx context.Context, in *ListModelsRequest, opts ...grpc.CallOption) (*ListModelsResponse, error)
-	UpdateModel(ctx context.Context, in *UpdateModelRequest, opts ...grpc.CallOption) (*Model, error)
+	CreateModel(ctx context.Context, in *CreateModelRequest, opts ...grpc.CallOption) (*Model, error)
 	DeleteModel(ctx context.Context, in *DeleteModelRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 }
 
@@ -224,16 +222,6 @@ func (c *aXClient) CreateGateway(ctx context.Context, in *CreateGatewayRequest, 
 	return out, nil
 }
 
-func (c *aXClient) UpdateGateway(ctx context.Context, in *UpdateGatewayRequest, opts ...grpc.CallOption) (*Gateway, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(Gateway)
-	err := c.cc.Invoke(ctx, AX_UpdateGateway_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *aXClient) DeleteGateway(ctx context.Context, in *DeleteGatewayRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(emptypb.Empty)
@@ -264,10 +252,10 @@ func (c *aXClient) ListModels(ctx context.Context, in *ListModelsRequest, opts .
 	return out, nil
 }
 
-func (c *aXClient) UpdateModel(ctx context.Context, in *UpdateModelRequest, opts ...grpc.CallOption) (*Model, error) {
+func (c *aXClient) CreateModel(ctx context.Context, in *CreateModelRequest, opts ...grpc.CallOption) (*Model, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Model)
-	err := c.cc.Invoke(ctx, AX_UpdateModel_FullMethodName, in, out, cOpts...)
+	err := c.cc.Invoke(ctx, AX_CreateModel_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -306,12 +294,11 @@ type AXServer interface {
 	GetGateway(context.Context, *GetGatewayRequest) (*Gateway, error)
 	ListGateways(context.Context, *ListGatewaysRequest) (*ListGatewaysResponse, error)
 	CreateGateway(context.Context, *CreateGatewayRequest) (*Gateway, error)
-	UpdateGateway(context.Context, *UpdateGatewayRequest) (*Gateway, error)
 	DeleteGateway(context.Context, *DeleteGatewayRequest) (*emptypb.Empty, error)
 	// Models
 	GetModel(context.Context, *GetModelRequest) (*Model, error)
 	ListModels(context.Context, *ListModelsRequest) (*ListModelsResponse, error)
-	UpdateModel(context.Context, *UpdateModelRequest) (*Model, error)
+	CreateModel(context.Context, *CreateModelRequest) (*Model, error)
 	DeleteModel(context.Context, *DeleteModelRequest) (*emptypb.Empty, error)
 	mustEmbedUnimplementedAXServer()
 }
@@ -362,9 +349,6 @@ func (UnimplementedAXServer) ListGateways(context.Context, *ListGatewaysRequest)
 func (UnimplementedAXServer) CreateGateway(context.Context, *CreateGatewayRequest) (*Gateway, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateGateway not implemented")
 }
-func (UnimplementedAXServer) UpdateGateway(context.Context, *UpdateGatewayRequest) (*Gateway, error) {
-	return nil, status.Error(codes.Unimplemented, "method UpdateGateway not implemented")
-}
 func (UnimplementedAXServer) DeleteGateway(context.Context, *DeleteGatewayRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteGateway not implemented")
 }
@@ -374,8 +358,8 @@ func (UnimplementedAXServer) GetModel(context.Context, *GetModelRequest) (*Model
 func (UnimplementedAXServer) ListModels(context.Context, *ListModelsRequest) (*ListModelsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListModels not implemented")
 }
-func (UnimplementedAXServer) UpdateModel(context.Context, *UpdateModelRequest) (*Model, error) {
-	return nil, status.Error(codes.Unimplemented, "method UpdateModel not implemented")
+func (UnimplementedAXServer) CreateModel(context.Context, *CreateModelRequest) (*Model, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateModel not implemented")
 }
 func (UnimplementedAXServer) DeleteModel(context.Context, *DeleteModelRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteModel not implemented")
@@ -635,24 +619,6 @@ func _AX_CreateGateway_Handler(srv interface{}, ctx context.Context, dec func(in
 	return interceptor(ctx, in, info, handler)
 }
 
-func _AX_UpdateGateway_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(UpdateGatewayRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(AXServer).UpdateGateway(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: AX_UpdateGateway_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AXServer).UpdateGateway(ctx, req.(*UpdateGatewayRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _AX_DeleteGateway_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DeleteGatewayRequest)
 	if err := dec(in); err != nil {
@@ -707,20 +673,20 @@ func _AX_ListModels_Handler(srv interface{}, ctx context.Context, dec func(inter
 	return interceptor(ctx, in, info, handler)
 }
 
-func _AX_UpdateModel_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(UpdateModelRequest)
+func _AX_CreateModel_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateModelRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(AXServer).UpdateModel(ctx, in)
+		return srv.(AXServer).CreateModel(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: AX_UpdateModel_FullMethodName,
+		FullMethod: AX_CreateModel_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AXServer).UpdateModel(ctx, req.(*UpdateModelRequest))
+		return srv.(AXServer).CreateModel(ctx, req.(*CreateModelRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -803,10 +769,6 @@ var AX_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _AX_CreateGateway_Handler,
 		},
 		{
-			MethodName: "UpdateGateway",
-			Handler:    _AX_UpdateGateway_Handler,
-		},
-		{
 			MethodName: "DeleteGateway",
 			Handler:    _AX_DeleteGateway_Handler,
 		},
@@ -819,8 +781,8 @@ var AX_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _AX_ListModels_Handler,
 		},
 		{
-			MethodName: "UpdateModel",
-			Handler:    _AX_UpdateModel_Handler,
+			MethodName: "CreateModel",
+			Handler:    _AX_CreateModel_Handler,
 		},
 		{
 			MethodName: "DeleteModel",

@@ -400,7 +400,7 @@ func (x *ListModelsResponse) GetNextPageToken() string {
 	return ""
 }
 
-type UpdateModelRequest struct {
+type CreateModelRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// +k8s:required
 	Model         *Model `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
@@ -408,20 +408,20 @@ type UpdateModelRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *UpdateModelRequest) Reset() {
-	*x = UpdateModelRequest{}
+func (x *CreateModelRequest) Reset() {
+	*x = CreateModelRequest{}
 	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *UpdateModelRequest) String() string {
+func (x *CreateModelRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*UpdateModelRequest) ProtoMessage() {}
+func (*CreateModelRequest) ProtoMessage() {}
 
-func (x *UpdateModelRequest) ProtoReflect() protoreflect.Message {
+func (x *CreateModelRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_pkg_apis_v1alpha1_model_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -433,12 +433,12 @@ func (x *UpdateModelRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateModelRequest.ProtoReflect.Descriptor instead.
-func (*UpdateModelRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use CreateModelRequest.ProtoReflect.Descriptor instead.
+func (*CreateModelRequest) Descriptor() ([]byte, []int) {
 	return file_pkg_apis_v1alpha1_model_proto_rawDescGZIP(), []int{6}
 }
 
-func (x *UpdateModelRequest) GetModel() *Model {
+func (x *CreateModelRequest) GetModel() *Model {
 	if x != nil {
 		return x.Model
 	}
@@ -530,7 +530,7 @@ const file_pkg_apis_v1alpha1_model_proto_rawDesc = "" +
 	"\x12ListModelsResponse\x12*\n" +
 	"\x06models\x18\x01 \x03(\v2\x12.ax.v1alpha1.ModelR\x06models\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\">\n" +
-	"\x12UpdateModelRequest\x12(\n" +
+	"\x12CreateModelRequest\x12(\n" +
 	"\x05model\x18\x01 \x01(\v2\x12.ax.v1alpha1.ModelR\x05model\"D\n" +
 	"\x12DeleteModelRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x12\n" +
@@ -556,7 +556,7 @@ var file_pkg_apis_v1alpha1_model_proto_goTypes = []any{
 	(*GetModelRequest)(nil),    // 3: ax.v1alpha1.GetModelRequest
 	(*ListModelsRequest)(nil),  // 4: ax.v1alpha1.ListModelsRequest
 	(*ListModelsResponse)(nil), // 5: ax.v1alpha1.ListModelsResponse
-	(*UpdateModelRequest)(nil), // 6: ax.v1alpha1.UpdateModelRequest
+	(*CreateModelRequest)(nil), // 6: ax.v1alpha1.CreateModelRequest
 	(*DeleteModelRequest)(nil), // 7: ax.v1alpha1.DeleteModelRequest
 	(*ObjectMeta)(nil),         // 8: ax.v1alpha1.ObjectMeta
 	(*structpb.Struct)(nil),    // 9: google.protobuf.Struct
@@ -567,7 +567,7 @@ var file_pkg_apis_v1alpha1_model_proto_depIdxs = []int32{
 	2, // 2: ax.v1alpha1.ModelSpec.secret_key:type_name -> ax.v1alpha1.SecretKeyRef
 	9, // 3: ax.v1alpha1.ModelSpec.parameters:type_name -> google.protobuf.Struct
 	0, // 4: ax.v1alpha1.ListModelsResponse.models:type_name -> ax.v1alpha1.Model
-	0, // 5: ax.v1alpha1.UpdateModelRequest.model:type_name -> ax.v1alpha1.Model
+	0, // 5: ax.v1alpha1.CreateModelRequest.model:type_name -> ax.v1alpha1.Model
 	6, // [6:6] is the sub-list for method output_type
 	6, // [6:6] is the sub-list for method input_type
 	6, // [6:6] is the sub-list for extension type_name

@@ -169,8 +169,8 @@ apply_secret() {
   kubectl label secret gemini-api-secret ax.io/credential=true --overwrite
 }
 
-apply_gateway() {
-  "${AX}" apply -f - << EOF
+create_gateway() {
+  "${AX}" create -f - << EOF
 apiVersion: ax.io/v1alpha1
 kind: Gateway
 metadata:
@@ -203,7 +203,7 @@ cleanup() {
 
 run "Secret 'gemini-api-secret'" apply_secret
 trap cleanup EXIT
-run "Gateway '${GATEWAY_NAME}'" apply_gateway
+run "Gateway '${GATEWAY_NAME}'" create_gateway
 
 step "Running the agent (examples/agent)"
 printf '    %sprompt:%s %s\n' "${dim}" "${reset}" "${PROMPT}" >&2

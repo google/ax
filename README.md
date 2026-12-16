@@ -54,10 +54,10 @@ spec:
   debug: true   # enables `ax ssh`
 ```
 
-Then apply it, resume it, and look over the agent's shoulder:
+Then create it, resume it, and look over the agent's shoulder:
 
 ```bash
-ax apply -f task.yaml
+ax create -f task.yaml
 ax resume task test
 ax describe task test
 ax ssh test -- ls -al /workspace
@@ -76,7 +76,7 @@ Agents are a new kind of workload. They are neither stateless microservices nor 
 | Pause an idle agent and resume it later with its `/workspace` intact | `ax suspend` / `ax resume` |
 | Shell into a running agent to see what it is doing | `ax ssh` |
 
-Everything is expressed as `ax.io/v1alpha1` manifests and applied with a single command.
+Everything is expressed as `ax.io/v1alpha1` manifests and created with a single command.
 
 ## Quick start
 
@@ -108,7 +108,7 @@ kubectl apply -f https://raw.githubusercontent.com/google/ax/main/examples/worke
 ### Run your first task
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/google/ax/main/examples/simple.yaml | ax apply -f -
+curl -fsSL https://raw.githubusercontent.com/google/ax/main/examples/simple.yaml | ax create -f -
 ax resume task simple-task               # new tasks start Suspended; resume schedules the actor and starts it
 ax get tasks
 # NAME          ATESPACE   STATE     ACTOR         AGE
@@ -147,13 +147,13 @@ Ready-to-run agent images, such as Antigravity, are published from [agentexecuto
 
 ## CLI usage
 
-`ax` talks to the control plane over gRPC. It is deliberately `kubectl`-shaped: `apply`, `get`, `describe`, `delete`, plus a few agent-specific verbs.
+`ax` talks to the control plane over gRPC. It is deliberately `kubectl`-shaped: `create`, `get`, `describe`, `delete`, plus a few agent-specific verbs.
 
 ### Everyday commands
 
 ```bash
-# Apply anything (multi-document YAML, file, URL, or stdin)
-ax apply -f examples/simple.yaml
+# Create anything (multi-document YAML, file, URL, or stdin)
+ax create -f examples/simple.yaml
 
 # Tasks
 ax get tasks                          # list
