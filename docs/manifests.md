@@ -101,7 +101,7 @@ Substrate sizes sandboxes by limits alone, so `spec.profile.resources.requests` 
 ### Goal and session ID
 
 - **`spec.goal.text`** is an optional natural-language description of the task's objective, delivered as part of the task metadata.
-- **`spec.sessionId`** associates related tasks or multi-turn runs with one correlation ID. When omitted, `CreateTask` defaults it to the server-assigned `metadata.uid`. AX does not store session state; see [Sessions](session.md).
+- **`spec.sessionId`** associates related tasks or multi-turn runs with one correlation ID. When omitted, `CreateTask` defaults it to the server-assigned `metadata.uid`. Setting this field alone does not persist conversation history. See [Sessions](session.md).
 
 ### Runner configuration
 
@@ -288,3 +288,21 @@ spec:
     name: gemini-api-secret
     key: GEMINI_API_KEY
 ```
+
+## AgentService sessions
+
+The preview [AgentService API](../pkg/apis/v1alpha1/agent_service.proto) creates a managed Task for each session. Configure the server with a digest-pinned uniharness image. The following fields belong to the `CreateSession` RPC.
+
+| Request field | Behavior |
+|---|---|
+| `atespace` | Omit or use `default`. Other atespaces fail with `InvalidArgument` before provisioning. |
+| `session_id` | Optional UUID. AX generates one if omitted. |
+| `agent` | `agy` (default), `claude`, or `codex`. |
+| `model` | Optional model ID understood by that agent. Omit to let the CLI choose. If agy rejects the ID, the turn fails before sending the prompt. This field is independent of AX Model resources. |
+| `resources.limits.cpu` | CPU limit in Task quantity syntax. Defaults to `2`. |
+| `resources.limits.memory` | Memory limit in Task quantity syntax. Defaults to `4Gi`. |
+| `gateway.name` | An existing Gateway in `default`. When omitted, AX creates or reuses the agent's default Gateway. |
+
+The default Gateway reads a Secret labeled `ax.io/credential=true` in the `default` namespace. Use `gemini-api-secret` with `GEMINI_API_KEY` for agy, `anthropic-api-secret` with `ANTHROPIC_API_KEY` for Claude, or `openai-api-secret` with `OPENAI_API_KEY` for Codex. The [example client](../examples/agent/main.go) accepts `-agent`, `-model`, `-cpu`, `-memory`, and `-gateway`.
+
+A session processes one input or compaction at a time. Follow its events with `StreamEvents` and resume with the last received event's `seq`. `Session.last_seq` reports the latest sequence available from that service. Compaction publishes its own `RUNNING` and `IDLE` events with `compaction` set. If an external suspension or crash interrupts an input, the terminal `IDLE` event carries an error. AX does not resubmit the input.

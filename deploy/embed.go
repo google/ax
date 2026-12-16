@@ -41,6 +41,10 @@ type ServerConfig struct {
 	// RunnerVolumeImage is the digest-pinned runner volume image ax-server
 	// mounts into task containers.
 	RunnerVolumeImage string
+	// UniharnessImage is the optional digest-pinned uniharness image
+	// (Dockerfile.uniharness) ax-server uses to run AgentService sessions in
+	// per-session Tasks.
+	UniharnessImage string
 }
 
 // ValidateNamespace checks that ns is a valid Kubernetes namespace name.
@@ -87,10 +91,17 @@ func RenderServer(cfg ServerConfig) ([]byte, error) {
 	if _, err := name.NewDigest(runnerImg); err != nil {
 		return nil, fmt.Errorf("runner volume image %q must be digest-pinned (@sha256:...): %w", cfg.RunnerVolumeImage, err)
 	}
+	uniharnessImg := strings.TrimSpace(cfg.UniharnessImage)
+	if uniharnessImg != "" {
+		if _, err := name.NewDigest(uniharnessImg); err != nil {
+			return nil, fmt.Errorf("uniharness image %q must be digest-pinned (@sha256:...): %w", cfg.UniharnessImage, err)
+		}
+	}
 
 	rendered := rawServerYAML
 	rendered = strings.ReplaceAll(rendered, "${AX_SERVER_IMAGE}", srvImg)
 	rendered = strings.ReplaceAll(rendered, "${AX_RUNNER_VOLUME_IMAGE}", runnerImg)
+	rendered = strings.ReplaceAll(rendered, "${AX_UNIHARNESS_IMAGE}", uniharnessImg)
 	rendered = rewriteNamespace(rendered, ns)
 
 	if ns != v1alpha1.DefaultSystemNamespace {

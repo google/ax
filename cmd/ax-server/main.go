@@ -41,6 +41,14 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "uniharness" {
+		if err := runUniharness(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "uniharness:", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	var (
 		listenAddr           string
 		metricsAddr          string
@@ -53,6 +61,7 @@ func main() {
 		substratePlaintext   bool
 		routerURL            string
 		runnerVolumeImage    string
+		uniharnessImage      string
 	)
 
 	flag.StringVar(&listenAddr, "addr", ":8080", "HTTP listen address")
@@ -66,6 +75,7 @@ func main() {
 	flag.BoolVar(&substratePlaintext, "substrate-plaintext", false, "Use insecure plaintext gRPC connection to Substrate")
 	flag.StringVar(&routerURL, "router-url", "https://atenet-router.ate-system.svc.cluster.local:443", "Agent Substrate router (atenet-router) base URL, no trailing slash")
 	flag.StringVar(&runnerVolumeImage, "runner-volume-image", "", "Digest-pinned runner volume image (Dockerfile.runner-volume) to mount read-only into task containers and run the runner from (env: AX_RUNNER_VOLUME_IMAGE)")
+	flag.StringVar(&uniharnessImage, "uniharness-image", "", "Digest-pinned uniharness image (Dockerfile.uniharness) to run AgentService sessions in Tasks (env: AX_UNIHARNESS_IMAGE)")
 	flag.Parse()
 
 	if envAddr := os.Getenv("ADDR"); envAddr != "" {
@@ -80,6 +90,9 @@ func main() {
 	if envImage := os.Getenv("AX_RUNNER_VOLUME_IMAGE"); envImage != "" {
 		runnerVolumeImage = envImage
 	}
+	if envImage := os.Getenv("AX_UNIHARNESS_IMAGE"); envImage != "" {
+		uniharnessImage = envImage
+	}
 
 	logger := slog.New(telemetry.NewLogHandler(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})))
 	slog.SetDefault(logger)
@@ -87,6 +100,12 @@ func main() {
 	if err := validateRunnerVolumeImage(runnerVolumeImage); err != nil {
 		slog.Error("invalid runner volume image", "error", err)
 		os.Exit(1)
+	}
+	if uniharnessImage != "" {
+		if err := validateRunnerVolumeImage(uniharnessImage); err != nil {
+			slog.Error("invalid uniharness image", "error", err)
+			os.Exit(1)
+		}
 	}
 	if err := validateRouterURL(routerURL); err != nil {
 		slog.Error("invalid router URL", "error", err)
@@ -152,13 +171,19 @@ func main() {
 		Locker:           backend,
 		WorkspaceManager: workspaces,
 	})
-	// TODO: Run the default agent in a Task instead of in-process inside ax-server.
-	agents, err := defaultagent.NewServer(backend)
-	if err != nil {
-		slog.Error("initializing default agent", "error", err)
-		os.Exit(1)
-	}
+	agents := defaultagent.NewUniharnessServer(backend, srv, defaultagent.UniharnessOptions{
+		Locker:    backend,
+		Image:     uniharnessImage,
+		RouterURL: routerURL,
+		RouterTLS: controller.RouterTLSConfig(),
+	})
+	defer agents.Close()
 	v1alpha1.RegisterAgentServiceServer(srv.GRPCServer(), agents)
+	recoverCtx, recoverCancel := context.WithTimeout(context.Background(), time.Minute)
+	if err := agents.Recover(recoverCtx); err != nil {
+		slog.Warn("recovering uniharness sessions", "error", err)
+	}
+	recoverCancel()
 
 	httpServer := &http.Server{
 		Addr:    listenAddr,

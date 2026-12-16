@@ -16,6 +16,7 @@ package v1alpha1
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -37,6 +38,16 @@ const (
 	DefaultAtespace        = "default"
 	DefaultSystemNamespace = "ax-system"
 )
+
+// SessionResources maps session limits onto the Task profile without mutating
+// the request. Session defaults match the coding agent in the quickstart.
+func (r *CreateSessionRequest) SessionResources() *ResourcesSpec {
+	limits := r.GetResources().GetLimits()
+	return &ResourcesSpec{Limits: &ResourceList{
+		Cpu:    cmp.Or(limits.GetCpu(), "2"),
+		Memory: cmp.Or(limits.GetMemory(), "4Gi"),
+	}}
+}
 
 // Condition types reported on Task status.
 const (

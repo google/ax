@@ -43,5 +43,10 @@ RUN mkdir -p /workspace /tmp/sample-src && \
 COPY test/e2e/ax-launcher /usr/local/bin/ax-launcher
 RUN chmod 0755 /usr/local/bin/ax-launcher
 
+# Exercise the real uniharness server with a local agy ACP fixture.
+ARG TARGETARCH
+COPY bin/linux_${TARGETARCH:-amd64}/ax-server /usr/local/bin/ax-server
+COPY --chmod=0755 test/e2e/agy /usr/local/bin/agy
+
 WORKDIR /workspace
 EXPOSE 80

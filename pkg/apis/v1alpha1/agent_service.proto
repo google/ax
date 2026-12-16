@@ -19,6 +19,8 @@ package ax.v1alpha1;
 import "google/protobuf/empty.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
+import "pkg/apis/v1alpha1/common.proto";
+import "pkg/apis/v1alpha1/gateway.proto";
 
 option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
 
@@ -90,6 +92,8 @@ message Session {
   google.protobuf.Timestamp create_time = 7;
   // When the session last published an event.
   google.protobuf.Timestamp update_time = 8;
+  // Last event sequence in this service's stream, or zero before any events.
+  int64 last_seq = 9;
 }
 
 // SessionState is the state of a session.
@@ -247,10 +251,25 @@ message PermissionResponseEvent {
 // --- RPC Request & Response Messages ---
 
 message CreateSessionRequest {
-  // Atespace of the session. Defaults to "default".
+  // Only the default atespace is supported. Empty selects "default".
   string atespace = 1;
+  // Agent harness to run for this session (agy, claude, or codex).
+  // Defaults to "agy".
+  string agent = 2;
   // ID of the new session. Must be a UUID. Empty generates one.
-  string session_id = 2;
+  string session_id = 3;
+  // Gateway whose rules allow the session's external network traffic, in the
+  // session's atespace.
+  //
+  // +k8s:optional
+  GatewayRef gateway = 4;
+  // Agent-specific model ID. Empty selects the agent's own default.
+  // +k8s:optional
+  // +k8s:maxLength=128
+  string model = 5;
+  // Sandbox limits. Omitted dimensions default to 2 CPUs and 4 GiB.
+  // +k8s:optional
+  ResourcesSpec resources = 6;
 }
 
 message SendRequest {

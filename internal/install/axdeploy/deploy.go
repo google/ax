@@ -76,11 +76,13 @@ type InstallOptions struct {
 	// RunnerVolumeImage is the runner volume image; see
 	// DefaultRunnerVolumeImage.
 	RunnerVolumeImage string
-	RolloutTimeout    time.Duration
-	Runner            executil.Runner
-	ToolURLs          executil.ToolURLs
-	HTTPClient        *http.Client
-	Out               io.Writer
+	// UniharnessImage is the optional uniharness image (Dockerfile.uniharness).
+	UniharnessImage string
+	RolloutTimeout  time.Duration
+	Runner          executil.Runner
+	ToolURLs        executil.ToolURLs
+	HTTPClient      *http.Client
+	Out             io.Writer
 }
 
 // PostgresOptions configures StartPostgres.
@@ -166,6 +168,13 @@ func Install(ctx context.Context, opts InstallOptions) error {
 	if err != nil {
 		return err
 	}
+	var uniharnessImg string
+	if raw := firstNonEmpty(opts.UniharnessImage, os.Getenv("AX_UNIHARNESS_IMAGE")); raw != "" {
+		uniharnessImg, err = EnsureDigestPinned(ctx, raw, opts.HTTPClient)
+		if err != nil {
+			return err
+		}
+	}
 
 	kubectlBin, err := executil.EnsureKubectl(ctx, r, opts.ToolURLs, out)
 	if err != nil {
@@ -190,12 +199,16 @@ func Install(ctx context.Context, opts InstallOptions) error {
 		Namespace:         ns,
 		ServerImage:       srvImg,
 		RunnerVolumeImage: runnerImg,
+		UniharnessImage:   uniharnessImg,
 	})
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "==> Deploying ax-server (%s)...\n", srvImg)
 	fmt.Fprintf(out, "    runner volume image: %s\n", runnerImg)
+	if uniharnessImg != "" {
+		fmt.Fprintf(out, "    uniharness image: %s\n", uniharnessImg)
+	}
 	if _, err := k.run(ctx, bytes.NewReader(srvManifest), "apply", "-f", "-"); err != nil {
 		return fmt.Errorf("applying ax-server: %w", err)
 	}

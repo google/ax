@@ -217,7 +217,9 @@ type Session struct {
 	PendingPermissions []*PermissionRequest   `protobuf:"bytes,6,rep,name=pending_permissions,json=pendingPermissions,proto3" json:"pending_permissions,omitempty"`
 	CreateTime         *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When the session last published an event.
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// Last event sequence in this service's stream, or zero before any events.
+	LastSeq       int64 `protobuf:"varint,9,opt,name=last_seq,json=lastSeq,proto3" json:"last_seq,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -292,6 +294,13 @@ func (x *Session) GetUpdateTime() *timestamppb.Timestamp {
 		return x.UpdateTime
 	}
 	return nil
+}
+
+func (x *Session) GetLastSeq() int64 {
+	if x != nil {
+		return x.LastSeq
+	}
+	return 0
 }
 
 // Usage is the tokens an input or a compaction used.
@@ -1168,10 +1177,25 @@ func (x *PermissionResponseEvent) GetMessage() string {
 
 type CreateSessionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Atespace of the session. Defaults to "default".
+	// Only the default atespace is supported. Empty selects "default".
 	Atespace string `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
+	// Agent harness to run for this session (agy, claude, or codex).
+	// Defaults to "agy".
+	Agent string `protobuf:"bytes,2,opt,name=agent,proto3" json:"agent,omitempty"`
 	// ID of the new session. Must be a UUID. Empty generates one.
-	SessionId     string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	SessionId string `protobuf:"bytes,3,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// Gateway whose rules allow the session's external network traffic, in the
+	// session's atespace.
+	//
+	// +k8s:optional
+	Gateway *GatewayRef `protobuf:"bytes,4,opt,name=gateway,proto3" json:"gateway,omitempty"`
+	// Agent-specific model ID. Empty selects the agent's own default.
+	// +k8s:optional
+	// +k8s:maxLength=128
+	Model string `protobuf:"bytes,5,opt,name=model,proto3" json:"model,omitempty"`
+	// Sandbox limits. Omitted dimensions default to 2 CPUs and 4 GiB.
+	// +k8s:optional
+	Resources     *ResourcesSpec `protobuf:"bytes,6,opt,name=resources,proto3" json:"resources,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1213,11 +1237,39 @@ func (x *CreateSessionRequest) GetAtespace() string {
 	return ""
 }
 
+func (x *CreateSessionRequest) GetAgent() string {
+	if x != nil {
+		return x.Agent
+	}
+	return ""
+}
+
 func (x *CreateSessionRequest) GetSessionId() string {
 	if x != nil {
 		return x.SessionId
 	}
 	return ""
+}
+
+func (x *CreateSessionRequest) GetGateway() *GatewayRef {
+	if x != nil {
+		return x.Gateway
+	}
+	return nil
+}
+
+func (x *CreateSessionRequest) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *CreateSessionRequest) GetResources() *ResourcesSpec {
+	if x != nil {
+		return x.Resources
+	}
+	return nil
 }
 
 type SendRequest struct {
@@ -1735,7 +1787,7 @@ var File_pkg_apis_v1alpha1_agent_service_proto protoreflect.FileDescriptor
 
 const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\n" +
-	"%pkg/apis/v1alpha1/agent_service.proto\x12\vax.v1alpha1\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xbd\x02\n" +
+	"%pkg/apis/v1alpha1/agent_service.proto\x12\vax.v1alpha1\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1epkg/apis/v1alpha1/common.proto\x1a\x1fpkg/apis/v1alpha1/gateway.proto\"\xd8\x02\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\batespace\x18\x02 \x01(\tR\batespace\x12/\n" +
@@ -1744,7 +1796,8 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\vcreate_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTimeJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06\"\x97\x01\n" +
+	"updateTime\x12\x19\n" +
+	"\blast_seq\x18\t \x01(\x03R\alastSeqJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06\"\x97\x01\n" +
 	"\x05Usage\x12!\n" +
 	"\finput_tokens\x18\x01 \x01(\x03R\vinputTokens\x12#\n" +
 	"\routput_tokens\x18\x02 \x01(\x03R\foutputTokens\x12#\n" +
@@ -1802,11 +1855,15 @@ const file_pkg_apis_v1alpha1_agent_service_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04tool\x18\x02 \x01(\tR\x04tool\x12;\n" +
 	"\bdecision\x18\x03 \x01(\x0e2\x1f.ax.v1alpha1.PermissionDecisionR\bdecision\x12\x18\n" +
-	"\amessage\x18\x04 \x01(\tR\amessage\"Q\n" +
+	"\amessage\x18\x04 \x01(\tR\amessage\"\xea\x01\n" +
 	"\x14CreateSessionRequest\x12\x1a\n" +
-	"\batespace\x18\x01 \x01(\tR\batespace\x12\x1d\n" +
+	"\batespace\x18\x01 \x01(\tR\batespace\x12\x14\n" +
+	"\x05agent\x18\x02 \x01(\tR\x05agent\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x02 \x01(\tR\tsessionId\"\xbd\x01\n" +
+	"session_id\x18\x03 \x01(\tR\tsessionId\x121\n" +
+	"\agateway\x18\x04 \x01(\v2\x17.ax.v1alpha1.GatewayRefR\agateway\x12\x14\n" +
+	"\x05model\x18\x05 \x01(\tR\x05model\x128\n" +
+	"\tresources\x18\x06 \x01(\v2\x1a.ax.v1alpha1.ResourcesSpecR\tresources\"\xbd\x01\n" +
 	"\vSendRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x1d\n" +
 	"\n" +
@@ -1916,7 +1973,9 @@ var file_pkg_apis_v1alpha1_agent_service_proto_goTypes = []any{
 	(*DeleteSessionRequest)(nil),    // 24: ax.v1alpha1.DeleteSessionRequest
 	(*timestamppb.Timestamp)(nil),   // 25: google.protobuf.Timestamp
 	(*structpb.Struct)(nil),         // 26: google.protobuf.Struct
-	(*emptypb.Empty)(nil),           // 27: google.protobuf.Empty
+	(*GatewayRef)(nil),              // 27: ax.v1alpha1.GatewayRef
+	(*ResourcesSpec)(nil),           // 28: ax.v1alpha1.ResourcesSpec
+	(*emptypb.Empty)(nil),           // 29: google.protobuf.Empty
 }
 var file_pkg_apis_v1alpha1_agent_service_proto_depIdxs = []int32{
 	0,  // 0: ax.v1alpha1.Session.state:type_name -> ax.v1alpha1.SessionState
@@ -1939,34 +1998,36 @@ var file_pkg_apis_v1alpha1_agent_service_proto_depIdxs = []int32{
 	4,  // 17: ax.v1alpha1.SessionStateEvent.usage:type_name -> ax.v1alpha1.Usage
 	5,  // 18: ax.v1alpha1.PermissionRequestEvent.request:type_name -> ax.v1alpha1.PermissionRequest
 	2,  // 19: ax.v1alpha1.PermissionResponseEvent.decision:type_name -> ax.v1alpha1.PermissionDecision
-	8,  // 20: ax.v1alpha1.SendRequest.input:type_name -> ax.v1alpha1.InputEvent
-	1,  // 21: ax.v1alpha1.SendRequest.permission_mode:type_name -> ax.v1alpha1.PermissionMode
-	2,  // 22: ax.v1alpha1.AnswerPermissionRequest.decision:type_name -> ax.v1alpha1.PermissionDecision
-	0,  // 23: ax.v1alpha1.CompactionResponse.state:type_name -> ax.v1alpha1.SessionState
-	4,  // 24: ax.v1alpha1.CompactionResponse.usage:type_name -> ax.v1alpha1.Usage
-	25, // 25: ax.v1alpha1.CompactionResponse.start_time:type_name -> google.protobuf.Timestamp
-	25, // 26: ax.v1alpha1.CompactionResponse.finish_time:type_name -> google.protobuf.Timestamp
-	16, // 27: ax.v1alpha1.AgentService.CreateSession:input_type -> ax.v1alpha1.CreateSessionRequest
-	17, // 28: ax.v1alpha1.AgentService.Send:input_type -> ax.v1alpha1.SendRequest
-	18, // 29: ax.v1alpha1.AgentService.GetSession:input_type -> ax.v1alpha1.GetSessionRequest
-	19, // 30: ax.v1alpha1.AgentService.StreamEvents:input_type -> ax.v1alpha1.StreamEventsRequest
-	20, // 31: ax.v1alpha1.AgentService.Cancel:input_type -> ax.v1alpha1.CancelRequest
-	21, // 32: ax.v1alpha1.AgentService.AnswerPermission:input_type -> ax.v1alpha1.AnswerPermissionRequest
-	22, // 33: ax.v1alpha1.AgentService.CompactSession:input_type -> ax.v1alpha1.CompactSessionRequest
-	24, // 34: ax.v1alpha1.AgentService.DeleteSession:input_type -> ax.v1alpha1.DeleteSessionRequest
-	3,  // 35: ax.v1alpha1.AgentService.CreateSession:output_type -> ax.v1alpha1.Session
-	3,  // 36: ax.v1alpha1.AgentService.Send:output_type -> ax.v1alpha1.Session
-	3,  // 37: ax.v1alpha1.AgentService.GetSession:output_type -> ax.v1alpha1.Session
-	6,  // 38: ax.v1alpha1.AgentService.StreamEvents:output_type -> ax.v1alpha1.Event
-	27, // 39: ax.v1alpha1.AgentService.Cancel:output_type -> google.protobuf.Empty
-	27, // 40: ax.v1alpha1.AgentService.AnswerPermission:output_type -> google.protobuf.Empty
-	23, // 41: ax.v1alpha1.AgentService.CompactSession:output_type -> ax.v1alpha1.CompactionResponse
-	27, // 42: ax.v1alpha1.AgentService.DeleteSession:output_type -> google.protobuf.Empty
-	35, // [35:43] is the sub-list for method output_type
-	27, // [27:35] is the sub-list for method input_type
-	27, // [27:27] is the sub-list for extension type_name
-	27, // [27:27] is the sub-list for extension extendee
-	0,  // [0:27] is the sub-list for field type_name
+	27, // 20: ax.v1alpha1.CreateSessionRequest.gateway:type_name -> ax.v1alpha1.GatewayRef
+	28, // 21: ax.v1alpha1.CreateSessionRequest.resources:type_name -> ax.v1alpha1.ResourcesSpec
+	8,  // 22: ax.v1alpha1.SendRequest.input:type_name -> ax.v1alpha1.InputEvent
+	1,  // 23: ax.v1alpha1.SendRequest.permission_mode:type_name -> ax.v1alpha1.PermissionMode
+	2,  // 24: ax.v1alpha1.AnswerPermissionRequest.decision:type_name -> ax.v1alpha1.PermissionDecision
+	0,  // 25: ax.v1alpha1.CompactionResponse.state:type_name -> ax.v1alpha1.SessionState
+	4,  // 26: ax.v1alpha1.CompactionResponse.usage:type_name -> ax.v1alpha1.Usage
+	25, // 27: ax.v1alpha1.CompactionResponse.start_time:type_name -> google.protobuf.Timestamp
+	25, // 28: ax.v1alpha1.CompactionResponse.finish_time:type_name -> google.protobuf.Timestamp
+	16, // 29: ax.v1alpha1.AgentService.CreateSession:input_type -> ax.v1alpha1.CreateSessionRequest
+	17, // 30: ax.v1alpha1.AgentService.Send:input_type -> ax.v1alpha1.SendRequest
+	18, // 31: ax.v1alpha1.AgentService.GetSession:input_type -> ax.v1alpha1.GetSessionRequest
+	19, // 32: ax.v1alpha1.AgentService.StreamEvents:input_type -> ax.v1alpha1.StreamEventsRequest
+	20, // 33: ax.v1alpha1.AgentService.Cancel:input_type -> ax.v1alpha1.CancelRequest
+	21, // 34: ax.v1alpha1.AgentService.AnswerPermission:input_type -> ax.v1alpha1.AnswerPermissionRequest
+	22, // 35: ax.v1alpha1.AgentService.CompactSession:input_type -> ax.v1alpha1.CompactSessionRequest
+	24, // 36: ax.v1alpha1.AgentService.DeleteSession:input_type -> ax.v1alpha1.DeleteSessionRequest
+	3,  // 37: ax.v1alpha1.AgentService.CreateSession:output_type -> ax.v1alpha1.Session
+	3,  // 38: ax.v1alpha1.AgentService.Send:output_type -> ax.v1alpha1.Session
+	3,  // 39: ax.v1alpha1.AgentService.GetSession:output_type -> ax.v1alpha1.Session
+	6,  // 40: ax.v1alpha1.AgentService.StreamEvents:output_type -> ax.v1alpha1.Event
+	29, // 41: ax.v1alpha1.AgentService.Cancel:output_type -> google.protobuf.Empty
+	29, // 42: ax.v1alpha1.AgentService.AnswerPermission:output_type -> google.protobuf.Empty
+	23, // 43: ax.v1alpha1.AgentService.CompactSession:output_type -> ax.v1alpha1.CompactionResponse
+	29, // 44: ax.v1alpha1.AgentService.DeleteSession:output_type -> google.protobuf.Empty
+	37, // [37:45] is the sub-list for method output_type
+	29, // [29:37] is the sub-list for method input_type
+	29, // [29:29] is the sub-list for extension type_name
+	29, // [29:29] is the sub-list for extension extendee
+	0,  // [0:29] is the sub-list for field type_name
 }
 
 func init() { file_pkg_apis_v1alpha1_agent_service_proto_init() }
@@ -1974,6 +2035,8 @@ func file_pkg_apis_v1alpha1_agent_service_proto_init() {
 	if File_pkg_apis_v1alpha1_agent_service_proto != nil {
 		return
 	}
+	file_pkg_apis_v1alpha1_common_proto_init()
+	file_pkg_apis_v1alpha1_gateway_proto_init()
 	file_pkg_apis_v1alpha1_agent_service_proto_msgTypes[3].OneofWrappers = []any{
 		(*Event_State)(nil),
 		(*Event_Input)(nil),

@@ -23,6 +23,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
 	"strings"
 	"sync"
 
@@ -91,7 +94,15 @@ type ServerOptions struct {
 	// OnTask serves POST /runner/v1alpha1/task when non-nil. The push blocks
 	// until OnTask returns and replies 200 on nil error or 500 with the error.
 	OnTask func(*v1alpha1.Task, *v1alpha1.Workspace) error
+	// AgentServiceAddr is the loopback address of the in-sandbox AgentService
+	// gRPC server (such as uniharness) to proxy /ax.v1alpha1.AgentService/
+	// requests to. Defaults to $AX_AGENT_ADDR or DefaultAgentServiceAddr.
+	AgentServiceAddr string
 }
+
+// DefaultAgentServiceAddr is the default loopback address where an in-sandbox
+// AgentService process (uniharness) listens.
+const DefaultAgentServiceAddr = "127.0.0.1:7777"
 
 // NewServer creates a new metadata and guest server serving the task and its
 // bound workspace, which may be nil. port is the probe and guest port; the
@@ -138,8 +149,32 @@ func NewServer(port int, task *v1alpha1.Task, ws *v1alpha1.Workspace, opts ...Se
 		probeMux.HandleFunc("POST "+v1alpha1.RunnerTaskPath, s.handleTaskPush)
 	}
 
+	agentAddr := opt.AgentServiceAddr
+	if agentAddr == "" {
+		agentAddr = os.Getenv("AX_AGENT_ADDR")
+	}
+	if agentAddr == "" {
+		agentAddr = DefaultAgentServiceAddr
+	}
+	h2cProtocols := new(http.Protocols)
+	h2cProtocols.SetUnencryptedHTTP2(true)
+	agentProxy := &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetURL(&url.URL{Scheme: "http", Host: agentAddr})
+			pr.Out.Host = pr.In.Host
+		},
+		Transport: &http.Transport{
+			Protocols: h2cProtocols,
+		},
+		FlushInterval: -1,
+	}
+
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		isGRPC := r.ProtoMajor == 2 && strings.HasPrefix(r.Header.Get("Content-Type"), "application/grpc")
+		if isGRPC && strings.HasPrefix(r.URL.Path, "/ax.v1alpha1.AgentService/") {
+			agentProxy.ServeHTTP(w, r)
+			return
+		}
 		s.mu.RLock()
 		grpcSrv := s.grpcServer
 		s.mu.RUnlock()

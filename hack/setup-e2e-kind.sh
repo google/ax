@@ -336,9 +336,9 @@ log "Building ax (host), ax-server and ax-runner (linux/${GOARCH})..."
 log "Building and pushing images to ${REGISTRY_ADDR}..."
 AX_SERVER_IMAGE="$(build_and_push "${REGISTRY_ADDR}/ax-server:e2e" \
   --build-arg TARGETARCH="${GOARCH}" -f "${REPO_ROOT}/Dockerfile.server")"
-# The E2E task image holds test fixtures (sample Git repo, ax-launcher, and Python for ax-echo).
+# The E2E task image holds test fixtures (sample Git repo, ax-launcher, uniharness, offline agy, and Python for ax-echo).
 AX_E2E_TASK_IMAGE="$(build_and_push "${REGISTRY_ADDR}/ax-e2e-task:e2e" \
-  -f "${E2E_DIR}/Dockerfile.runner.e2e")"
+  --build-arg TARGETARCH="${GOARCH}" -f "${E2E_DIR}/Dockerfile.runner.e2e")"
 # ax-server mounts the runner volume into every task, so tasks run the runner
 # built here rather than one baked into their image.
 AX_RUNNER_VOLUME_IMAGE="$(build_and_push "${REGISTRY_ADDR}/ax-runner-volume:e2e" \
