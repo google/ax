@@ -16,11 +16,14 @@ package defaultagent
 
 import (
 	"context"
+	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/google/ax/internal/store"
 	"github.com/google/ax/internal/store/memory"
 	uharness "github.com/google/ax/internal/uniharness/harness"
 	userver "github.com/google/ax/internal/uniharness/server"
@@ -36,6 +39,7 @@ import (
 type fakeTaskLifecycle struct {
 	mu        sync.Mutex
 	tasks     map[string]*v1alpha1.Task
+	states    map[string]v1alpha1.TaskState
 	gateways  map[string]*v1alpha1.Gateway
 	resumed   map[string]int
 	suspended map[string]int
@@ -45,6 +49,7 @@ type fakeTaskLifecycle struct {
 func newFakeTaskLifecycle() *fakeTaskLifecycle {
 	return &fakeTaskLifecycle{
 		tasks:     make(map[string]*v1alpha1.Task),
+		states:    make(map[string]v1alpha1.TaskState),
 		gateways:  make(map[string]*v1alpha1.Gateway),
 		resumed:   make(map[string]int),
 		suspended: make(map[string]int),
@@ -58,13 +63,25 @@ func (f *fakeTaskLifecycle) CreateTask(_ context.Context, req *v1alpha1.CreateTa
 	t := req.GetTask()
 	key := t.GetMetadata().GetAtespace() + "/" + t.GetMetadata().GetName()
 	f.tasks[key] = t
+	f.states[key] = v1alpha1.TaskState_TASK_STATE_SUSPENDED
 	return t, nil
+}
+
+func (f *fakeTaskLifecycle) GetTask(_ context.Context, req *v1alpha1.GetTaskRequest) (*v1alpha1.Task, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := req.GetAtespace() + "/" + req.GetName()
+	if f.tasks[key] == nil {
+		return nil, status.Error(codes.NotFound, "task not found")
+	}
+	return &v1alpha1.Task{Status: &v1alpha1.TaskStatus{State: f.states[key]}}, nil
 }
 
 func (f *fakeTaskLifecycle) ResumeTask(_ context.Context, req *v1alpha1.ResumeTaskRequest) (*v1alpha1.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := req.GetAtespace() + "/" + req.GetName()
+	f.states[key] = v1alpha1.TaskState_TASK_STATE_RUNNING
 	f.resumed[key]++
 	return f.tasks[key], nil
 }
@@ -73,6 +90,7 @@ func (f *fakeTaskLifecycle) SuspendTask(_ context.Context, req *v1alpha1.Suspend
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := req.GetAtespace() + "/" + req.GetName()
+	f.states[key] = v1alpha1.TaskState_TASK_STATE_SUSPENDED
 	f.suspended[key]++
 	return f.tasks[key], nil
 }
@@ -111,12 +129,23 @@ type stubHarness struct{}
 func (stubHarness) Name() string            { return "stub" }
 func (stubHarness) DisplayName() string     { return "Stub" }
 func (stubHarness) Binary() (string, error) { return "/bin/true", nil }
-func (stubHarness) Run(_ context.Context, req uharness.Request, emit func(uharness.Event)) (uharness.Result, error) {
+func (stubHarness) Run(ctx context.Context, req uharness.Request, emit func(uharness.Event)) (uharness.Result, error) {
+	if req.Prompt == "block" {
+		<-ctx.Done()
+		return uharness.Result{}, ctx.Err()
+	}
 	out := "echo:" + req.Prompt
+	if req.Model != "" {
+		out += ":" + req.Model
+	}
 	emit(uharness.Event{Type: uharness.EventText, Text: out})
 	return uharness.Result{NativeSessionID: "stub-cli-session", Text: out}, nil
 }
-func (stubHarness) Compact(_ context.Context, _ uharness.Request, _ func(uharness.Event)) (uharness.Result, error) {
+func (stubHarness) Compact(ctx context.Context, req uharness.Request, _ func(uharness.Event)) (uharness.Result, error) {
+	if req.Model == "blocking-compact" {
+		<-ctx.Done()
+		return uharness.Result{}, ctx.Err()
+	}
 	return uharness.Result{NativeSessionID: "stub-cli-session"}, nil
 }
 
@@ -141,7 +170,8 @@ func startTestUniharness(t *testing.T) string {
 	return lis.Addr().String()
 }
 
-func TestUniharnessServer_Lifecycle(t *testing.T) {
+func newTestServer(t *testing.T) (*UniharnessServer, *fakeTaskLifecycle) {
+	t.Helper()
 	addr := startTestUniharness(t)
 	st := memory.NewStore()
 	tasks := newFakeTaskLifecycle()
@@ -156,7 +186,12 @@ func TestUniharnessServer_Lifecycle(t *testing.T) {
 			return v1alpha1.NewAgentServiceClient(conn), func() { _ = conn.Close() }, nil
 		},
 	})
-	defer srv.Close()
+	t.Cleanup(srv.Close)
+	return srv, tasks
+}
+
+func TestUniharnessServer_Lifecycle(t *testing.T) {
+	srv, tasks := newTestServer(t)
 
 	ctx := context.Background()
 	sess, err := srv.CreateSession(ctx, &v1alpha1.CreateSessionRequest{
@@ -186,16 +221,7 @@ func TestUniharnessServer_Lifecycle(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Send 1: %v", err)
 	}
-	waitFor(t, 5*time.Second, func() bool {
-		tasks.mu.Lock()
-		defer tasks.mu.Unlock()
-		return tasks.suspended[taskKey] >= 1
-	}, "task to suspend after going idle")
-
-	events, err := st.ListSessionEvents(ctx, "default", sess.GetId(), 0)
-	if err != nil {
-		t.Fatalf("ListSessionEvents: %v", err)
-	}
+	events := idleEvents(t, srv, sess.Id)
 	var sawOutput bool
 	for _, ev := range events {
 		if ev.GetOutput().GetText() == "echo:hello" {
@@ -216,11 +242,10 @@ func TestUniharnessServer_Lifecycle(t *testing.T) {
 	if tasks.resumed[taskKey] != 2 {
 		t.Errorf("resumed = %d, want 2", tasks.resumed[taskKey])
 	}
-	waitFor(t, 5*time.Second, func() bool {
-		tasks.mu.Lock()
-		defer tasks.mu.Unlock()
-		return tasks.suspended[taskKey] >= 2
-	}, "task to suspend after second turn")
+	idleEvents(t, srv, sess.Id)
+	if tasks.suspended[taskKey] != 2 {
+		t.Fatalf("suspended = %d, want 2", tasks.suspended[taskKey])
+	}
 
 	// DeleteSession deletes the backing Task and removes the session.
 	if _, err := srv.DeleteSession(ctx, &v1alpha1.DeleteSessionRequest{SessionId: sess.GetId()}); err != nil {
@@ -300,4 +325,319 @@ func waitFor(t *testing.T, timeout time.Duration, cond func() bool, what string)
 		time.Sleep(15 * time.Millisecond)
 	}
 	t.Fatalf("timed out waiting for %s", what)
+}
+
+func testSession(t *testing.T, srv *UniharnessServer, req *v1alpha1.CreateSessionRequest) string {
+	t.Helper()
+	sess, err := srv.CreateSession(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sess.Id
+}
+
+func sendInput(t *testing.T, srv *UniharnessServer, id, text string) {
+	t.Helper()
+	if _, err := srv.Send(t.Context(), &v1alpha1.SendRequest{SessionId: id, Input: &v1alpha1.InputEvent{Text: text}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func idleEvents(t *testing.T, srv *UniharnessServer, id string) []*v1alpha1.Event {
+	t.Helper()
+	waitFor(t, 5*time.Second, func() bool {
+		rec, err := srv.store.GetSession(t.Context(), "default", id)
+		return err == nil && rec.Session.State == v1alpha1.SessionState_SESSION_STATE_IDLE
+	}, "session to become idle")
+	events, err := srv.store.ListSessionEvents(t.Context(), "default", id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return events
+}
+
+func TestSessionOptions(t *testing.T) {
+	srv, tasks := newTestServer(t)
+	for _, req := range []*v1alpha1.CreateSessionRequest{
+		{Atespace: "other"}, {Atespace: "other", Gateway: &v1alpha1.GatewayRef{Name: "custom"}},
+		{Model: "--invalid"}, {Model: "bad id"},
+		{Resources: &v1alpha1.ResourcesSpec{Limits: &v1alpha1.ResourceList{Cpu: "-1"}}},
+		{Resources: &v1alpha1.ResourcesSpec{Limits: &v1alpha1.ResourceList{Memory: "0"}}},
+	} {
+		if _, err := srv.CreateSession(t.Context(), req); status.Code(err) != codes.InvalidArgument {
+			t.Errorf("CreateSession(%v): %v", req, err)
+		}
+	}
+	if len(tasks.tasks)+len(tasks.gateways) != 0 {
+		t.Fatal("invalid requests created resources")
+	}
+	for _, tc := range []struct{ cpu, mem, wantCPU, wantMem string }{
+		{"", "", "2", "4Gi"}, {"500m", "", "500m", "4Gi"}, {"", "8Gi", "2", "8Gi"}, {"1", "2Gi", "1", "2Gi"},
+	} {
+		req := &v1alpha1.CreateSessionRequest{Model: "test-model"}
+		if tc.cpu != "" || tc.mem != "" {
+			req.Resources = &v1alpha1.ResourcesSpec{Limits: &v1alpha1.ResourceList{Cpu: tc.cpu, Memory: tc.mem}}
+		}
+		id := testSession(t, srv, req)
+		limits := tasks.tasks["default/"+SessionTaskName(id)].Spec.Profile.GetResources().GetLimits()
+		if limits.GetCpu() != tc.wantCPU || limits.GetMemory() != tc.wantMem {
+			t.Fatalf("limits=%v, want %s/%s", limits, tc.wantCPU, tc.wantMem)
+		}
+		sendInput(t, srv, id, "check")
+		events := idleEvents(t, srv, id)
+		if len(events) != 4 || events[2].GetOutput().GetText() != "echo:check:test-model" {
+			t.Fatalf("model not forwarded: %v", events)
+		}
+	}
+}
+
+func TestCompactThenSend(t *testing.T) {
+	srv, tasks := newTestServer(t)
+	id := testSession(t, srv, &v1alpha1.CreateSessionRequest{})
+	sendInput(t, srv, id, "first")
+	idleEvents(t, srv, id)
+	if _, err := srv.CompactSession(t.Context(), &v1alpha1.CompactSessionRequest{SessionId: id}); err != nil {
+		t.Fatal(err)
+	}
+	sendInput(t, srv, id, "second")
+	events := idleEvents(t, srv, id)
+	if len(events) != 10 || !events[4].GetState().GetCompaction() || !events[5].GetState().GetCompaction() || events[8].GetOutput().GetText() != "echo:second" {
+		t.Fatalf("events: %v", events)
+	}
+	if got := tasks.suspended["default/"+SessionTaskName(id)]; got != 3 {
+		t.Fatalf("suspends=%d, want 3", got)
+	}
+}
+
+func TestBusyCompaction(t *testing.T) {
+	srv, tasks := newTestServer(t)
+	id := testSession(t, srv, &v1alpha1.CreateSessionRequest{})
+	sendInput(t, srv, id, "block")
+	if _, err := srv.CompactSession(t.Context(), &v1alpha1.CompactSessionRequest{SessionId: id}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("compact: %v", err)
+	}
+	key := "default/" + SessionTaskName(id)
+	if tasks.resumed[key] != 1 || tasks.suspended[key] != 0 {
+		t.Fatal("compaction touched the active task")
+	}
+	if _, err := srv.Cancel(t.Context(), &v1alpha1.CancelRequest{SessionId: id}); err != nil {
+		t.Fatal(err)
+	}
+	idleEvents(t, srv, id)
+}
+
+type resetClient struct {
+	v1alpha1.AgentServiceClient
+	reset func() error
+}
+type resetStream struct {
+	grpc.ServerStreamingClient[v1alpha1.Event]
+	reset    func() error
+	received bool
+}
+
+func (c resetClient) StreamEvents(ctx context.Context, req *v1alpha1.StreamEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[v1alpha1.Event], error) {
+	stream, err := c.AgentServiceClient.StreamEvents(ctx, req, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &resetStream{ServerStreamingClient: stream, reset: c.reset}, nil
+}
+
+func (s *resetStream) Recv() (*v1alpha1.Event, error) {
+	if s.received {
+		if err := s.reset(); err != nil {
+			return nil, err
+		}
+	}
+	s.received = true
+	return s.ServerStreamingClient.Recv()
+}
+
+func resetOnce(srv *UniharnessServer, reset func() error) {
+	dial := srv.dial
+	var broken atomic.Bool
+	srv.dial = func(ctx context.Context, space, name string) (v1alpha1.AgentServiceClient, func(), error) {
+		client, closeFn, err := dial(ctx, space, name)
+		return resetClient{client, func() error {
+			if broken.CompareAndSwap(false, true) {
+				return reset()
+			}
+			return nil
+		}}, closeFn, err
+	}
+}
+
+func TestStreamReconnect(t *testing.T) {
+	for _, err := range []error{io.EOF, status.Error(codes.Unavailable, "reset")} {
+		t.Run(err.Error(), func(t *testing.T) {
+			srv, _ := newTestServer(t)
+			resetOnce(srv, func() error { return err })
+			id := testSession(t, srv, &v1alpha1.CreateSessionRequest{})
+			sendInput(t, srv, id, "first")
+			events := idleEvents(t, srv, id)
+			if len(events) != 4 || events[2].GetOutput().GetText() != "echo:first" {
+				t.Fatalf("events after reset: %v", events)
+			}
+			sendInput(t, srv, id, "second")
+			if got := idleEvents(t, srv, id); len(got) != 8 {
+				t.Fatalf("second turn: %v", got)
+			}
+		})
+	}
+}
+
+func TestInterruptedTask(t *testing.T) {
+	srv, tasks := newTestServer(t)
+	id := testSession(t, srv, &v1alpha1.CreateSessionRequest{})
+	key := "default/" + SessionTaskName(id)
+	resetOnce(srv, func() error {
+		tasks.mu.Lock()
+		tasks.states[key] = v1alpha1.TaskState_TASK_STATE_SUSPENDED
+		tasks.mu.Unlock()
+		return io.EOF
+	})
+	sendInput(t, srv, id, "block")
+	events := idleEvents(t, srv, id)
+	if len(events) != 2 || events[1].GetState().GetError() == "" || tasks.resumed[key] != 1 {
+		t.Fatalf("interruption: %v", events)
+	}
+	sendInput(t, srv, id, "next")
+	events = idleEvents(t, srv, id)
+	if len(events) != 6 || events[4].GetOutput().GetText() != "echo:next" {
+		t.Fatalf("next turn: %v", events)
+	}
+}
+
+func TestRecoverUsesLiveTaskState(t *testing.T) {
+	srv, tasks := newTestServer(t)
+	id := testSession(t, srv, &v1alpha1.CreateSessionRequest{})
+	key := "default/" + SessionTaskName(id)
+	if err := srv.store.SaveTask(t.Context(), tasks.tasks[key]); err != nil {
+		t.Fatal(err)
+	}
+	tasks.states[key] = v1alpha1.TaskState_TASK_STATE_RUNNING
+	if err := srv.Recover(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if tasks.suspended[key] != 1 {
+		t.Fatal("did not suspend live task for idle session")
+	}
+}
+
+func TestRunningCompaction(t *testing.T) {
+	srv, _ := newTestServer(t)
+	id := testSession(t, srv, &v1alpha1.CreateSessionRequest{Model: "blocking-compact"})
+	sendInput(t, srv, id, "first")
+	idleEvents(t, srv, id)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := srv.CompactSession(ctx, &v1alpha1.CompactSessionRequest{SessionId: id})
+		done <- err
+	}()
+	waitFor(t, 3*time.Second, func() bool {
+		evs, _ := srv.store.ListSessionEvents(ctx, "default", id, 4)
+		return len(evs) == 1 && evs[0].GetState().GetCompaction()
+	}, "compaction start event")
+	if _, err := srv.Send(ctx, &v1alpha1.SendRequest{SessionId: id, Input: &v1alpha1.InputEvent{Text: "overlap"}}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("overlapping send: %v", err)
+	}
+	if _, err := srv.Cancel(ctx, &v1alpha1.CancelRequest{SessionId: id}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	events := idleEvents(t, srv, id)
+	if len(events) != 6 || !events[5].GetState().GetCompaction() || events[5].GetState().GetError() == "" {
+		t.Fatalf("events: %v", events)
+	}
+}
+
+// failOutputStore loses one write before or immediately after commit.
+type failOutputStore struct {
+	store.Store
+	committed bool
+	failed    atomic.Bool
+}
+
+func (s *failOutputStore) UpdateSession(ctx context.Context, rec *store.SessionRecord, events []*v1alpha1.Event, state []byte) error {
+	if len(events) == 1 && events[0].GetOutput() != nil && s.failed.CompareAndSwap(false, true) {
+		if s.committed {
+			copyRec := *rec
+			if err := s.Store.UpdateSession(ctx, &copyRec, events, state); err != nil {
+				return err
+			}
+		}
+		return io.ErrUnexpectedEOF
+	}
+	return s.Store.UpdateSession(ctx, rec, events, state)
+}
+
+func TestReconnectAfterStoreError(t *testing.T) {
+	for _, committed := range []bool{false, true} {
+		srv, _ := newTestServer(t)
+		st := &failOutputStore{Store: srv.store, committed: committed}
+		srv.store = st
+		id := testSession(t, srv, &v1alpha1.CreateSessionRequest{})
+		sendInput(t, srv, id, "test")
+		events := idleEvents(t, srv, id)
+		if !st.failed.Load() || len(events) != 4 || events[2].GetOutput().GetText() != "echo:test" {
+			t.Fatalf("committed=%v, events=%v", committed, events)
+		}
+	}
+}
+
+func TestRecoverRunningWithIndependentCursor(t *testing.T) {
+	srv, tasks := newTestServer(t)
+	id := testSession(t, srv, &v1alpha1.CreateSessionRequest{})
+	ctx := t.Context()
+	key := "default/" + SessionTaskName(id)
+	if err := srv.store.SaveTask(ctx, tasks.tasks[key]); err != nil {
+		t.Fatal(err)
+	}
+	// A local event has no counterpart in the harness log.
+	rec, err := srv.store.GetSession(ctx, "default", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.store.UpdateSession(ctx, rec, []*v1alpha1.Event{{Type: &v1alpha1.Event_Error{Error: &v1alpha1.ErrorEvent{Text: "local"}}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	sendInput(t, srv, id, "block")
+	waitFor(t, time.Second, func() bool {
+		events, _ := srv.store.ListSessionEvents(ctx, "default", id, 0)
+		return len(events) == 3
+	}, "input persisted")
+	srv.Close()
+	if _, err := srv.Cancel(ctx, &v1alpha1.CancelRequest{SessionId: id}); err != nil {
+		t.Fatal(err)
+	}
+	restarted := NewUniharnessServer(srv.store, tasks, UniharnessOptions{DialActor: srv.dial, Image: srv.image})
+	defer restarted.Close()
+	if err := restarted.Recover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	events := idleEvents(t, restarted, id)
+	if len(events) != 4 || events[3].GetState().GetError() != "canceled" {
+		t.Fatalf("replayed events: %v", events)
+	}
+	sess, err := restarted.GetSession(ctx, &v1alpha1.GetSessionRequest{SessionId: id})
+	if err != nil || sess.GetLastSeq() != 4 {
+		t.Fatalf("session: %v, %v", sess, err)
+	}
+}
+
+func TestRejectedCompaction(t *testing.T) {
+	srv, _ := newTestServer(t)
+	id := testSession(t, srv, &v1alpha1.CreateSessionRequest{})
+	if _, err := srv.CompactSession(t.Context(), &v1alpha1.CompactSessionRequest{SessionId: id}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("compact empty session: %v", err)
+	}
+	sendInput(t, srv, id, "first")
+	if events := idleEvents(t, srv, id); len(events) != 4 || events[2].GetOutput().GetText() != "echo:first" {
+		t.Fatalf("events: %v", events)
+	}
 }

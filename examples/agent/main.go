@@ -19,10 +19,11 @@
 // tool permission requests), streams events until the session is idle again, and
 // deletes the session on exit.
 //
-// The default agent needs only the API key, in a Secret of the atespace:
+// The default agent needs only the API key, in a labeled Secret in the default namespace:
 //
 //	kubectl create secret generic gemini-api-secret \
 //	  --from-literal=GEMINI_API_KEY="$GEMINI_API_KEY"
+//	kubectl label secret gemini-api-secret ax.io/credential=true
 //	go run ./examples/agent -prompt "List the files in /workspace"
 package main
 
@@ -46,8 +47,11 @@ node:test, and run the tests with node --test.`
 
 func main() {
 	var (
-		atespace  = flag.String("atespace", "default", "atespace of the session")
+		atespace  = flag.String("atespace", "default", "session atespace (only default is supported)")
 		agent     = flag.String("agent", "", "agent harness to run (agy, claude, or codex; default: agy)")
+		model     = flag.String("model", "", "model ID (default: agent's choice)")
+		cpu       = flag.String("cpu", "", "session CPU limit (default: 2)")
+		memory    = flag.String("memory", "", "session memory limit (default: 4Gi)")
 		gateway   = flag.String("gateway", "", "optional Gateway name for the session")
 		prompt    = flag.String("prompt", defaultPrompt, "prompt to send to the agent")
 		kubeCtx   = flag.String("context", "", "kubeconfig context (default: current context)")
@@ -66,7 +70,12 @@ func main() {
 	defer conn.Close()
 	agents := v1alpha1.NewAgentServiceClient(conn)
 
-	createReq := &v1alpha1.CreateSessionRequest{Atespace: *atespace, Agent: *agent}
+	createReq := &v1alpha1.CreateSessionRequest{
+		Atespace: *atespace, Agent: *agent, Model: *model,
+		Resources: &v1alpha1.ResourcesSpec{
+			Limits: &v1alpha1.ResourceList{Cpu: *cpu, Memory: *memory},
+		},
+	}
 	if *gateway != "" {
 		createReq.Gateway = &v1alpha1.GatewayRef{Name: *gateway}
 	}

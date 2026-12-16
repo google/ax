@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""Offline ACP peer for the agy adapter in the AX E2E image."""
+
+import json
+import os
+import sys
+import time
+
+
+def send(**message):
+    print(json.dumps({"jsonrpc": "2.0", **message}), flush=True)
+
+
+assert sys.argv[1:] == ["acp"]
+assert os.environ["GEMINI_API_KEY"] == "placeholder"
+model = "default"
+session = "ax-e2e"
+for line in sys.stdin:
+    request = json.loads(line)
+    method, params = request["method"], request["params"]
+    result = {}
+    if method == "initialize":
+        result = {"protocolVersion": 1, "authMethods": [{"id": "gemini-api-key"}]}
+    elif method == "authenticate":
+        assert params["methodId"] == "gemini-api-key"
+    elif method == "session/new":
+        result = {"sessionId": session}
+    elif method == "session/resume":
+        assert params["sessionId"] == session
+    elif method == "session/set_model":
+        model = params["modelId"]
+    elif method == "session/prompt":
+        prompt = params["prompt"][0]["text"]
+        if prompt == "long":
+            time.sleep(320)
+        if prompt != "/compact":
+            text = "started" if prompt == "block" else f"{model}:{prompt}"
+            send(method="session/update", params={
+                "sessionId": session,
+                "update": {"sessionUpdate": "agent_message_chunk",
+                           "content": {"type": "text", "text": text}},
+            })
+        if prompt == "block":
+            time.sleep(600)
+        result = {"stopReason": "end_turn"}
+    else:
+        raise ValueError(method)
+    send(id=request["id"], result=result)

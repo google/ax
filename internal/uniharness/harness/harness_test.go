@@ -266,3 +266,22 @@ func TestACPAuthenticateHandshake(t *testing.T) {
 		}
 	})
 }
+
+func TestACPRejectsUnknownModelBeforePrompt(t *testing.T) {
+	var buf bytes.Buffer
+	req := Request{WorkDir: "/workspace", Model: "unknown", Prompt: "hello"}
+	p := newACPParser(req)
+	p.attach(&stdinWriter{w: bufWriteCloser{&buf}})
+	if _, err := p.begin(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	p.parseLine([]byte(`{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}`))
+	p.parseLine([]byte(`{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s1"}}`))
+	events := p.parseLine([]byte(`{"jsonrpc":"2.0","id":3,"error":{"code":-32602,"message":"unknown model"}}`))
+	if !p.broken() || len(events) != 1 || events[0].Type != EventError || !strings.Contains(events[0].Text, "unknown model") {
+		t.Fatalf("expected model selection error, got %v", events)
+	}
+	if strings.Contains(buf.String(), "session/prompt") {
+		t.Fatal("sent prompt despite rejected model")
+	}
+}

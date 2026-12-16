@@ -219,11 +219,14 @@ func (p *acpParser) handleResponse(m acpMessage) []Event {
 		p.configure()
 		return []Event{{Type: EventSession, NativeID: r.SessionID}}
 	case "session/set_mode":
-		// Best effort, like set_model.
+		// Setting the mode is best effort.
 		p.modeSet = true
 		p.configure()
 	case "session/set_model":
-		// Best effort: an unknown model leaves the agent's default in place.
+		// Never send a prompt to a different model after an explicit choice.
+		if failed {
+			return p.fail("session/set_model failed: " + m.Error.Message)
+		}
 		p.handshakeDone()
 	case "session/prompt":
 		if failed {

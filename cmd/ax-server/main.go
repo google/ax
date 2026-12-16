@@ -172,6 +172,7 @@ func main() {
 		WorkspaceManager: workspaces,
 	})
 	agents := defaultagent.NewUniharnessServer(backend, srv, defaultagent.UniharnessOptions{
+		Locker:    backend,
 		Image:     uniharnessImage,
 		RouterURL: routerURL,
 		RouterTLS: controller.RouterTLSConfig(),

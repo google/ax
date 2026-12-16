@@ -12,8 +12,9 @@ the `ax` CLI, against a configurable Substrate branch, tag, or commit.
 |---|---|
 | `harness_test.go` | `TestMain`, cluster connection setup, and shared helpers |
 | `e2e_test.go` | The test cases |
+| `agent_test.go` | AgentService session creation, streaming, compaction, suspension, and recovery |
 | `manifests/` | Namespace, WorkerPool, PostgreSQL, ax-server, credential policy, and echo server manifests (rendered with `envsubst`) |
-| `Dockerfile.runner.e2e` | Extends `Dockerfile.runner` with test fixtures (a sample Git repo and stand-in `ax-launcher`) |
+| `Dockerfile.runner.e2e` | Extends `Dockerfile.runner` with test fixtures (a sample Git repo, stand-in `ax-launcher`, and `ax-server uniharness` with an offline `agy` ACP fixture) |
 
 ## Quick Start
 
@@ -53,6 +54,20 @@ make e2e-cleanup                   # delete the Kind clusters
 `ax-runner` images; re-run `make e2e-setup` to redeploy those.
 
 `go test ./...` skips this package unless `-args --e2e` is passed or `AX_E2E=true` is set.
+
+### AgentService
+
+The session tests run the real uniharness server inside a Task. A small
+[agy ACP fixture](agy) replaces the external CLI so the tests need no
+provider credentials. Re-run setup if the cluster predates this fixture.
+
+```bash
+make e2e-run E2E_ARGS='-test.run TestE2E_Agent'
+AX_E2E_LONG=true make e2e-run E2E_ARGS='-test.run TestE2E_AgentLongInput'
+```
+
+The long test waits 320 seconds for a single answer, crossing the router's
+five-minute stream timeout, and verifies that the next input succeeds.
 
 ## Configuration
 

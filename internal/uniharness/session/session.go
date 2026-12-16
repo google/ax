@@ -224,6 +224,7 @@ type Info struct {
 	// secrets and are never returned.
 	Env        []string `json:"env,omitempty"`
 	Status     Status   `json:"status"`
+	LastSeq    int64    `json:"last_seq"`
 	LastResult *Result  `json:"last_result,omitempty"`
 	// PendingPermissions lists permission requests waiting for an answer.
 	PendingPermissions []PermissionInfo `json:"pending_permissions,omitempty"`
@@ -241,7 +242,7 @@ func (s *Session) Info() Info {
 	in := Info{
 		ID: s.id, Agent: s.h.Name(), WorkDir: s.workDir, Model: s.model,
 		PermissionMode: s.permissionMode, Status: s.status,
-		CreatedAt: s.createdAt, UpdatedAt: s.updatedAt,
+		CreatedAt: s.createdAt, UpdatedAt: s.updatedAt, LastSeq: s.nextSeq,
 	}
 	if s.last != nil {
 		r := *s.last
@@ -496,7 +497,7 @@ func (m *Manager) Create(opts CreateOptions) (*Session, error) {
 	if pm == harness.PermissionBypass && !m.cfg.AllowBypass {
 		return nil, fmt.Errorf("%w: permission_mode \"bypass\" is disabled on this server", ErrInvalid)
 	}
-	if err := validateToken("model", opts.Model, 128); err != nil {
+	if err := ValidateModel(opts.Model); err != nil {
 		return nil, err
 	}
 	mcp, err := harness.ValidateMCPServers(opts.MCPServers, m.cfg.AllowMCPStdio)
@@ -537,24 +538,23 @@ func (m *Manager) Create(opts CreateOptions) (*Session, error) {
 	return s, nil
 }
 
-// validateToken checks identifier-like values that end up as CLI arguments.
-// They are passed without a shell, but we still reject anything that could
-// be confused for a flag or contains control characters.
-func validateToken(field, v string, max int) error {
+// ValidateModel checks the optional model ID passed as a CLI argument.
+// Reject values that could be confused with flags or contain control characters.
+func ValidateModel(v string) error {
 	if v == "" {
 		return nil
 	}
-	if len(v) > max {
-		return fmt.Errorf("%w: %s too long", ErrInvalid, field)
+	if len(v) > 128 {
+		return fmt.Errorf("%w: model too long", ErrInvalid)
 	}
 	if strings.HasPrefix(v, "-") {
-		return fmt.Errorf("%w: %s must not start with '-'", ErrInvalid, field)
+		return fmt.Errorf("%w: model must not start with '-'", ErrInvalid)
 	}
 	for _, r := range v {
 		ok := r == '-' || r == '_' || r == '.' || r == ':' || r == '/' || r == '@' || r == '[' || r == ']' ||
 			(r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')
 		if !ok {
-			return fmt.Errorf("%w: %s contains invalid characters", ErrInvalid, field)
+			return fmt.Errorf("%w: model contains invalid characters", ErrInvalid)
 		}
 	}
 	return nil
@@ -699,7 +699,7 @@ func (m *Manager) checkConfig(s *Session, cfg CreateOptions) (*agentSwitch, harn
 		if _, err := h.Binary(); err != nil {
 			return nil, "", fmt.Errorf("%w: agent %q is not installed on this server", ErrInvalid, cfg.Agent)
 		}
-		if err := validateToken("model", cfg.Model, 128); err != nil {
+		if err := ValidateModel(cfg.Model); err != nil {
 			return nil, "", err
 		}
 		// Model names belong to an agent, so the new agent uses the model

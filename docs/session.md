@@ -1,6 +1,6 @@
 # Sessions
 
-A session associates the tasks that belong to one conversation or one multi-turn piece of work. In AX a session is only an ID, `spec.sessionId`, that the control plane stores and passes to the agent. AX does not store the session's history or state; for now, bringing session storage is up to you.
+For ordinary Tasks, `spec.sessionId` associates tasks that belong to one conversation or one multi-turn piece of work. Your agent manages the conversation history. The preview [AgentService](manifests.md#agentservice-sessions) separately manages a Task and persists the event log for each session created through its API.
 
 ## The session ID
 

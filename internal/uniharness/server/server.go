@@ -117,7 +117,7 @@ func (s *Server) createSession(req *v1alpha1.CreateSessionRequest, agent string)
 	if agent == "" {
 		agent = s.agent.Name()
 	}
-	sess, err := s.mgr.Create(session.CreateOptions{ID: id, Agent: agent})
+	sess, err := s.mgr.Create(session.CreateOptions{ID: id, Agent: agent, Model: req.GetModel()})
 	if err != nil {
 		return nil, "", s.grpcError(err)
 	}
@@ -439,6 +439,7 @@ func rawJSONToStruct(raw json.RawMessage) *structpb.Struct {
 func sessionToProto(in session.Info) *v1alpha1.Session {
 	pb := &v1alpha1.Session{
 		Id:         in.ID,
+		LastSeq:    in.LastSeq,
 		Atespace:   defaultAtespace,
 		State:      sessionStateToProto(string(in.Status)),
 		CreateTime: timestamppb.New(in.CreatedAt),

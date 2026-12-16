@@ -340,7 +340,7 @@ AX_SERVER_IMAGE="$(build_and_push "${REGISTRY_ADDR}/ax-server:e2e" \
 docker build -q -t "${REGISTRY_ADDR}/ax-runner:base" \
   --build-arg TARGETARCH="${GOARCH}" -f "${REPO_ROOT}/Dockerfile.runner" "${REPO_ROOT}" > /dev/null
 AX_E2E_TASK_IMAGE="$(build_and_push "${REGISTRY_ADDR}/ax-runner:e2e" \
-  --build-arg BASE_IMAGE="${REGISTRY_ADDR}/ax-runner:base" -f "${E2E_DIR}/Dockerfile.runner.e2e")"
+  --build-arg TARGETARCH="${GOARCH}" --build-arg BASE_IMAGE="${REGISTRY_ADDR}/ax-runner:base" -f "${E2E_DIR}/Dockerfile.runner.e2e")"
 # ax-server mounts the runner volume into every task, so tasks run the runner
 # built here rather than one baked into their image.
 AX_RUNNER_VOLUME_IMAGE="$(build_and_push "${REGISTRY_ADDR}/ax-runner-volume:e2e" \
