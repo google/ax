@@ -76,7 +76,7 @@ The `/workspace` volume is what survives suspend and resume. Agent Substrate sna
 
 ## The default runner
 
-`ax-runner` lives in `cmd/ax-runner` and is a thin wrapper over the `runner` Go package. It implements everything above and is documented from the inside in [Sandbox](sandbox.md). Its image, built from `Dockerfile.runner`, is Python 3.12 with `git`, `curl`, and `openssh-client` installed.
+`ax-runner` lives in `cmd/ax-runner` and is a thin wrapper over the `runner` Go package. It implements everything above and is documented from the inside in [Sandbox](sandbox.md). It is packaged as `ax-runner-volume` (`Dockerfile.runner-volume`) and mounted read-only at `/opt/ax` in every task container, so any stock or custom image works without baking in `ax-runner`.
 
 ```bash
 make images                # cross-compile for linux/amd64, build, and push to $AX_IMAGE_REPO
@@ -86,14 +86,12 @@ make images                # cross-compile for linux/amd64, build, and push to $
 
 There are three levels of customization. Pick the shallowest one that solves your problem. Levels 2 and 3 replace the runner itself, so they need a template of your own that starts it.
 
-### 1. Extend the default image
+### 1. Build a custom task image
 
-If the runner behavior is fine and you only need different tools in the sandbox, build on top of the default image:
-
-Use the `ax-runner` digest from the release notes of the AX version you run; the one below is from v0.4.0.
+If the runner behavior is fine and you only need different tools in the sandbox, build from any base image; AX mounts `ax-runner` from `ax-runner-volume` at runtime:
 
 ```dockerfile
-FROM ghcr.io/google/ax/ax-runner@sha256:a01acd89df60235eae7675ab9fa7883c6f2e19488745d4c74aa3e6974aadab25
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 RUN apt-get update && apt-get install -y --no-install-recommends nodejs npm \
     && rm -rf /var/lib/apt/lists/*

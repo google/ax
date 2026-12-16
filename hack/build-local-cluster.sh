@@ -86,7 +86,6 @@ make images AX_IMAGE_REPO="localhost:${REGISTRY_PORT}" IMAGE_ARCH="${IMAGE_ARCH}
   > .tmp/build-local-cluster-images.log 2>&1 ||
   { tail -n 40 .tmp/build-local-cluster-images.log >&2; exit 1; }
 server_image="localhost:${REGISTRY_PORT}/ax-server@$(cat bin/ax-server.digest)"
-task_image="localhost:${REGISTRY_PORT}/ax-runner@$(cat bin/ax-runner.digest)"
 runner_volume_image="localhost:${REGISTRY_PORT}/ax-runner-volume@$(cat bin/ax-runner-volume.digest)"
 
 log "Running ax local start with ${server_image}..."
@@ -98,8 +97,7 @@ unset AX_SERVER
 cat >&2 << EOF
 
 ==> Local cluster "${CLUSTER}" runs the AX built from this checkout. Use this
-    ax, and run tasks from the matching runner image:
+    ax:
 
     export PATH="${REPO_ROOT}/bin:\$PATH"
-    export AX_TASK_IMAGE="${task_image}"   # spec.profile.image
 EOF

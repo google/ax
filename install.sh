@@ -119,13 +119,11 @@ print_images() {
     _images="$(curl -fsSL "${1}/images.env" 2>/dev/null)" || return 0
     printf '%s\n' "$_images" | awk -F= '
         $1 == "AX_SERVER_IMAGE"      { s = $2 }
-        $1 == "AX_RUNNER_IMAGE"      { r = $2 }
         $1 == "AX_RUNNER_VOLUME_REF" { v = $2 }
         END {
-            if (s == "" && r == "" && v == "") exit
+            if (s == "" && v == "") exit
             print "==> Images of this release:"
             if (s != "") print "    ax-server         " s
-            if (r != "") print "    ax-runner         " r "  (base image for spec.profile.image)"
             if (v != "") print "    ax-runner-volume  " v "  (mounted into every task)"
         }'
 }

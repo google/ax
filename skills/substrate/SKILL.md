@@ -98,7 +98,7 @@ instead. No mocking library is in `go.mod`.
   `spec.profile.image` fails at ActorTemplate creation (`docs/manifests.md`):
   `CreateTask` returns the error, and a Workspace records reason
   `TemplateCreationFailed`. `make images` writes
-  `bin/ax-server.digest` / `bin/ax-runner.digest` for this reason.
+  `bin/ax-server.digest` / `bin/ax-runner-volume.digest` for this reason.
 - There is no server-wide default task image. A set `spec.profile` must name
   `image` or `ateTemplate.name` (`ValidateCustom_Profile` in
   `internal/apivalidation/common.go`), a Workspace with setup steps must set

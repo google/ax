@@ -18,7 +18,7 @@
 # Release images, in the order they are built. Each is built from
 # Dockerfile.<name minus the ax- prefix> and published as
 # $AX_IMAGE_REPO/<name>:<version>. Adding an image here is what publishes it.
-RELEASE_IMAGES=(ax-server ax-runner ax-runner-volume)
+RELEASE_IMAGES=(ax-server ax-runner-volume)
 
 # image_binary prints the Go binary (./cmd/<binary>) image $1 holds, and
 # image_binary_path where the image holds it.

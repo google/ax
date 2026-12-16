@@ -14,7 +14,7 @@
 
 # Pushing a vX.Y.Z[-PRERELEASE] tag publishes a release:
 #
-#   1. images:  builds ax-server, ax-runner, and ax-runner-volume for
+#   1. images:  builds ax-server and ax-runner-volume for
 #               linux/amd64 and linux/arm64 and pushes them to
 #               ghcr.io/google/ax/<image>:<tag>.
 #   2. release: builds the ax CLI, renders deploy/ax-server.yaml with
@@ -109,7 +109,6 @@ jobs:
         - 5000:5000
     outputs:
       server_image: ${{ steps.publish.outputs.AX_SERVER_IMAGE }}
-      task_image: ${{ steps.publish.outputs.AX_RUNNER_IMAGE }}
       runner_volume_image: ${{ steps.publish.outputs.AX_RUNNER_VOLUME_REF }}
     steps:
     - name: Checkout
@@ -128,7 +127,7 @@ jobs:
         # workflow could have written.
         cache: false
 
-    # The Dockerfiles RUN apk/apt-get, so the arm64 build needs emulation.
+    # Dockerfile.server runs apk, so the arm64 build needs emulation.
     - name: Set up QEMU
       uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
@@ -229,11 +228,10 @@ jobs:
     - name: Render install manifests
       env:
         AX_SERVER_IMAGE: ${{ needs.images.outputs.server_image }}
-        AX_RUNNER_IMAGE: ${{ needs.images.outputs.task_image }}
         AX_RUNNER_VOLUME_REF: ${{ needs.images.outputs.runner_volume_image }}
       run: |
-        printf 'AX_SERVER_IMAGE=%s\nAX_RUNNER_IMAGE=%s\nAX_RUNNER_VOLUME_REF=%s\n' \
-          "${AX_SERVER_IMAGE}" "${AX_RUNNER_IMAGE}" "${AX_RUNNER_VOLUME_REF}" > bin/release/images.env
+        printf 'AX_SERVER_IMAGE=%s\nAX_RUNNER_VOLUME_REF=%s\n' \
+          "${AX_SERVER_IMAGE}" "${AX_RUNNER_VOLUME_REF}" > bin/release/images.env
         hack/release/render-manifests.sh bin/release
 
     - name: Verify install.sh
@@ -243,7 +241,7 @@ jobs:
         printf '%s\n' "${out}"
         [[ "$("${dir}/ax" version)" == "ax version ${TAG} "* ]]
         source bin/release/images.env
-        for img in "${AX_SERVER_IMAGE}" "${AX_RUNNER_IMAGE}" "${AX_RUNNER_VOLUME_REF}"; do
+        for img in "${AX_SERVER_IMAGE}" "${AX_RUNNER_VOLUME_REF}"; do
           grep -Fq "${img}" <<< "${out}"
         done
         for cmd in local install; do
