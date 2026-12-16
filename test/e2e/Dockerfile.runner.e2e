@@ -12,8 +12,17 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-ARG BASE_IMAGE=ax-runner:base
-FROM ${BASE_IMAGE}
+# Standalone task image for the E2E suite. ax-server mounts ax-runner into task
+# containers from the runner volume image, so this image contains no AX runner
+# binary. Python is included because test/e2e/manifests/echo.yaml also runs this
+# image.
+FROM python:3.12-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    curl \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
 # Initialize the sample Git repository used by E2E tests
 RUN mkdir -p /workspace /tmp/sample-src && \
@@ -41,4 +50,3 @@ COPY --chmod=0755 test/e2e/agy /usr/local/bin/agy
 
 WORKDIR /workspace
 EXPOSE 80
-ENTRYPOINT ["/usr/local/bin/ax-runner"]

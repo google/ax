@@ -23,7 +23,6 @@ AX_IMAGE_REPO ?=
 IMAGE_TAG ?= latest
 IMAGE_ARCH ?= amd64
 AX_SERVER_IMAGE ?= $(AX_IMAGE_REPO)/ax-server:$(IMAGE_TAG)
-AX_RUNNER_IMAGE ?= $(AX_IMAGE_REPO)/ax-runner:$(IMAGE_TAG)
 # Image holding only the runner binary, mounted read-only into task containers;
 # see Dockerfile.runner-volume.
 AX_RUNNER_VOLUME_BUILD_IMAGE ?= $(AX_IMAGE_REPO)/ax-runner-volume:$(IMAGE_TAG)
@@ -75,22 +74,15 @@ images: check-image-repo
 	GOOS=linux GOARCH=$(IMAGE_ARCH) CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/linux_$(IMAGE_ARCH)/ax-runner ./cmd/ax-runner
 	@echo "==> Building $(AX_SERVER_IMAGE) using $(CONTAINER_CLI)..."
 	$(CONTAINER_CLI) build --platform linux/$(IMAGE_ARCH) --build-arg TARGETARCH=$(IMAGE_ARCH) -t $(AX_SERVER_IMAGE) -f Dockerfile.server .
-	@echo "==> Building $(AX_RUNNER_IMAGE) using $(CONTAINER_CLI)..."
-	$(CONTAINER_CLI) build --platform linux/$(IMAGE_ARCH) --build-arg TARGETARCH=$(IMAGE_ARCH) -t $(AX_RUNNER_IMAGE) -f Dockerfile.runner .
 	@echo "==> Building $(AX_RUNNER_VOLUME_BUILD_IMAGE) using $(CONTAINER_CLI)..."
 	$(CONTAINER_CLI) build --platform linux/$(IMAGE_ARCH) --build-arg TARGETARCH=$(IMAGE_ARCH) -t $(AX_RUNNER_VOLUME_BUILD_IMAGE) -f Dockerfile.runner-volume .
 	$(call push_image,$(AX_SERVER_IMAGE),ax-server)
-	$(call push_image,$(AX_RUNNER_IMAGE),ax-runner)
 	$(call push_image,$(AX_RUNNER_VOLUME_BUILD_IMAGE),ax-runner-volume)
 	@echo ""
 	@echo "==> Pushed images. To deploy exactly these builds, run:"
 	@echo ""
 	@echo "    export AX_SERVER_IMAGE=$(AX_SERVER_IMAGE)@$$(cat bin/ax-server.digest)"
 	@echo "    export AX_RUNNER_VOLUME_IMAGE=$(AX_RUNNER_VOLUME_BUILD_IMAGE)@$$(cat bin/ax-runner-volume.digest)"
-	@echo ""
-	@echo "==> The ax-runner image, for a task's spec.profile.image:"
-	@echo ""
-	@echo "    $(AX_RUNNER_IMAGE)@$$(cat bin/ax-runner.digest)"
 	@echo ""
 
 # Build and push only the runner volume image (see Dockerfile.runner-volume)

@@ -31,7 +31,14 @@ Tasks that share a profile share one Agent Substrate template, so the container 
 | `POST /runner/v1alpha1/task` | The `Task` as YAML, excluding status, followed by the bound `Workspace` as a second YAML document when the task binds one | Task actors, on every resume |
 | `POST /runner/v1alpha1/setup` | The `Workspace` as YAML | Setup actors, which prepare a workspace snapshot once and are then suspended |
 
-Reply `202` when you accept the work, `200` when you already hold the same object (same atespace, name, and uid; the server repeats the push on every resume), `409` when you hold different work, and `400` when the body cannot be decoded. The server retries anything else until it times out, and then fails the resume with a transient error, because a task that was never pushed is not running; `ax resume` repeats the push. `spec.commands` reaches the runner only through this push; the runner is responsible for parsing it and starting it.
+Each push blocks until the workspace is set up and, for a task, its command has started, then replies with the outcome:
+
+- `200` once the pushed work has completed (or immediately when the same object—same atespace, name, and uid—already completed; the server repeats the push on every resume).
+- `500` with the reason as the body when workspace setup failed or the command could not be started. A `500` for a task whose workspace was already set up fails the resume.
+- `409` when the runner holds different work.
+- `400` when the body cannot be decoded.
+
+If the client connection drops or times out while setup is still running, the runner keeps the setup running in the background; a subsequent push for the same object reconnects to the in-progress work and returns its result. The server retries transient errors (`502`, `503`, `504`, or network failures) until its timeout (5 minutes by default, matching `atenet-router`'s default route timeout), and then fails the resume with a transient `DeadlineExceeded` error so `ax resume` can reconnect or retry. `spec.commands` reaches the runner only through this push; the runner is responsible for parsing it and starting it.
 
 The default runner also accepts the task as `AX_TASK_YAML` and `AX_WORKSPACE_YAML` environment variables, or with `--task-file` and `--workspace-file`, which is handy when you run it outside AX. It waits for a push only when it is given no task.
 
@@ -46,8 +53,7 @@ The `/workspace` volume is what survives suspend and resume. Agent Substrate sna
 | Path | Behavior |
 |---|---|
 | `/healthz` | Return `200` as soon as the runner is alive. |
-| `/readyz` | Return `200` once the runner can take a push. Agent Substrate probes this. |
-| `/readyz?check=workspace` | Return `503` until the pushed work has prepared the workspace and, for a task, started its command, `200` once it has, and `500` with the reason as the body when setup failed or the command could not be started. AX polls this on every resume to set the task's `WorkspaceReady` condition, which `ax describe` shows, and to know when a setup actor can be snapshotted. A `500` for a task whose workspace was already set up fails the resume. |
+| `/readyz` | Return `200` once the runner can take a push (or, when started with a static task, once the workspace is ready). Agent Substrate probes this. |
 
 **Serve metadata on loopback.** These endpoints are for your command, so serve them on a loopback address (the default runner uses `127.0.0.1:8099`) and pass that base URL as `AX_METADATA_URL`. Don't serve them on port 80.
 
@@ -70,7 +76,7 @@ The `/workspace` volume is what survives suspend and resume. Agent Substrate sna
 
 ## The default runner
 
-`ax-runner` lives in `cmd/ax-runner` and is a thin wrapper over the `runner` Go package. It implements everything above and is documented from the inside in [Sandbox](sandbox.md). Its image, built from `Dockerfile.runner`, is Python 3.12 with `git`, `curl`, and `openssh-client` installed.
+`ax-runner` lives in `cmd/ax-runner` and is a thin wrapper over the `runner` Go package. It implements everything above and is documented from the inside in [Sandbox](sandbox.md). It is packaged as `ax-runner-volume` (`Dockerfile.runner-volume`) and mounted read-only at `/opt/ax` in every task container, so any stock or custom image works without baking in `ax-runner`.
 
 ```bash
 make images                # cross-compile for linux/amd64, build, and push to $AX_IMAGE_REPO
@@ -80,14 +86,12 @@ make images                # cross-compile for linux/amd64, build, and push to $
 
 There are three levels of customization. Pick the shallowest one that solves your problem. Levels 2 and 3 replace the runner itself, so they need a template of your own that starts it.
 
-### 1. Extend the default image
+### 1. Build a custom task image
 
-If the runner behavior is fine and you only need different tools in the sandbox, build on top of the default image:
-
-Use the `ax-runner` digest from the release notes of the AX version you run; the one below is from v0.4.0.
+If the runner behavior is fine and you only need different tools in the sandbox, build from any base image; AX mounts `ax-runner` from `ax-runner-volume` at runtime:
 
 ```dockerfile
-FROM ghcr.io/google/ax/ax-runner@sha256:a01acd89df60235eae7675ab9fa7883c6f2e19488745d4c74aa3e6974aadab25
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 RUN apt-get update && apt-get install -y --no-install-recommends nodejs npm \
     && rm -rf /var/lib/apt/lists/*
@@ -172,8 +176,8 @@ Once the image is built, the fastest end-to-end check is a task with `debug: tru
 ## Checklist
 
 - Started as the command of your template
-- Reads `AX_TASK_YAML` and `AX_WORKSPACE_YAML`
-- Serves `/healthz` and `/readyz` on port 80, with `/readyz` returning `503` until the workspace is ready
+- Accepts synchronous `POST /runner/v1alpha1/task` (and `/runner/v1alpha1/setup`) pushes, blocking until workspace setup completes and the task command has started
+- Serves `/healthz` and `/readyz` on port 80, with `/readyz` returning `200` once ready to take a push (or, for a static task, once the workspace is ready)
 - Serves the metadata endpoints on loopback only, at `AX_METADATA_URL`
 - Prepares the workspace exactly once across restarts and resumes, at its path
 - Starts `spec.commands` in the workspace with `AX_METADATA_URL`, `AX_WORKSPACE` and `spec.env`

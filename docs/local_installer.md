@@ -37,10 +37,10 @@ Or use [AX Studio](https://github.com/agentexecutor/studio) to do this and creat
 
 ## 3. Run a task
 
-Set `AX_TASK_IMAGE` to the digest-pinned `ax-runner` image from the release notes (or any image of your own, pinned by digest):
+Set `AX_TASK_IMAGE` to any digest-pinned image (for example `alpine:3.21`):
 
 ```bash
-export AX_TASK_IMAGE="ghcr.io/google/ax/ax-runner@sha256:<digest>"
+export AX_TASK_IMAGE="alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab"
 cat <<EOF > /tmp/demo-task.yaml
 apiVersion: ax.io/v1alpha1
 kind: Task

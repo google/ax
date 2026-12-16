@@ -14,7 +14,7 @@ the `ax` CLI, against a configurable Substrate branch, tag, or commit.
 | `e2e_test.go` | The test cases |
 | `agent_test.go` | AgentService session creation, streaming, compaction, suspension, and recovery |
 | `manifests/` | Namespace, WorkerPool, PostgreSQL, ax-server, credential policy, and echo server manifests (rendered with `envsubst`) |
-| `Dockerfile.runner.e2e` | Extends `Dockerfile.runner` with test fixtures (a sample Git repo, stand-in `ax-launcher`, and `ax-server uniharness` with an offline `agy` ACP fixture) |
+| `Dockerfile.runner.e2e` | Builds the standalone E2E task image with test fixtures (a sample Git repo, stand-in `ax-launcher`, and `ax-server uniharness` with an offline `agy` ACP fixture) |
 
 ## Quick Start
 
@@ -50,8 +50,8 @@ make e2e-run E2E_ARGS='-test.run TestE2E_ModelCRUD'
 make e2e-cleanup                   # delete the Kind clusters
 ```
 
-`make e2e-run` rebuilds the `ax` CLI, but not the in-cluster `ax-server` or
-`ax-runner` images; re-run `make e2e-setup` to redeploy those.
+`make e2e-run` rebuilds the `ax` CLI, but not the in-cluster `ax-server`,
+`ax-runner-volume`, or E2E task images; re-run `make e2e-setup` to redeploy those.
 
 `go test ./...` skips this package unless `-args --e2e` is passed or `AX_E2E=true` is set.
 

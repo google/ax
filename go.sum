@@ -83,8 +83,8 @@ github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWD
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=
 github.com/x448/float16 v0.8.4/go.mod h1:14CWIYCyZA/cWjXOioeEpHeN/83MdbZDRQHoFcYsOfg=
-go.ate.dev/substrate v1.1.0-rc.1 h1:vOk7bIXnc6HfbtQ9tZoKZL0ojj7QQfNGdq8xy9P2ff8=
-go.ate.dev/substrate v1.1.0-rc.1/go.mod h1:es7FObm2dDnLRsYcnNx1kBGezBVzOnWxP2RzELZcuT0=
+go.ate.dev/substrate v1.1.0 h1:u/tXWZkvr5ZMTLOF3F/oNAKewT9xdWmqKk9l5RPNWbw=
+go.ate.dev/substrate v1.1.0/go.mod h1:es7FObm2dDnLRsYcnNx1kBGezBVzOnWxP2RzELZcuT0=
 go.opentelemetry.io/auto/sdk v1.2.1 h1:jXsnJ4Lmnqd11kwkBV2LgLoFMZKizbCi5fNZ/ipaZ64=
 go.opentelemetry.io/auto/sdk v1.2.1/go.mod h1:KRTj+aOaElaLi+wW1kO/DZRXwkF4C5xPbEe3ZiIhN7Y=
 go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.72.0 h1:Tq+E65HaNbZTeqcLw6QUhsV+/EIWdkfUH2CQzcrlE5M=

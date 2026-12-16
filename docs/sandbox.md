@@ -17,7 +17,7 @@ Port 80 speaks HTTP/1.1 and `h2c`. Agent Substrate and the AX server use it to c
 | Endpoint | Method | Returns | Description |
 |---|---|---|---|
 | `/healthz` | `GET` | `text/plain` | Liveness. Always `200 OK`. |
-| `/readyz` | `GET` | `text/plain` | Readiness. `503` while the workspace is initializing, `200` once clones, MCP config, and skills are in place. |
+| `/readyz` | `GET` | `text/plain` | Readiness. `200` once the runner can accept a push (or, when started with a static task, `503` while the workspace is initializing and `200` once ready). |
 
 ## Metadata server
 

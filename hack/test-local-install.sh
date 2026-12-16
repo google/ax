@@ -16,7 +16,7 @@
 # Smoke test of the local installer. By default it does what "Using locally
 # built images" in docs/development.md describes: it builds the AX images
 # into a registry on localhost, runs `ax local start` with them, and runs a task
-# from a locally built image. With AX_VERSION set to a published release tag, it
+# using the locally built runner volume. With AX_VERSION set to a published release tag, it
 # installs that release via install.sh without building anything locally, runs
 # zero-flag `ax local start` and `ax install`, applies the release's
 # postgres.yaml and ax-server.yaml manifests, and runs examples/simple.yaml and
@@ -48,7 +48,7 @@ REGISTRY_IMAGE="${REGISTRY_IMAGE:-registry:3@sha256:82f6ff4a7f982960c8aa51617fea
 export CONTAINER_CLI="${CONTAINER_CLI:-docker}"
 export KUBECONFIG="${TMP_DIR}/kubeconfig-${CLUSTER}"
 export AX_HOME="${TMP_DIR}/ax-home-${CLUSTER}"
-unset AX_SERVER AX_SERVER_IMAGE AX_RUNNER_IMAGE AX_RUNNER_VOLUME_IMAGE AX_RUNNER_VOLUME_BUILD_IMAGE
+unset AX_SERVER AX_SERVER_IMAGE AX_RUNNER_VOLUME_IMAGE AX_RUNNER_VOLUME_BUILD_IMAGE
 unset AX_INSTALL_DIR AX_RELEASE_BASE_URL AX_INSTALL_LOCAL_BIN
 
 AX="${TMP_DIR}/bin/ax"
@@ -84,12 +84,8 @@ if [[ -n "${AX_VERSION:-}" ]]; then
   AX="${AX_HOME}/bin/ax"
   rm -rf "${AX_HOME}/bin"
   log "Installing ax ${AX_VERSION} via install.sh..."
-  install_out="$(AX_VERSION="${AX_VERSION}" sh "${REPO_ROOT}/install.sh" | tee /dev/stderr)"
+  AX_VERSION="${AX_VERSION}" sh "${REPO_ROOT}/install.sh"
   [[ "$("${AX}" version)" == "ax version ${AX_VERSION} "* ]]
-  task_image="$(awk '$1 == "ax-runner" { print $2 }' <<< "${install_out}")"
-  if [[ -z "${task_image}" ]]; then
-    task_image="$(awk '$1 == "image:" { gsub(/"/, "", $2); print $2; exit }' "${REPO_ROOT}/examples/simple.yaml")"
-  fi
 
   log "Running ax local start and ax install (${AX_VERSION})..."
   "${AX}" local start --name "${CLUSTER}"
@@ -146,13 +142,18 @@ else
       { tail -n 40 "${TMP_DIR}/local-install-images.log" >&2; exit 1; }
   )
   server_image="localhost:${REGISTRY_PORT}/ax-server@$(cat "${REPO_ROOT}/bin/ax-server.digest")"
-  task_image="localhost:${REGISTRY_PORT}/ax-runner@$(cat "${REPO_ROOT}/bin/ax-runner.digest")"
   runner_volume_image="localhost:${REGISTRY_PORT}/ax-runner-volume@$(cat "${REPO_ROOT}/bin/ax-runner-volume.digest")"
 
   log "Running ax local start with ${server_image}..."
   "${AX}" local start --name "${CLUSTER}" --server-image "${server_image}" \
     --runner-volume-image "${runner_volume_image}"
   "${AX}" local status --name "${CLUSTER}"
+fi
+
+task_image="$(awk '$1 == "image:" { gsub(/"/, "", $2); print $2; exit }' "${REPO_ROOT}/examples/simple.yaml")"
+if [[ "${task_image}" != *@sha256:* ]]; then
+  echo "cannot read digest-pinned image from examples/simple.yaml (got '${task_image}')" >&2
+  exit 1
 fi
 
 log "Running a task from ${task_image}..."
@@ -184,5 +185,5 @@ fi
 if [[ -n "${AX_VERSION:-}" ]]; then
   log "The release install (${AX_VERSION}) works."
 else
-  log "The local install works: ax local start, and a task from a locally built image."
+  log "The local install works: ax local start, and a task using the locally built runner volume."
 fi

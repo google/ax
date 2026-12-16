@@ -4,13 +4,12 @@ Pushing a `vX.Y.Z` or `vX.Y.Z-PRERELEASE` tag publishes a release.
 [`.github/workflows/release.yml`](../.github/workflows/release.yml) runs three
 jobs:
 
-1. **images** builds `ax-server`, `ax-runner`, and `ax-runner-volume` for
+1. **images** builds `ax-server` and `ax-runner-volume` for
    `linux/amd64` and `linux/arm64` and pushes them as
    `ghcr.io/google/ax/<image>:<tag>`.
 2. **release** builds the `ax` CLI, renders the install manifests with
    `ax-server` and the runner volume pinned by digest, verifies `install.sh`,
-   and publishes the GitHub release with them attached. The release notes list
-   the digest-pinned `ax-runner` image for `spec.profile.image`.
+   and publishes the GitHub release with them attached.
 3. **verify-release** installs the published release via `install.sh`, runs
    `ax local start` and `ax install` on Kind with no image flags, applies the
    release's `postgres.yaml` and `ax-server.yaml` manifests, and runs
@@ -63,7 +62,7 @@ stable tag, so a patch to an older line does not take Latest from a newer one.
 | `install.sh` | The CLI installer from the repository root, when the tag has one, so `releases/latest/download/install.sh` always matches the latest archives. |
 | `ax-server.yaml` | [`deploy/ax-server.yaml`](../deploy/ax-server.yaml) with `ax-server` and the runner volume pinned by digest. |
 | `postgres.yaml` | [`deploy/postgres.yaml`](../deploy/postgres.yaml), unchanged. |
-| `images.env` | The digest-pinned image references (`AX_SERVER_IMAGE`, `AX_RUNNER_IMAGE`, `AX_RUNNER_VOLUME_REF`). `install.sh` prints them after installing `ax`. |
+| `images.env` | The digest-pinned image references (`AX_SERVER_IMAGE`, `AX_RUNNER_VOLUME_REF`). `install.sh` prints them after installing `ax`. |
 
 The release notes start with install commands, the Substrate version from
 `go.mod`, and the image digests, followed by GitHub's generated notes since the
@@ -71,8 +70,8 @@ previous stable tag.
 
 ## Images
 
-Images go to `ghcr.io/google/ax/ax-server`, `ghcr.io/google/ax/ax-runner`,
-and `ghcr.io/google/ax/ax-runner-volume` (`version.ImageRepo` in
+Images go to `ghcr.io/google/ax/ax-server` and
+`ghcr.io/google/ax/ax-runner-volume` (`version.ImageRepo` in
 [`internal/version`](../internal/version/version.go)), tagged with the release
 tag. The highest stable release also moves `:latest`. The list is
 `RELEASE_IMAGES` in [`hack/release/lib.sh`](../hack/release/lib.sh); a new
