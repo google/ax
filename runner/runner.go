@@ -119,8 +119,9 @@ type CommandExit struct {
 // own process group with that path as its working directory and
 // AX_METADATA_URL, spec.env and the launcher contract's variables in its
 // environment. Without spec.commands, a task with a goal starts the image's
-// launcher instead, unless the launcher already finished for the same input
-// before the sandbox was suspended. The metadata and guest
+// launcher instead. Either way, a command that already exited 0 for the same
+// input before the sandbox was suspended is not started again on resume. The
+// metadata and guest
 // server keeps serving whether or not the command is still running. When ctx is
 // cancelled a running command is sent SIGTERM, given a grace period, and then
 // killed.
@@ -293,6 +294,9 @@ func startTask(ctx context.Context, cfg Config, metaServer *metadata.Server, tas
 		slog.Warn("failed to write the launcher contract files; the command runs without them", "error", err)
 	case launched:
 		cmdArgs = launcherCommand(cmp.Or(cfg.LauncherPath, DefaultLauncherPath), wsPath, task, files)
+	case isTaskDone(wsPath, files.digest):
+		slog.Info("task command already finished for this input; not starting it again", "command", cmdArgs)
+		cmdArgs = nil
 	}
 	if len(cmdArgs) == 0 {
 		markWorkspaceReady(metaServer, wsPath)
@@ -333,8 +337,8 @@ func startTask(ctx context.Context, cfg Config, metaServer *metadata.Server, tas
 	return func() {
 		select {
 		case err := <-exited:
-			if launched && err == nil {
-				markLauncherDone(wsPath, files)
+			if err == nil {
+				markTaskDone(wsPath, files)
 			}
 			reportExit(cfg, cmd, err)
 			// Keep the sandbox up and inspectable until told to stop.
