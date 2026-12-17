@@ -107,6 +107,7 @@ make e2e-run E2E_ARGS='-test.run TestE2E_TaskLogs'
 | `TestE2E_TaskLogsLongLine` | A 2 MiB line of the task does not end its stream. |
 | `TestE2E_TaskLogsOtherActor` | While another actor on the same worker writes 2 MiB lines, a stream stays open and shows only its own task's lines. The test starts tasks until two share a worker, and skips if Substrate never places them so. |
 | `TestE2E_TaskLogsRecreatedTask` | A task is deleted and created again between two of the server's reads of its actor. The stream on the old actor ends with `Aborted`, and a new stream shows only the new actor's output. |
+| `TestE2E_LogsCommand` | `ax logs -f` refuses a suspended task and leaves it suspended, prints a running task's lines to stdout as JSON, and exits with status 0 when the task is suspended. Without `-f` it prints a hint. |
 
 Two cases need conditions that this cluster does not give, so unit tests
 cover them: a worker log line over 1 MiB (`internal/tasklogs`; a v1.1.0
