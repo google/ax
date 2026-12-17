@@ -80,6 +80,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# `ax create` is `ax apply` in v0.4 releases.
+# TODO: Drop this once v0.5.0 is released.
+create_cmd="create"
+if [[ "${AX_VERSION:-}" == v0.4.* ]]; then
+  create_cmd="apply"
+fi
+
 if [[ -n "${AX_VERSION:-}" ]]; then
   AX="${AX_HOME}/bin/ax"
   rm -rf "${AX_HOME}/bin"
@@ -93,7 +100,7 @@ if [[ -n "${AX_VERSION:-}" ]]; then
   "${AX}" install
 
   log "Running examples/simple.yaml..."
-  "${AX}" create -f "${REPO_ROOT}/examples/simple.yaml"
+  "${AX}" "${create_cmd}" -f "${REPO_ROOT}/examples/simple.yaml"
   "${AX}" resume task simple-task
   "${AX}" ssh simple-task -- ls -la /workspace > /dev/null
   "${AX}" suspend task simple-task
@@ -157,7 +164,7 @@ if [[ "${task_image}" != *@sha256:* ]]; then
 fi
 
 log "Running a task from ${task_image}..."
-"${AX}" create -f - << EOF
+"${AX}" "${create_cmd}" -f - << EOF
 apiVersion: ax.io/v1alpha1
 kind: Task
 metadata:

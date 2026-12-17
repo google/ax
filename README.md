@@ -87,6 +87,9 @@ curl -fsSL https://github.com/google/ax/releases/latest/download/install.sh | sh
 export PATH="$HOME/.ax/bin:$PATH"
 ```
 
+> [!NOTE]
+> On `v0.4.0`, use `ax apply` where the docs say `ax create`.
+
 > [!TIP]
 > Prefer a UI? See [AX Studio](https://github.com/agentexecutor/studio) to set up AX on your computer and start tasks from a local app instead of using the CLI below.
 

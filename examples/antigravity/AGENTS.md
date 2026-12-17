@@ -27,7 +27,7 @@ When a step says to wait, check every 15 seconds. If the condition is not met af
 
 Every command below needs `~/.ax/bin` on the `PATH`. If each command runs in a new shell, start it with `export PATH="$HOME/.ax/bin:$PATH"`.
 
-1. If `ax version` fails or prints a version older than `v0.5.0`, install the CLI. Then start AX locally. `ax local start` reuses the local cluster if it already exists:
+1. If `ax version` fails or prints a version older than `v0.4.0`, install the CLI. On `v0.4.0`, run `ax apply` wherever a step says `ax create`. Then start AX locally. `ax local start` reuses the local cluster if it already exists:
 
    ```bash
    curl -fsSL https://github.com/google/ax/releases/latest/download/install.sh | sh

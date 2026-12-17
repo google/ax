@@ -36,6 +36,9 @@ export PATH="$HOME/.ax/bin:$PATH"
 ax version
 ```
 
+> [!NOTE]
+> On `v0.4.0`, use `ax apply` where this page says `ax create`.
+
 Then start AX on a local kind (Kubernetes in Docker) cluster:
 
 ```bash
