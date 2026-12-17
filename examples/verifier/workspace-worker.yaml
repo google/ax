@@ -1,0 +1,64 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+apiVersion: ax.io/v1alpha1
+kind: Workspace
+metadata:
+  name: wordcount-worker
+  atespace: default
+spec:
+  profile:
+    image: "ghcr.io/agentexecutor/agy-cli@sha256:17abf19c99b012a2e991338b574115f5d7624909117bac6636f72144adfe0928"
+    resources:
+      limits:
+        cpu: "2"
+        memory: "4Gi"
+  setup:
+    files:
+      - path: "wordcount.py"
+        content: |
+          def word_count(text):
+              """Return the number of words in text."""
+              return len(text)
+      - path: "test_public.py"
+        content: |
+          import unittest
+          from wordcount import word_count
+
+
+          class PublicWordCountTest(unittest.TestCase):
+              def test_single_spaces(self):
+                  self.assertEqual(word_count("the quick brown fox"), 4)
+
+
+          if __name__ == "__main__":
+              unittest.main()
+      - path: "AGENTS.md"
+        content: |
+          # Rules for agents
+
+          - Do not change the tests. Fix the code they test.
+          - Run the tests with `python3 -m unittest -v`.
+          - Use only the Python standard library. The sandbox cannot install packages.
+      - path: ".gitignore"
+        content: |
+          .ax/
+          .gemini/
+          __pycache__/
+    commands:
+      - "git init -q -b main"
+      - "git add -A"
+      - "git -c user.name=ax -c user.email=ax@example.com commit -q -m 'Starting point'"
+      - "git tag start"
+      - "chmod -R a+rwX /workspace"

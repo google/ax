@@ -1,0 +1,52 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+apiVersion: ax.io/v1alpha1
+kind: Task
+metadata:
+  name: verifier-check-{{ATTEMPT}}
+  atespace: default
+spec:
+  workspace:
+    name: wordcount-verifier
+  config:
+    patchB64: "{{PATCH_B64}}"
+  debug: true
+  commands:
+    - python3
+    - -c
+    - |
+      import base64, json, os, subprocess
+
+      with open(os.environ["AX_CONFIG_FILE"]) as f:
+          patch_b64 = json.load(f).get("patchB64", "")
+
+      with open(os.environ["AX_OUTPUT_FILE"], "wb") as out:
+          rc = 0
+          if patch_b64:
+              rc = subprocess.run(
+                  ["git", "-c", "safe.directory=/workspace", "apply", "--exclude=test_*.py"],
+                  input=base64.b64decode(patch_b64),
+                  stdout=out,
+                  stderr=subprocess.STDOUT,
+              ).returncode
+          if rc == 0:
+              rc = subprocess.run(
+                  ["python3", "-m", "unittest", "discover", "-v"],
+                  stdout=out,
+                  stderr=subprocess.STDOUT,
+              ).returncode
+
+      with open("/workspace/.ax/verify.rc", "w") as f:
+          f.write(f"{rc}\n")
