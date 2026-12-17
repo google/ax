@@ -20,10 +20,10 @@ Running checks in a separate verifier `Task` (instead of trusting the worker's o
 3. **Worker ([`task-worker.yaml.tmpl`](task-worker.yaml.tmpl)):**
    - Inherits `spec.profile` from `wordcount-worker` workspace and has no `commands` wrapper: `ax-runner` invokes `/usr/local/bin/ax-launcher` directly with `spec.goal.text` and writes `/workspace/.ax/task-done` when finished. On retry attempts, `spec.goal.text` includes the previous patch and the verifier's failure output.
 4. **Verifier ([`task-verifier.yaml.tmpl`](task-verifier.yaml.tmpl)):**
-   - Inherits `spec.profile` from `wordcount-verifier` workspace and runs as a self-contained `Task`: its `commands` read `patchB64` from `spec.config` (`$AX_CONFIG_FILE`), apply it on a clean `wordcount-verifier` workspace, and run `python3 -m unittest discover -v`, writing output to `$AX_OUTPUT_FILE` (`/workspace/.ax/output`) and the test exit code to `/workspace/.ax/verify.rc`. Because the command exits `0`, `ax-runner` automatically writes `/workspace/.ax/task-done`.
+   - Inherits `spec.profile` from `wordcount-verifier` workspace and runs as a self-contained `Task`: its `commands` read `patchB64` from `spec.config` (`$AX_CONFIG_FILE`), apply it on a clean `wordcount-verifier` workspace with `git apply --exclude=test_*.py` (so tests always come from the verifier's `Workspace`), and—if the patch applies cleanly—run `python3 -m unittest discover -v`, writing output to `$AX_OUTPUT_FILE` (`/workspace/.ax/output`) and the exit code to `/workspace/.ax/verify.rc`. If `git apply` fails, the verifier stops without running tests and records the apply error so the worker gets that feedback. Because the command exits `0`, `ax-runner` automatically writes `/workspace/.ax/task-done`.
 5. **Coordinator ([`run.sh`](run.sh)):**
-   - Applies and resumes `verifier-worker-<attempt>`, waits for `/workspace/.ax/task-done`, and exports `git diff --cached start --binary` over `ax ssh`.
-   - Applies and resumes `verifier-check-<attempt>` with the exported patch in `spec.config.patchB64`, and waits for `/workspace/.ax/task-done`.
+   - Creates and resumes `verifier-worker-<attempt>`, waits for `/workspace/.ax/task-done`, and exports `git diff --cached start --binary` over `ax ssh`.
+   - Creates and resumes `verifier-check-<attempt>` with the exported patch in `spec.config.patchB64`, and waits for `/workspace/.ax/task-done`.
    - Reads `/workspace/.ax/verify.rc` and `/workspace/.ax/output`; if verification fails, feeds the patch and failure output into `spec.goal.text` for the next attempt.
 
 Both tasks set `spec.debug: true` so `ax ssh` can export the worker's patch and read the verifier's result.

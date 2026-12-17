@@ -24,11 +24,29 @@ spec:
     patchB64: "{{PATCH_B64}}"
   debug: true
   commands:
-    - sh
+    - python3
     - -c
     - |
-      python3 -c 'import base64, json, os, subprocess
-      p = json.load(open(os.environ["AX_CONFIG_FILE"])).get("patchB64", "")
-      if p: subprocess.run(["git", "-c", "safe.directory=/workspace", "apply"], input=base64.b64decode(p), check=True)'
-      python3 -m unittest discover -v > "$AX_OUTPUT_FILE" 2>&1
-      echo $? > /workspace/.ax/verify.rc
+      import base64, json, os, subprocess
+
+      with open(os.environ["AX_CONFIG_FILE"]) as f:
+          patch_b64 = json.load(f).get("patchB64", "")
+
+      with open(os.environ["AX_OUTPUT_FILE"], "wb") as out:
+          rc = 0
+          if patch_b64:
+              rc = subprocess.run(
+                  ["git", "-c", "safe.directory=/workspace", "apply", "--exclude=test_*.py"],
+                  input=base64.b64decode(patch_b64),
+                  stdout=out,
+                  stderr=subprocess.STDOUT,
+              ).returncode
+          if rc == 0:
+              rc = subprocess.run(
+                  ["python3", "-m", "unittest", "discover", "-v"],
+                  stdout=out,
+                  stderr=subprocess.STDOUT,
+              ).returncode
+
+      with open("/workspace/.ax/verify.rc", "w") as f:
+          f.write(f"{rc}\n")

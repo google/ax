@@ -26,6 +26,22 @@ ax_cmd() {
   ax "${AX_ARGS[@]}" "$@"
 }
 
+# Resources are create-only, so tolerate AlreadyExists when reusing the
+# gateway or workspaces from an earlier run.
+ax_create_if_absent() {
+  local out
+  if out="$(ax_cmd create -f "$1" 2>&1)"; then
+    printf '%s\n' "$out"
+    return 0
+  fi
+  if [[ "$out" == *"AlreadyExists"* ]]; then
+    echo "$(basename "$1"): already exists; reusing."
+    return 0
+  fi
+  printf '%s\n' "$out" >&2
+  return 1
+}
+
 TMPDIR="$(mktemp -d)"
 ACTIVE_TASKS=()
 
@@ -92,10 +108,10 @@ with open(out_path, "w", encoding="utf-8") as f:
 PY
 }
 
-echo "Applying gateway, worker workspace, and verifier workspace..."
-ax_cmd apply -f "$DIR/gateway.yaml"
-ax_cmd apply -f "$DIR/workspace-worker.yaml"
-ax_cmd apply -f "$DIR/workspace-verifier.yaml"
+echo "Creating gateway, worker workspace, and verifier workspace..."
+ax_create_if_absent "$DIR/gateway.yaml"
+ax_create_if_absent "$DIR/workspace-worker.yaml"
+ax_create_if_absent "$DIR/workspace-verifier.yaml"
 wait_workspace_ready wordcount-worker
 wait_workspace_ready wordcount-verifier
 
@@ -117,7 +133,7 @@ for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
   worker_yaml="$TMPDIR/worker-$attempt.yaml"
   render_task "$DIR/task-worker.yaml.tmpl" "$worker_yaml" "$attempt" "" "$GOAL_FILE"
   ACTIVE_TASKS+=("$worker")
-  ax_cmd apply -f "$worker_yaml"
+  ax_cmd create -f "$worker_yaml"
   ax_cmd resume task "$worker"
 
   # Wait for ax-runner's task-done marker (written automatically when
@@ -135,7 +151,7 @@ for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
   verifier_yaml="$TMPDIR/verifier-$attempt.yaml"
   render_task "$DIR/task-verifier.yaml.tmpl" "$verifier_yaml" "$attempt" "$patch_b64"
   ACTIVE_TASKS+=("$verifier")
-  ax_cmd apply -f "$verifier_yaml"
+  ax_cmd create -f "$verifier_yaml"
   ax_cmd resume task "$verifier"
 
   wait_file "$verifier" /workspace/.ax/task-done
