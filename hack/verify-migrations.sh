@@ -14,8 +14,9 @@
 # limitations under the License.
 
 # Checks the PostgreSQL migrations in internal/store/postgres/migrations: file
-# names and numbering, and the Goose features that migrations may not use. With
-# a base ref, also checks that nothing merged there was changed or deleted.
+# names and numbering, the Goose features that migrations may not use, and that
+# a destructive migration accounts for older releases. With a base ref, also
+# checks that nothing merged there was changed or deleted.
 #
 # Usage: hack/verify-migrations.sh [base-ref]
 
@@ -35,6 +36,9 @@ fail() {
   echo "$1" >&2
   exit 1
 }
+
+# Statements that can break a release that does not know about them.
+DESTRUCTIVE='(^|[^a-z_])(DROP|RENAME|TRUNCATE|DELETE[[:space:]]+FROM|SET[[:space:]]+NOT[[:space:]]+NULL|CREATE[[:space:]]+UNIQUE|ADD[[:space:]]+(CONSTRAINT|CHECK|UNIQUE|PRIMARY|FOREIGN)|ALTER[[:space:]]+(COLUMN[[:space:]]+)?[a-z_"]+[[:space:]]+(SET[[:space:]]+DATA[[:space:]]+)?TYPE)([^a-z_]|$)'
 
 shopt -s nullglob
 migrations=("${DIR}"/*.sql)
@@ -58,6 +62,20 @@ for migration in "${migrations[@]}"; do
   # The ledger says what exists. A guard would hide a schema that does not match it.
   ! grep -Eiq -- 'IF[[:space:]]+(NOT[[:space:]]+)?EXISTS|OR[[:space:]]+REPLACE' "${migration}" ||
     fail "${name}: must not use IF EXISTS, IF NOT EXISTS or OR REPLACE."
+  # A change that can break the previous release must say what it does to the
+  # minimum binary version. The pattern catches the common cases and the
+  # rollback test is the backstop. See docs/schema-migrations.md.
+  sql="$(grep -Ev '^[[:space:]]*--' "${migration}" || true)"
+  floor="$(grep -Eio 'UPDATE[[:space:]]+schema_compat[[:space:]]+SET[[:space:]]+min_binary_version[[:space:]]*=[[:space:]]*[0-9]+' <<< "${sql}" |
+    grep -Eo '[0-9]+$' | tail -1 || true)"
+  if [[ -n "${floor}" ]] && (( 10#${floor} >= version )); then
+    fail "${name}: min_binary_version must stay below ${version}, or the previous release cannot start."
+  fi
+  if grep -Eiq "${DESTRUCTIVE}" <<< "${sql}" ||
+    grep -Ei 'ADD[[:space:]]+COLUMN' <<< "${sql}" | grep -Ei 'NOT[[:space:]]+NULL' | grep -Eivq 'DEFAULT'; then
+    [[ -n "${floor}" ]] || grep -Eq '^-- schema_compat: unchanged' "${migration}" ||
+      fail "${name}: drops, renames or tightens something. Set min_binary_version, or add a '-- schema_compat: unchanged' comment that says why older releases still work."
+  fi
   expected=$((expected + 1))
 done
 

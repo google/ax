@@ -30,6 +30,7 @@ import (
 	"github.com/google/ax/pkg/apis/v1alpha1"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 // emptySchema creates an empty PostgreSQL schema and returns a URL whose
@@ -245,17 +246,27 @@ func TestMigrationsResumeAfterFailure(t *testing.T) {
 	connURL := emptySchema(t, "ax_migrations_failure")
 	ctx := t.Context()
 	pool := openPool(t, connURL)
-	initial, err := fs.ReadFile(migrationFiles, "migrations/"+initialMigrationFile)
+	migrations, err := fs.Sub(migrationFiles, "migrations")
 	if err != nil {
 		t.Fatal(err)
 	}
-	const next = initialMigrationVersion + 1
-	files := fstest.MapFS{
-		initialMigrationFile:             {Data: initial},
-		fmt.Sprintf("%06d_ok.sql", next): {Data: []byte("-- +goose Up\nCREATE TABLE resume_ok (id integer);\n")},
-		fmt.Sprintf("%06d_bad.sql", next+1): {Data: []byte(
-			"-- +goose Up\nCREATE TABLE resume_partial (id integer);\nSELECT * FROM no_such_table;\n")},
+	files := fstest.MapFS{}
+	names, err := fs.Glob(migrations, "*.sql")
+	if err != nil {
+		t.Fatal(err)
 	}
+	for _, name := range names {
+		data, err := fs.ReadFile(migrations, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name] = &fstest.MapFile{Data: data}
+	}
+	next := latestMigrationVersion(t) + 1
+	bad := fmt.Sprintf("%06d_bad.sql", next+1)
+	files[fmt.Sprintf("%06d_ok.sql", next)] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE resume_ok (id integer);\n")}
+	files[bad] = &fstest.MapFile{Data: []byte(
+		"-- +goose Up\nCREATE TABLE resume_partial (id integer);\nSELECT * FROM no_such_table;\n")}
 
 	err = applyMigrationsFrom(ctx, pool, files)
 	if err == nil {
@@ -264,7 +275,7 @@ func TestMigrationsResumeAfterFailure(t *testing.T) {
 	if want := fmt.Sprintf("now at %d of %d", next, next+1); !strings.Contains(err.Error(), want) {
 		t.Errorf("error = %v, want it to contain %q", err, want)
 	}
-	if got, want := appliedMigrationVersions(t, pool), []int64{0, 1, next}; !slices.Equal(got, want) {
+	if got, want := appliedMigrationVersions(t, pool), append(wantAppliedVersions(t), next); !slices.Equal(got, want) {
 		t.Errorf("applied versions after the failure = %v, want %v", got, want)
 	}
 	var partial bool
@@ -275,11 +286,11 @@ func TestMigrationsResumeAfterFailure(t *testing.T) {
 		t.Error("the failed migration left a table behind")
 	}
 
-	files[fmt.Sprintf("%06d_bad.sql", next+1)].Data = []byte("-- +goose Up\nCREATE TABLE resume_partial (id integer);\n")
+	files[bad].Data = []byte("-- +goose Up\nCREATE TABLE resume_partial (id integer);\n")
 	if err := applyMigrationsFrom(ctx, pool, files); err != nil {
 		t.Fatalf("applyMigrationsFrom after the fix: %v", err)
 	}
-	if got, want := appliedMigrationVersions(t, pool), []int64{0, 1, next, next + 1}; !slices.Equal(got, want) {
+	if got, want := appliedMigrationVersions(t, pool), append(wantAppliedVersions(t), next, next+1); !slices.Equal(got, want) {
 		t.Errorf("applied versions after the fix = %v, want %v", got, want)
 	}
 }
@@ -320,6 +331,120 @@ func TestMigrationsEmptyDatabaseWithoutTemporaryPrivilege(t *testing.T) {
 	defer func() { _ = s.Close() }()
 	if err := s.SaveTask(ctx, &v1alpha1.Task{Metadata: &v1alpha1.ObjectMeta{Name: "no-temp"}}); err != nil {
 		t.Errorf("SaveTask: %v", err)
+	}
+}
+
+func TestSchemaCompat(t *testing.T) {
+	latest := latestMigrationVersion(t)
+	for _, tc := range []struct {
+		name string
+		// set is what a migration of some release left in schema_compat.
+		set     string
+		args    []any
+		wantErr string
+	}{
+		{name: "one release behind the binary", set: `UPDATE schema_compat SET min_binary_version = $1`, args: []any{latest - 1}},
+		{name: "the binary's own version", set: `UPDATE schema_compat SET min_binary_version = $1`, args: []any{latest}},
+		// What a newer release does when it drops something this binary uses.
+		{
+			name: "newer than the binary", set: `UPDATE schema_compat SET min_binary_version = $1`, args: []any{latest + 1},
+			wantErr: fmt.Sprintf("needs an ax-server with migration %d or newer, and this one has up to %d", latest+1, latest),
+		},
+		{name: "no row", set: `DELETE FROM schema_compat`, wantErr: "schema_compat has no row"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			connURL := emptySchema(t, "ax_migrations_compat")
+			ctx := t.Context()
+			s, err := Open(ctx, connURL, Options{})
+			if err != nil {
+				t.Fatalf("Open: %v", err)
+			}
+			if _, err := s.pool.Exec(ctx, tc.set, tc.args...); err != nil {
+				t.Fatalf("changing schema_compat: %v", err)
+			}
+			_ = s.Close()
+
+			s, err = Open(ctx, connURL, Options{})
+			if err == nil {
+				_ = s.Close()
+			}
+			switch {
+			case tc.wantErr == "" && err != nil:
+				t.Fatalf("Open: %v", err)
+			case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)):
+				t.Fatalf("Open error = %v, want it to contain %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+// A database at each earlier version, holding data, upgrades to the latest.
+func TestMigrationsUpgradeFromEachVersion(t *testing.T) {
+	migrations, err := fs.Sub(migrationFiles, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for from := int64(1); from < latestMigrationVersion(t); from++ {
+		t.Run(fmt.Sprintf("from %d", from), func(t *testing.T) {
+			connURL := emptySchema(t, fmt.Sprintf("ax_migrations_upgrade_%d", from))
+			ctx := t.Context()
+			pool := openPool(t, connURL)
+
+			provider, err := newMigrationProvider(ctx, stdlib.OpenDBFromPool(pool), migrations)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.UpTo(ctx, from); err != nil {
+				t.Fatalf("migrating to version %d: %v", from, err)
+			}
+			if err := provider.Close(); err != nil {
+				t.Fatal(err)
+			}
+			// One row in every table of the initial migration.
+			if _, err := pool.Exec(ctx, `
+				INSERT INTO tasks (atespace, name, data, saved_at)
+				VALUES ('default', 'before-upgrade', '{"metadata": {"name": "before-upgrade"}}', now());
+				INSERT INTO workspaces (atespace, name, data, saved_at) VALUES ('default', 'w', '{"metadata": {"name": "w"}}', now());
+				INSERT INTO gateways (atespace, name, data, saved_at) VALUES ('default', 'g', '{"metadata": {"name": "g"}}', now());
+				INSERT INTO models (atespace, name, data, saved_at) VALUES ('default', 'm', '{"metadata": {"name": "m"}}', now());
+				INSERT INTO sessions (atespace, id, version, last_seq, data, saved_at)
+				VALUES ('default', 's', 1, 1, '{"id": "s", "atespace": "default"}', now());
+				INSERT INTO session_events (atespace, session_id, seq, data) VALUES ('default', 's', 1, '{"seq": "1"}');
+				INSERT INTO locks (key, token, mode, expires_at) VALUES ('k', 'held', 'X', now() + interval '1 hour')`); err != nil {
+				t.Fatalf("filling tables at version %d: %v", from, err)
+			}
+
+			s, err := Open(ctx, connURL, Options{})
+			if err != nil {
+				t.Fatalf("Open: %v", err)
+			}
+			defer func() { _ = s.Close() }()
+			if got, want := appliedMigrationVersions(t, pool), wantAppliedVersions(t); !slices.Equal(got, want) {
+				t.Errorf("applied versions = %v, want %v", got, want)
+			}
+			if _, err := s.GetTask(ctx, "default", "before-upgrade"); err != nil {
+				t.Errorf("GetTask saved before the upgrade: %v", err)
+			}
+			if _, err := s.GetWorkspace(ctx, "default", "w"); err != nil {
+				t.Errorf("GetWorkspace: %v", err)
+			}
+			if _, err := s.GetGateway(ctx, "default", "g"); err != nil {
+				t.Errorf("GetGateway: %v", err)
+			}
+			if _, err := s.GetModel(ctx, "default", "m"); err != nil {
+				t.Errorf("GetModel: %v", err)
+			}
+			if _, err := s.GetSession(ctx, "default", "s"); err != nil {
+				t.Errorf("GetSession: %v", err)
+			}
+			if events, err := s.ListSessionEvents(ctx, "default", "s", 0); err != nil || len(events) != 1 {
+				t.Errorf("ListSessionEvents = %d events, %v, want 1", len(events), err)
+			}
+			var held int
+			if err := pool.QueryRow(ctx, `SELECT count(*) FROM locks WHERE key = 'k'`).Scan(&held); err != nil || held != 1 {
+				t.Errorf("locks held before the upgrade = %d, %v, want 1", held, err)
+			}
+		})
 	}
 }
 

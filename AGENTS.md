@@ -54,7 +54,8 @@ Opt-in tiers (`docs/development.md`, `test/e2e/README.md`):
   in `internal/apivalidation`, and get documented in `docs/manifests.md`.
 - **Postgres schema.** Change it with a new `NNNNNN_name.sql` file in
   `internal/store/postgres/migrations`. Never edit a merged migration or
-  `legacy_schema.sql`. `hack/verify-migrations.sh origin/main` checks this.
+  `legacy_schema.sql`. The previous release must keep working on the new
+  schema: read `docs/schema-migrations.md` first.
 - **Substrate.** Only `internal/substrate/client.go` constructs a Control API
   client; add new calls there. Unit tests use the in-process fakes
   (`mockControlServer` in `internal/controller/task_test.go`,

@@ -132,6 +132,45 @@ echo '-- edited' >> internal/store/postgres/legacy_schema.sql
 commit
 expect fail "legacy schema changed"
 
+# A statement that can break the previous release needs a word on schema_compat.
+for statement in \
+  'ALTER TABLE tasks DROP COLUMN name;' \
+  'ALTER TABLE tasks RENAME COLUMN name TO title;' \
+  'ALTER TABLE tasks ALTER COLUMN name SET NOT NULL;' \
+  'ALTER TABLE tasks ALTER COLUMN name TYPE varchar(10);' \
+  'ALTER TABLE tasks ADD COLUMN owner text NOT NULL;' \
+  'ALTER TABLE tasks ADD CONSTRAINT short CHECK (length(name) < 10);' \
+  'CREATE UNIQUE INDEX tasks_name ON tasks (name);' \
+  'TRUNCATE tasks;' \
+  'DELETE FROM tasks;' \
+  'DROP INDEX tasks_idx;'; do
+  new_repo
+  migration 000002_destructive.sql "${statement}"
+  expect fail "destructive '${statement}'"
+
+  new_repo
+  migration 000002_destructive.sql "${statement}\nUPDATE schema_compat SET min_binary_version = 1;"
+  expect pass "destructive with min_binary_version '${statement}'"
+
+  new_repo
+  migration 000002_destructive.sql "-- schema_compat: unchanged, no release uses it.\n${statement}"
+  expect pass "destructive with unchanged marker '${statement}'"
+done
+
+for statement in \
+  'ALTER TABLE tasks ADD COLUMN type text;' \
+  "ALTER TABLE tasks ADD COLUMN owner text NOT NULL DEFAULT '';" \
+  'CREATE TABLE prototypes (id int NOT NULL, name text UNIQUE);' \
+  'CREATE INDEX tasks_name ON tasks (name);'; do
+  new_repo
+  migration 000002_additive.sql "${statement}"
+  expect pass "additive '${statement}'"
+done
+
+new_repo
+migration 000002_floor.sql 'UPDATE schema_compat SET min_binary_version = 2;'
+expect fail "min_binary_version at the migration's own version"
+
 if (( failures > 0 )); then
   echo "${failures} verify-migrations test(s) failed"
   exit 1
