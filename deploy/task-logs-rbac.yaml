@@ -12,8 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Optional. Apply this only where ax-server streams task logs, once for each
-# namespace that holds a worker pool:
+# Optional. Apply this only where ax-server runs with --enable-task-logs, once
+# for each namespace that holds a worker pool:
 #
 #   kubectl apply -n <worker-pool-namespace> -f deploy/task-logs-rbac.yaml
 #

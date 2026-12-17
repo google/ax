@@ -29,7 +29,9 @@ are done:
   Until then `ax-server` reads the Kubernetes log of the worker pod, which
   holds the output of each actor on that worker.
 
-Before you enable it, restrict the API to trusted clients.
+Before you enable it with `--enable-task-logs`, restrict the API to trusted
+clients. `--max-task-log-streams` bounds how many streams one `ax-server`
+serves, because any client can open one.
 
 Task output is untrusted and is forwarded without secret redaction. A
 credential that a task prints appears in its output, in the worker's log, and
@@ -50,4 +52,4 @@ The RoleBinding's subject names the namespace where `ax-server` runs,
 `ax-system` by default; change it if yours differs. Kubernetes cannot limit
 this permission to one actor, so `ax-server` can read the log of each
 container in that namespace. Grant it only in namespaces whose worker logs
-this deployment may read.
+this deployment may read, and list them in `--task-logs-namespaces`.

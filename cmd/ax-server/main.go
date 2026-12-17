@@ -78,6 +78,7 @@ func main() {
 		routerURL            string
 		runnerVolumeImage    string
 		uniharnessImage      string
+		taskLogs             taskLogFlags
 	)
 
 	flag.StringVar(&listenAddr, "addr", ":8080", "HTTP listen address")
@@ -92,6 +93,7 @@ func main() {
 	flag.StringVar(&routerURL, "router-url", "https://atenet-router.ate-system.svc.cluster.local:443", "Agent Substrate router (atenet-router) base URL, no trailing slash")
 	flag.StringVar(&runnerVolumeImage, "runner-volume-image", "", "Digest-pinned runner volume image (Dockerfile.runner-volume) to mount read-only into task containers and run the runner from (env: AX_RUNNER_VOLUME_IMAGE)")
 	flag.StringVar(&uniharnessImage, "uniharness-image", "", "Digest-pinned uniharness image (Dockerfile.uniharness) to run AgentService sessions in Tasks (env: AX_UNIHARNESS_IMAGE)")
+	taskLogs.register(flag.CommandLine)
 	flag.Parse()
 
 	if envAddr := os.Getenv("ADDR"); envAddr != "" {
@@ -188,9 +190,16 @@ func main() {
 		RunnerImage: runnerVolumeImage,
 	})
 	manager.WorkspaceManager = workspaces
+	taskLogSource, err := taskLogs.source()
+	if err != nil {
+		slog.Error("initializing task logs", "error", err)
+		os.Exit(1)
+	}
 	srv := server.NewServer(backend, manager, server.Options{
-		Locker:           backend,
-		WorkspaceManager: workspaces,
+		Locker:            backend,
+		WorkspaceManager:  workspaces,
+		TaskLogs:          taskLogSource,
+		MaxTaskLogStreams: taskLogs.maxStreams,
 	})
 	agents := defaultagent.NewUniharnessServer(backend, srv, defaultagent.UniharnessOptions{
 		Locker:    backend,
