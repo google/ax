@@ -63,7 +63,13 @@ var (
 	_ lock.Locker = (*Store)(nil)
 )
 
-// Open connects to the database at connURL and creates any missing tables.
+// ErrMigrationTimeout reports that the context ended while Open was applying
+// schema migrations, or waiting for another replica that was applying them.
+var ErrMigrationTimeout = errors.New("postgres schema migrations did not finish in time")
+
+// Open connects to the database at connURL and applies the schema migrations
+// it does not have yet. If ctx ends during the migrations, the error is
+// ErrMigrationTimeout and Migrate can apply them without that limit.
 func Open(ctx context.Context, connURL string, opts Options) (*Store, error) {
 	if opts.LockTTL <= 0 {
 		opts.LockTTL = 30 * time.Second
@@ -72,6 +78,33 @@ func Open(ctx context.Context, connURL string, opts Options) (*Store, error) {
 		opts.LockRetryInterval = time.Second
 	}
 
+	pool, err := connect(ctx, connURL)
+	if err != nil {
+		return nil, err
+	}
+	if err := applyMigrations(ctx, pool); err != nil {
+		pool.Close()
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, fmt.Errorf("%w: %w", ErrMigrationTimeout, err)
+		}
+		return nil, err
+	}
+	return &Store{pool: pool, opts: opts}, nil
+}
+
+// Migrate applies the schema migrations that the database at connURL does not
+// have yet, as Open does, and returns. It is for running them apart from a
+// server start, with a context that allows more time.
+func Migrate(ctx context.Context, connURL string) error {
+	pool, err := connect(ctx, connURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	return applyMigrations(ctx, pool)
+}
+
+func connect(ctx context.Context, connURL string) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(connURL)
 	if err != nil {
 		return nil, fmt.Errorf("parsing postgres URL: %w", err)
@@ -84,11 +117,7 @@ func Open(ctx context.Context, connURL string, opts Options) (*Store, error) {
 		pool.Close()
 		return nil, fmt.Errorf("connecting to postgres: %w", err)
 	}
-	if err := createSchema(ctx, pool); err != nil {
-		pool.Close()
-		return nil, err
-	}
-	return &Store{pool: pool, opts: opts}, nil
+	return pool, nil
 }
 
 // Close closes all connections.
