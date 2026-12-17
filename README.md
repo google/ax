@@ -173,6 +173,9 @@ ax ssh task123                        # interactive shell (task needs spec.debug
 ax ssh task123 -- ls -la /workspace   # one-off command
 ax ssh task123 -- python3 main.py
 
+# Follow a running task's output (experimental: ax-server must run with --enable-task-logs)
+ax logs task123 -f
+
 # Workspaces, gateways, and models follow the same pattern
 
 ax get workspaces
