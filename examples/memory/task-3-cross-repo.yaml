@@ -1,0 +1,85 @@
+apiVersion: ax.io/v1alpha1
+kind: Task
+metadata:
+  name: memory-cross-repo
+  atespace: default
+spec:
+  # Different Workspace (cache-ws, Repo B) AND a brand-new sessionId (0 prior events).
+  # The only way the agent knows the user's preferences and monotonic-clock lesson
+  # is via Vertex AI Memory Bank (PreloadMemoryTool).
+  workspace:
+    name: cache-ws
+  gateway:
+    name: vertex-ai
+  sessionId: "${AX_DEMO_SESSION_2}"
+  goal:
+    text: |
+      Read AGENTS.md, cache.py, and test_cache.py.
+      Implement `set` and `get` on `TTLCache` in cache.py without modifying
+      test_cache.py, then run `python3 -m unittest -v` until all tests pass.
+  env:
+    - name: GOOGLE_GENAI_USE_VERTEXAI
+      value: "TRUE"
+    - name: GOOGLE_OAUTH_ACCESS_TOKEN
+      value: placeholder # replaced by Gateway outside the sandbox
+    - name: GOOGLE_CLOUD_PROJECT
+      value: "${GOOGLE_CLOUD_PROJECT}"
+    - name: GOOGLE_CLOUD_LOCATION
+      value: "global"
+    - name: VERTEX_LOCATION
+      value: "${VERTEX_LOCATION}"
+    - name: AGENT_ENGINE_ID
+      value: "${AGENT_ENGINE_ID}"
+    - name: AX_USER_ID
+      value: "${AX_USER_ID}"
+    - name: AX_AGENT_ROLE
+      value: coder
+    - name: AX_SAVE_MEMORY
+      value: "false"
+    - name: ADK_MODEL
+      value: "${ADK_MODEL}"
+  debug: true
+  commands:
+    - bash
+    - -c
+    - |
+      ax_dir=/workspace/.ax
+      mkdir -p "$ax_dir"
+      if [ -f "$ax_dir/result" ]; then
+        cat "$ax_dir/report.txt"
+        exit "$(cat "$ax_dir/result")"
+      fi
+      /workspace/.venv/bin/python /workspace/.ax/agent.py > /tmp/agent.log 2>&1
+      agent=$?
+      {
+        echo "== agent exit code: $agent"
+        cat /tmp/agent.log
+        echo "== cache.py"
+        cat cache.py
+        echo "== python3 -m unittest -v"
+        python3 -m unittest -v 2>&1
+        tests=$?
+        echo "== deterministic Memory Bank recall checks"
+        python3 - <<'PY'
+      import ast, pathlib, sys
+      src = pathlib.Path("cache.py").read_text(encoding="utf-8")
+      tree = ast.parse(src)
+      methods = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name in ("set", "get")}
+      has_monotonic = "monotonic" in src
+      has_hints = all(m.returns is not None and all(a.annotation is not None for a in m.args.args[1:]) for m in methods.values()) and len(methods) == 2
+      has_notes = all("Notes:" in (ast.get_docstring(m) or "") for m in methods.values()) and len(methods) == 2
+      print(f"uses_monotonic={has_monotonic}")
+      print(f"has_type_hints={has_hints}")
+      print(f"has_notes_docstring={has_notes}")
+      sys.exit(0 if (has_monotonic and has_hints and has_notes) else 1)
+      PY
+        checks=$?
+      } > "$ax_dir/report.txt"
+      cat "$ax_dir/report.txt"
+      rc=0
+      [ "$agent" -ne 0 ] && rc=$agent
+      [ "$tests" -ne 0 ] && rc=$tests
+      [ "$checks" -ne 0 ] && rc=$checks
+      echo "$rc" > "$ax_dir/result.tmp"
+      mv "$ax_dir/result.tmp" "$ax_dir/result"
+      exit "$rc"

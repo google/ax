@@ -1,0 +1,74 @@
+apiVersion: ax.io/v1alpha1
+kind: Task
+metadata:
+  name: memory-turn-1
+  atespace: default
+spec:
+  # Inherits spec.profile (1 CPU / 2Gi) from ratelimit-ws and starts warm from its snapshot.
+  workspace:
+    name: ratelimit-ws
+  gateway:
+    name: vertex-ai
+  sessionId: "${AX_DEMO_SESSION_1}"
+  goal:
+    text: |
+      Read AGENTS.md, MEMORY.md, ratelimit.py, and test_ratelimit.py.
+      Fix the failing test in ratelimit.py without modifying test_ratelimit.py,
+      and run `python3 -m unittest -v` to confirm all tests pass.
+
+      Personal coding preferences to remember for all my future projects:
+      1. Every function or method you add or modify must include Python type hints
+         for all parameters and the return type.
+      2. Every function or method you add or modify must include a `Notes:` section
+         in its docstring documenting edge cases.
+      3. Always use `time.monotonic()` (never `time.time()`) for elapsed-time or
+         TTL/window calculations so clock rollbacks never break logic.
+
+      After tests pass, summarize the root cause, the fix, and the lesson learned.
+  env:
+    - name: GOOGLE_GENAI_USE_VERTEXAI
+      value: "TRUE"
+    - name: GOOGLE_OAUTH_ACCESS_TOKEN
+      value: placeholder # replaced by Gateway outside the sandbox
+    - name: GOOGLE_CLOUD_PROJECT
+      value: "${GOOGLE_CLOUD_PROJECT}"
+    - name: GOOGLE_CLOUD_LOCATION
+      value: "global"
+    - name: VERTEX_LOCATION
+      value: "${VERTEX_LOCATION}"
+    - name: AGENT_ENGINE_ID
+      value: "${AGENT_ENGINE_ID}"
+    - name: AX_USER_ID
+      value: "${AX_USER_ID}"
+    - name: AX_AGENT_ROLE
+      value: coder
+    - name: ADK_MODEL
+      value: "${ADK_MODEL}"
+  debug: true # local development only: lets `ax ssh` read /workspace/.ax/report.txt
+  commands:
+    - bash
+    - -c
+    - |
+      ax_dir=/workspace/.ax
+      mkdir -p "$ax_dir"
+      if [ -f "$ax_dir/result" ]; then
+        cat "$ax_dir/report.txt"
+        exit "$(cat "$ax_dir/result")"
+      fi
+      /workspace/.venv/bin/python /workspace/.ax/agent.py > /tmp/agent.log 2>&1
+      agent=$?
+      {
+        echo "== agent exit code: $agent"
+        cat /tmp/agent.log
+        echo "== git diff --stat start"
+        git diff --stat start
+        echo "== python3 -m unittest -v"
+        python3 -m unittest -v 2>&1
+        tests=$?
+      } > "$ax_dir/report.txt"
+      cat "$ax_dir/report.txt"
+      rc=$tests
+      [ "$agent" -ne 0 ] && rc=$agent
+      echo "$rc" > "$ax_dir/result.tmp"
+      mv "$ax_dir/result.tmp" "$ax_dir/result"
+      exit "$rc"

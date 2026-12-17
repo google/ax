@@ -1,0 +1,33 @@
+# Setup-only egress Gateway used once during Workspace pre-warming to install
+# google-adk[gcp] from PyPI. Tasks do NOT inherit this Gateway.
+apiVersion: ax.io/v1alpha1
+kind: Gateway
+metadata:
+  name: pypi-setup
+  atespace: default
+spec:
+  egress:
+    - https:
+        hostnames:
+          - "pypi.org"
+          - "files.pythonhosted.org"
+---
+# Runtime egress Gateway for Tasks. Allows only Vertex AI endpoints and injects
+# the real GCP OAuth token from Secret default/gcp-token outside the sandbox.
+# If your Agent Engine is not in us-central1, replace us-central1 below.
+apiVersion: ax.io/v1alpha1
+kind: Gateway
+metadata:
+  name: vertex-ai
+  atespace: default
+spec:
+  egress:
+    - https:
+        hostnames:
+          - "aiplatform.googleapis.com"
+          - "us-central1-aiplatform.googleapis.com"
+        effects:
+          replaceHeaders:
+            - header: Authorization
+              prefix: "Bearer "
+              credentialUri: "ate-secret://k8s.io/default/default/gcp-token/token"

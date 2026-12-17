@@ -1,0 +1,73 @@
+apiVersion: ax.io/v1alpha1
+kind: Task
+metadata:
+  name: memory-turn-2
+  atespace: default
+spec:
+  # Inherits spec.profile from ratelimit-ws (starts warm). On a remote GKE cluster,
+  # you can add a larger spec.profile (e.g. cpu: "4", memory: "8Gi") for heavy checks.
+  workspace:
+    name: ratelimit-ws
+  gateway:
+    name: vertex-ai
+  # Reuses Turn 1's sessionId to continue the exact Vertex AI Session from a
+  # fresh Workspace snapshot (on the same cluster or a remote GKE cluster).
+  sessionId: "${AX_DEMO_SESSION_1}"
+  goal:
+    text: |
+      You are taking over this session as a code reviewer in a fresh sandbox.
+      Based on the prior conversation in this Vertex AI Session:
+      1. Summarize the exact bug the coding agent diagnosed in ratelimit.py and
+         the fix it applied (include why wall-clock time failed).
+      2. Run a quick Python one-liner via run_shell_command to measure how many
+         `SlidingWindowRateLimiter.allow()` calls per second this sandbox achieves
+         across 4 threads (10,000 total calls).
+      3. List two remaining edge cases or follow-ups for a PR review comment.
+  env:
+    - name: GOOGLE_GENAI_USE_VERTEXAI
+      value: "TRUE"
+    - name: GOOGLE_OAUTH_ACCESS_TOKEN
+      value: placeholder # replaced by Gateway outside the sandbox
+    - name: GOOGLE_CLOUD_PROJECT
+      value: "${GOOGLE_CLOUD_PROJECT}"
+    - name: GOOGLE_CLOUD_LOCATION
+      value: "global"
+    - name: VERTEX_LOCATION
+      value: "${VERTEX_LOCATION}"
+    - name: AGENT_ENGINE_ID
+      value: "${AGENT_ENGINE_ID}"
+    - name: AX_USER_ID
+      value: "${AX_USER_ID}"
+    - name: AX_AGENT_ROLE
+      value: reviewer
+    - name: AX_SAVE_MEMORY
+      value: "false"
+    - name: ADK_MODEL
+      value: "${ADK_MODEL}"
+  debug: true
+  commands:
+    - bash
+    - -c
+    - |
+      ax_dir=/workspace/.ax
+      mkdir -p "$ax_dir"
+      if [ -f "$ax_dir/result" ]; then
+        cat "$ax_dir/report.txt"
+        exit "$(cat "$ax_dir/result")"
+      fi
+      /workspace/.venv/bin/python /workspace/.ax/agent.py > /tmp/agent.log 2>&1
+      agent=$?
+      {
+        echo "== agent exit code: $agent"
+        cat /tmp/agent.log
+        echo "== session continuity check"
+        grep -E "RESUMED Vertex AI Session|resumed=True" /tmp/agent.log && echo "PASS: resumed existing Vertex AI Session" || echo "FAIL: did not resume session"
+      } > "$ax_dir/report.txt"
+      cat "$ax_dir/report.txt"
+      if [ "$agent" -eq 0 ] && grep -q "resumed=True" /tmp/agent.log; then
+        echo 0 > "$ax_dir/result.tmp"
+      else
+        echo 1 > "$ax_dir/result.tmp"
+      fi
+      mv "$ax_dir/result.tmp" "$ax_dir/result"
+      exit "$(cat "$ax_dir/result")"

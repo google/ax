@@ -1,0 +1,227 @@
+apiVersion: ax.io/v1alpha1
+kind: Workspace
+metadata:
+  name: ratelimit-ws
+  atespace: default
+spec:
+  # Public Python 3.12 image (includes git and curl); no custom Docker build needed.
+  profile:
+    image: "python:3.12@sha256:b6c8b3cdda79aab46623f5a2c4a2262cc0f01d430dd5aab7f704c6f39d4bb1ba"
+    resources:
+      limits:
+        cpu: "1"
+        memory: "2Gi"
+  setup:
+    # Used only while pre-warming this Workspace snapshot; Tasks do not inherit it.
+    gateway:
+      name: pypi-setup
+    files:
+      - path: "ratelimit.py"
+        content: |
+          import threading
+          import time
+          from collections import defaultdict, deque
+
+
+          class SlidingWindowRateLimiter:
+              """Thread-safe sliding window rate limiter."""
+
+              def __init__(self, max_requests, window_seconds):
+                  self.max_requests = max_requests
+                  self.window_seconds = window_seconds
+                  self._events = defaultdict(deque)
+                  self._lock = threading.Lock()
+
+              def allow(self, key):
+                  # BUG: uses wall-clock time.time(), which breaks if the system clock
+                  # steps backwards (for example during an NTP adjustment).
+                  now = time.time()
+                  cutoff = now - self.window_seconds
+                  with self._lock:
+                      q = self._events[key]
+                      while q and q[0] <= cutoff:
+                          q.popleft()
+                      if len(q) >= self.max_requests:
+                          return False
+                      q.append(now)
+                      return True
+      - path: "test_ratelimit.py"
+        content: |
+          import unittest
+          from unittest import mock
+
+          from ratelimit import SlidingWindowRateLimiter
+
+
+          class RateLimiterTest(unittest.TestCase):
+
+              def test_enforces_limit_within_window(self):
+                  limiter = SlidingWindowRateLimiter(max_requests=2, window_seconds=10.0)
+                  self.assertTrue(limiter.allow("alice"))
+                  self.assertTrue(limiter.allow("alice"))
+                  self.assertFalse(limiter.allow("alice"))
+                  self.assertTrue(limiter.allow("bob"))
+
+              def test_survives_wall_clock_rollback(self):
+                  # Simulate an NTP wall-clock step backwards while monotonic time advances.
+                  limiter = SlidingWindowRateLimiter(max_requests=1, window_seconds=1.0)
+                  with mock.patch("time.time", side_effect=[1000.0, 900.0]), \
+                       mock.patch("time.monotonic", side_effect=[100.0, 102.0]):
+                      self.assertTrue(limiter.allow("alice"))
+                      # 2 seconds of real time elapsed, so the second request must be allowed.
+                      self.assertTrue(limiter.allow("alice"))
+
+
+          if __name__ == "__main__":
+              unittest.main()
+      - path: "AGENTS.md"
+        content: |
+          # Repository rules (Workspace file memory)
+
+          - Do not modify `test_ratelimit.py`. Fix `ratelimit.py` instead.
+          - Run tests with `python3 -m unittest -v`.
+          - Use only the Python standard library.
+      - path: "MEMORY.md"
+        content: |
+          # Project notes (Workspace file memory)
+
+          - This service runs on VMs with periodic NTP syncs; elapsed-time checks
+            must remain accurate across wall-clock adjustments.
+      - path: ".gitignore"
+        content: |
+          .ax/
+          .venv/
+          __pycache__/
+      - path: ".ax/agent.py"
+        content: |
+          #!/usr/bin/env python3
+          """Minimal Google ADK agent for AX Memory & Sessions reference example."""
+          import asyncio, datetime, os, subprocess, sys
+          from pathlib import Path
+          import google.auth
+          from google.oauth2.credentials import Credentials
+
+          _TOKEN = os.environ.get("GOOGLE_OAUTH_ACCESS_TOKEN", "placeholder")
+          _PROJECT = os.environ.get("GOOGLE_CLOUD_PROJECT", "")
+          if not _PROJECT or _PROJECT.startswith("<"):
+              sys.exit("ERROR: GOOGLE_CLOUD_PROJECT must be set.")
+          google.auth.default = lambda *a, **kw: (Credentials(token=_TOKEN), _PROJECT)
+
+          from google.adk.agents import Agent
+          from google.adk.memory import VertexAiMemoryBankService
+          from google.adk.runners import Runner
+          from google.adk.sessions import VertexAiSessionService
+          from google.adk.tools.preload_memory_tool import PreloadMemoryTool
+          from google.genai import types
+
+          WS = Path(os.environ.get("AX_WORKSPACE", os.getcwd())).resolve()
+          LOC = os.environ.get("VERTEX_LOCATION", "us-central1")
+          ENG = os.environ.get("AGENT_ENGINE_ID", "")
+          if not ENG or ENG.startswith("<"):
+              sys.exit("ERROR: AGENT_ENGINE_ID must be set.")
+          UID = os.environ.get("AX_USER_ID", "ax-memory-demo-user")
+          SID = os.environ.get("AX_SESSION_ID", "default-session")
+          ROLE = os.environ.get("AX_AGENT_ROLE", "coder").strip().lower()
+          MODEL = os.environ.get("ADK_MODEL", "gemini-3-flash-preview")
+          SAVE = os.environ.get("AX_SAVE_MEMORY", "true").lower() in ("1", "true", "yes")
+          CALLS = 0
+
+          def log(msg: str) -> None:
+              ts = datetime.datetime.now(datetime.timezone.utc).strftime("%H:%M:%S")
+              print(f"[{ts}] [role={ROLE}] [session={SID}] {msg}", flush=True)
+
+          def _safe(rel: str) -> Path:
+              p = (WS / rel).resolve()
+              if p != WS and WS not in p.parents:
+                  raise ValueError(f"path escapes workspace: {rel}")
+              return p
+
+          def list_workspace_files() -> str:
+              """List project files in the workspace."""
+              global CALLS; CALLS += 1
+              skip = {".git", ".ax", ".venv", "__pycache__"}
+              out = [str(p.relative_to(WS)) for p in sorted(WS.rglob("*")) if p.is_file() and not (skip & set(p.relative_to(WS).parts))]
+              return "\n".join(out) or "(empty)"
+
+          def read_workspace_file(rel_path: str) -> str:
+              """Read a UTF-8 file relative to the workspace root."""
+              global CALLS; CALLS += 1
+              p = _safe(rel_path)
+              return p.read_text(encoding="utf-8") if p.exists() else f"ERROR: {rel_path} not found"
+
+          def write_workspace_file(rel_path: str, content: str) -> str:
+              """Write UTF-8 text to a file relative to the workspace root."""
+              global CALLS; CALLS += 1
+              p = _safe(rel_path)
+              p.parent.mkdir(parents=True, exist_ok=True)
+              p.write_text(content, encoding="utf-8")
+              log(f"wrote {rel_path} ({len(content)} bytes)")
+              return f"Wrote {rel_path}"
+
+          def run_shell_command(command: str) -> str:
+              """Run a shell command in the workspace root."""
+              global CALLS; CALLS += 1
+              log(f"running: {command}")
+              r = subprocess.run(command, shell=True, cwd=str(WS), capture_output=True, text=True, timeout=60)
+              return f"exit_code={r.returncode}\n{(r.stdout + chr(10) + r.stderr).strip()}"
+
+          async def main() -> None:
+              gf = os.environ.get("AX_GOAL_FILE", "")
+              goal = Path(gf).read_text(encoding="utf-8").strip() if gf and Path(gf).exists() else os.environ.get("AX_GOAL", "").strip()
+              if not goal:
+                  sys.exit("ERROR: No goal found in AX_GOAL_FILE or AX_GOAL.")
+              log(f"starting (project={_PROJECT}, engine={ENG}, user={UID}, model={MODEL})")
+              ssvc = VertexAiSessionService(project=_PROJECT, location=LOC, agent_engine_id=ENG)
+              msvc = VertexAiMemoryBankService(project=_PROJECT, location=LOC, agent_engine_id=ENG)
+
+              session, resumed = None, False
+              for item in (await ssvc.list_sessions(app_name=ENG, user_id=UID)).sessions or []:
+                  full = await ssvc.get_session(app_name=ENG, user_id=UID, session_id=item.id)
+                  if full and (full.state or {}).get("ax_session_id") == SID:
+                      session, resumed = full, True
+                      break
+              if session is None:
+                  session = await ssvc.create_session(app_name=ENG, user_id=UID, state={"ax_session_id": SID})
+              prior = len(session.events or [])
+              log(f"{'RESUMED' if resumed else 'CREATED'} Vertex AI Session {session.id} (prior_events={prior})")
+
+              try:
+                  mems = (await msvc.search_memory(app_name=ENG, user_id=UID, query=goal)).memories or []
+                  log(f"Memory Bank recall before turn: {len(mems)} item(s)")
+                  for i, m in enumerate(mems[:5], 1):
+                      txt = " ".join(p.text for p in (getattr(getattr(m, "content", None), "parts", None) or []) if getattr(p, "text", None)).strip()
+                      if txt:
+                          log(f"  memory[{i}]: {txt[:180]}")
+              except Exception as err:
+                  log(f"Memory Bank pre-turn query warning: {err}")
+
+              tools = [PreloadMemoryTool(), list_workspace_files, read_workspace_file, run_shell_command]
+              if ROLE == "reviewer":
+                  instr = "You are a senior code reviewer taking over an existing session in a fresh AX sandbox. Use session history and preloaded memories to summarize the fix, run verification/benchmarks, and give a concise PR review."
+              else:
+                  instr = "You are a software engineering agent in an AX sandbox. Read workspace files (including AGENTS.md and MEMORY.md), follow all preloaded Memory Bank preferences and lessons, edit code, and run tests until they pass."
+                  tools.append(write_workspace_file)
+
+              runner = Runner(app_name=ENG, agent=Agent(name="ax_memory_agent", model=MODEL, instruction=instr, tools=tools), session_service=ssvc, memory_service=msvc)
+              replies = []
+              async for ev in runner.run_async(user_id=UID, session_id=session.id, new_message=types.Content(role="user", parts=[types.Part.from_text(text=goal)])):
+                  if ev.is_final_response() and ev.content and ev.content.parts:
+                      replies.extend(p.text.strip() for p in ev.content.parts if p.text)
+              log(f"turn complete (tool_calls={CALLS})")
+
+              if SAVE:
+                  upd = await ssvc.get_session(app_name=ENG, user_id=UID, session_id=session.id)
+                  await msvc.add_events_to_memory(app_name=ENG, user_id=UID, events=upd.events, custom_metadata={"wait_for_completion": True})
+                  log(f"consolidated session {session.id} ({len(upd.events)} events) into Memory Bank")
+
+              print("\n=== AGENT RESPONSE ===\n" + "\n".join(replies).strip())
+              print(f"=== METRICS: vertex_session={session.id} resumed={resumed} prior_events={prior} tool_calls={CALLS} ===")
+
+          if __name__ == "__main__":
+              asyncio.run(main())
+    commands:
+      - "python3 -m venv /workspace/.venv && /workspace/.venv/bin/pip install --no-cache-dir -q 'google-adk[gcp]'"
+      - "git init -q -b main"
+      - "git add -A"
+      - "git -c user.name=ax -c user.email=ax@example.com commit -q -m 'Starting point'"
+      - "git tag start"

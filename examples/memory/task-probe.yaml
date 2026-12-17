@@ -1,0 +1,50 @@
+apiVersion: ax.io/v1alpha1
+kind: Task
+metadata:
+  name: memory-probe
+  atespace: default
+spec:
+  # Inherits spec.profile from ratelimit-ws and starts warm from its snapshot.
+  workspace:
+    name: ratelimit-ws
+  gateway:
+    name: vertex-ai
+  env:
+    - name: GOOGLE_OAUTH_ACCESS_TOKEN
+      value: placeholder
+    - name: GOOGLE_CLOUD_PROJECT
+      value: "${GOOGLE_CLOUD_PROJECT}"
+    - name: VERTEX_LOCATION
+      value: "${VERTEX_LOCATION}"
+    - name: AGENT_ENGINE_ID
+      value: "${AGENT_ENGINE_ID}"
+  debug: true # local development only: lets `ax ssh` read the output
+  commands:
+    - bash
+    - -c
+    - |
+      ax_dir=/workspace/.ax
+      mkdir -p "$ax_dir"
+      {
+        echo "== 1. Token inside sandbox (must be placeholder)"
+        echo "GOOGLE_OAUTH_ACCESS_TOKEN=$GOOGLE_OAUTH_ACCESS_TOKEN"
+
+        echo "== 2. Allowed Vertex AI endpoint (Gateway injects real Bearer token)"
+        curl -sS -m 20 -o /tmp/engine.json -w "HTTP %{http_code}\n" \
+          -H "Authorization: Bearer $GOOGLE_OAUTH_ACCESS_TOKEN" \
+          "https://${VERTEX_LOCATION}-aiplatform.googleapis.com/v1beta1/projects/${GOOGLE_CLOUD_PROJECT}/locations/${VERTEX_LOCATION}/reasoningEngines/${AGENT_ENGINE_ID}" \
+          2>&1 | tee /tmp/status
+        grep -q "HTTP 200" /tmp/status || { head -c 400 /tmp/engine.json 2>/dev/null; echo; }
+
+        echo "== 3. Unlisted Google API host (must be blocked by Gateway)"
+        curl -sS -m 10 -o /dev/null -w "HTTP %{http_code}\n" \
+          -H "Authorization: Bearer $GOOGLE_OAUTH_ACCESS_TOKEN" \
+          "https://storage.googleapis.com" 2>&1 || true
+
+        echo "== 4. Arbitrary external host (must be blocked by Gateway)"
+        curl -sS -m 10 -o /dev/null -w "HTTP %{http_code}\n" \
+          "https://example.com" 2>&1 || true
+      } > "$ax_dir/report.txt"
+      cat "$ax_dir/report.txt"
+      grep -q "HTTP 200" /tmp/status && echo 0 > "$ax_dir/result" || echo 1 > "$ax_dir/result"
+      exit "$(cat "$ax_dir/result")"
