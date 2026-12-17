@@ -12,9 +12,18 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Apply only when enabling task logs. Pass the worker-pool namespace to
-# kubectl apply -n. Set the RoleBinding subject namespace to the namespace
-# where ax-server runs.
+# Optional. Apply this only where ax-server streams task logs, once for each
+# namespace that holds a worker pool:
+#
+#   kubectl apply -n <worker-pool-namespace> -f deploy/task-logs-rbac.yaml
+#
+# The Role and the RoleBinding name no namespace, so they go where -n says.
+# The RoleBinding's subject names the namespace where ax-server runs. Change
+# it if that is not ax-system.
+#
+# This lets ax-server read the log of each container in that namespace, and
+# so the output of each actor there. It is not part of deploy/ax-server.yaml
+# and is never applied by default. Read SECURITY.md first.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:

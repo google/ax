@@ -17,24 +17,37 @@ AX is in heavy development. Until authentication and isolation land, treat a dep
 
 ## Opt-in task log streaming
 
-Task log streaming must stay off by default. Before enabling it, restrict
-API access to trusted clients: the API still has no authentication or
-atespace authorization ([#376](https://github.com/google/ax/issues/376)). Any
-reachable client can request another task's logs. Filtering by actor UID
-selects records; it does not authorize their reader.
+Task log streaming is off by default and must stay off until both of these
+are done:
 
-Task output is untrusted and is forwarded without secret redaction. A real
-`GEMINI_API_KEY` or other credential in a task can appear in stdout/stderr and
-therefore in worker logs and this stream. Use egress credential injection
-and placeholders instead of real credentials in tasks
-([#475](https://github.com/google/ax/issues/475)). Enabling streaming does not
-resolve either risk.
+- The API authenticates its callers and authorizes them for an atespace
+  ([#376](https://github.com/google/ax/issues/376)). Today any client that
+  can reach `ax-server` can request the logs of any task. Filtering by actor
+  UID selects the records of one actor. It does not authorize their reader.
+- Agent Substrate has a log API for one actor
+  ([agent-substrate/substrate#2043](https://github.com/agent-substrate/substrate/issues/2043)).
+  Until then `ax-server` reads the Kubernetes log of the worker pod, which
+  holds the output of each actor on that worker.
 
-Apply the optional RBAC manifest with
-`kubectl apply -n <worker-pool-namespace> -f deploy/task-logs-rbac.yaml` in
-each worker-pool namespace. Set the RoleBinding subject namespace to the
-namespace where ax-server runs (`ax-system` by default). The manifest grants
-`get` on `pods/log` in the selected namespace. Because Kubernetes cannot
-restrict this permission by actor UID, ax-server can read all container logs
-there. Bind it only in namespaces whose worker logs the deployment is trusted
-to read.
+Before you enable it, restrict the API to trusted clients.
+
+Task output is untrusted and is forwarded without secret redaction. A
+credential that a task prints appears in its output, in the worker's log, and
+in this stream. Keep real credentials out of tasks: let the Gateway inject
+them into requests outside the sandbox (see
+[Injecting credentials](docs/manifests.md#injecting-credentials)), and give
+the task a placeholder. Enabling streaming does not remove this risk.
+
+`ax-server` needs `get` on `pods/log` in each worker-pool namespace. The
+default manifests do not grant it. Apply the optional manifest once for each
+of these namespaces:
+
+```bash
+kubectl apply -n <worker-pool-namespace> -f deploy/task-logs-rbac.yaml
+```
+
+The RoleBinding's subject names the namespace where `ax-server` runs,
+`ax-system` by default; change it if yours differs. Kubernetes cannot limit
+this permission to one actor, so `ax-server` can read the log of each
+container in that namespace. Grant it only in namespaces whose worker logs
+this deployment may read.

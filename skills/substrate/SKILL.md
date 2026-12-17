@@ -151,13 +151,17 @@ instead. No mocking library is in `go.mod`.
   `internal/server/server.go` and cleared by `storedStatus` (same file) before writes.
   It changes when Substrate recreates the actor and is empty when the actor
   is missing or cannot be read. `ax describe task` shows it as `Actor UID`.
-- `internal/tasklogs` opens the `worker` container's Kubernetes log stream with
-  `sinceTime=now` and filters both actorlog label groups (`labels` and
-  `logging.googleapis.com/labels`) by `ate.actor.uid`. Records larger than
-  1 MiB are skipped. Apply the optional `deploy/task-logs-rbac.yaml` with
-  `kubectl apply -n <worker-pool-namespace> -f deploy/task-logs-rbac.yaml` to
-  grant `get` on `pods/log` there. The RoleBinding subject namespace names
-  the namespace where ax-server runs.
+- `internal/tasklogs` is the only reader of task output. `Source` returns
+  normalized records (host timestamp, container, line), and `PodLogs` is its
+  one backend until Substrate has a per-actor log API
+  (agent-substrate/substrate#2043). `PodLogs` follows the `worker` container's
+  Kubernetes log with `timestamps=true` and `sinceSeconds=1`, and keeps the
+  records whose label group (`labels` or `logging.googleapis.com/labels`)
+  names the actor's `ate.actor.uid`. It skips `_sandbox` and lifecycle
+  records, removes the `ate.*` fields, and discards lines over 1 MiB. Its
+  record format follows Substrate's `internal/actorlog`; check it on each
+  Substrate bump. `deploy/task-logs-rbac.yaml` is optional and namespace-less:
+  `kubectl apply -n <worker-pool-namespace> -f deploy/task-logs-rbac.yaml`.
 - Guest services (process + fs) are mounted by `internal/metadata/server.go`
   only when `task.Spec.Debug` is true; `ax ssh` (`cmd/ax/main.go`) refuses to
   connect otherwise.
