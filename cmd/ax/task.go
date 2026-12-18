@@ -67,6 +67,9 @@ func describeTask(out io.Writer, task *v1alpha1.Task) {
 			fmt.Fprintf(out, "Template:     %s\n", tpl.GetName())
 		}
 	}
+	if srcUID := st.GetSourceTaskUid(); srcUID != "" {
+		fmt.Fprintf(out, "Source Task:  %s\n", srcUID)
+	}
 
 	if spec != nil {
 		if sid := spec.GetSessionId(); sid != "" {
