@@ -538,6 +538,193 @@ func Validate_File(
 	return errs
 }
 
+// Validate_ForkOverrides validates an instance of ForkOverrides according
+// to declarative validation rules in the API schema.
+func Validate_ForkOverrides(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.ForkOverrides) (errs field.ErrorList) {
+
+	// custom validation
+	if e := ValidateCustom_ForkOverrides(ctx, op, fldPath, obj, oldObj); len(e) != 0 {
+		errs = append(errs, e...)
+	}
+
+	// field v1alpha1.ForkOverrides.Commands has no validation
+
+	{ // field v1alpha1.ForkOverrides.Config
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *structpb.Struct,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// custom validation
+			if e := ValidateCustom_ForkOverrides_Config(ctx, op, fldPath, obj, oldObj); len(e) != 0 {
+				errs = append(errs, e...)
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.ForkOverrides) *structpb.Struct {
+				return oldObj.Config
+			})
+		errs = append(errs, fn(fldPath.Child("config"), obj.Config, oldVal, oldObj != nil)...)
+	}
+
+	{ // field v1alpha1.ForkOverrides.Gateway
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.GatewayRef,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_GatewayRef(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.ForkOverrides) *v1alpha1.GatewayRef {
+				return oldObj.Gateway
+			})
+		errs = append(errs, fn(fldPath.Child("gateway"), obj.Gateway, oldVal, oldObj != nil)...)
+	}
+
+	// field v1alpha1.ForkOverrides.NoGateway has no validation
+	// field v1alpha1.ForkOverrides.Debug has no validation
+	return errs
+}
+
+// Validate_ForkTaskRequest validates an instance of ForkTaskRequest according
+// to declarative validation rules in the API schema.
+func Validate_ForkTaskRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.ForkTaskRequest) (errs field.ErrorList) {
+
+	// custom validation
+	if e := ValidateCustom_ForkTaskRequest(ctx, op, fldPath, obj, oldObj); len(e) != 0 {
+		errs = append(errs, e...)
+	}
+
+	// field v1alpha1.ForkTaskRequest.Atespace has no validation
+
+	{ // field v1alpha1.ForkTaskRequest.SourceTask
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.ForkTaskRequest) *string {
+				return &oldObj.SourceTask
+			})
+		errs = append(errs, fn(fldPath.Child("source_task"), &obj.SourceTask, oldVal, oldObj != nil)...)
+	}
+
+	{ // field v1alpha1.ForkTaskRequest.Name
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			if e := validate.ShortName(ctx, op, fldPath, obj, oldObj); len(e) != 0 {
+				errs = append(errs, e...)
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.ForkTaskRequest) *string {
+				return &oldObj.Name
+			})
+		errs = append(errs, fn(fldPath.Child("name"), &obj.Name, oldVal, oldObj != nil)...)
+	}
+
+	{ // field v1alpha1.ForkTaskRequest.Overrides
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.ForkOverrides,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_ForkOverrides(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.ForkTaskRequest) *v1alpha1.ForkOverrides {
+				return oldObj.Overrides
+			})
+		errs = append(errs, fn(fldPath.Child("overrides"), obj.Overrides, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
 // Validate_Gateway validates an instance of Gateway according
 // to declarative validation rules in the API schema.
 func Validate_Gateway(
@@ -1933,6 +2120,7 @@ func Validate_TaskStatus(
 	// field v1alpha1.TaskStatus.Conditions has no validation
 	// field v1alpha1.TaskStatus.State has no validation
 	// field v1alpha1.TaskStatus.ResolvedArgv has no validation
+	// field v1alpha1.TaskStatus.SourceTaskUid has no validation
 	return errs
 }
 

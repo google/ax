@@ -267,3 +267,64 @@ func TestListTaskNamesByWorkspaceAndGateway(t *testing.T) {
 		t.Fatalf("after delete, gw-1 = %v, %v; want empty", got, err)
 	}
 }
+
+func TestListTaskNamesBySourceTag(t *testing.T) {
+	ctx := t.Context()
+	s := memory.NewStore()
+
+	if err := s.SaveTaskWithSourceTag(ctx, &v1alpha1.Task{
+		Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "f-a"},
+	}, "tag-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveTaskWithSourceTag(ctx, &v1alpha1.Task{
+		Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "f-b"},
+	}, "tag-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveTaskWithSourceTag(ctx, &v1alpha1.Task{
+		Metadata: &v1alpha1.ObjectMeta{Atespace: "ns2", Name: "f-c"},
+	}, "tag-1"); err != nil {
+		t.Fatal(err)
+	}
+
+	tag, err := s.GetTaskSourceTag(ctx, "ns1", "f-a")
+	if err != nil || tag != "tag-1" {
+		t.Fatalf("GetTaskSourceTag(f-a) = %q, %v; want tag-1", tag, err)
+	}
+	// Plain SaveTask (e.g. setting delete_time) preserves existing source_tag.
+	if err := s.SaveTask(ctx, &v1alpha1.Task{
+		Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "f-a"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tag, err = s.GetTaskSourceTag(ctx, "ns1", "f-a")
+	if err != nil || tag != "tag-1" {
+		t.Fatalf("after SaveTask, GetTaskSourceTag(f-a) = %q, %v; want tag-1", tag, err)
+	}
+
+	got, err := s.ListTaskNamesBySourceTag(ctx, "ns1", "tag-1", 0)
+	if err != nil || !slices.Equal(got, []string{"f-a", "f-b"}) {
+		t.Fatalf("ListTaskNamesBySourceTag(0) = %v, %v; want [f-a f-b]", got, err)
+	}
+	got, err = s.ListTaskNamesBySourceTag(ctx, "ns1", "tag-1", 1)
+	if err != nil || !slices.Equal(got, []string{"f-a"}) {
+		t.Fatalf("ListTaskNamesBySourceTag(1) = %v, %v; want [f-a]", got, err)
+	}
+	if err := s.SaveTaskWithSourceTag(ctx, &v1alpha1.Task{
+		Metadata: &v1alpha1.ObjectMeta{Atespace: "ns1", Name: "f-a"},
+	}, "tag-2"); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.ListTaskNamesBySourceTag(ctx, "ns1", "tag-1", 0)
+	if err != nil || !slices.Equal(got, []string{"f-b"}) {
+		t.Fatalf("after re-tag, tag-1 = %v, %v; want [f-b]", got, err)
+	}
+	if err := s.DeleteTask(ctx, "ns1", "f-b"); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.ListTaskNamesBySourceTag(ctx, "ns1", "tag-1", 0)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("after DeleteTask, tag-1 = %v, %v; want empty", got, err)
+	}
+}

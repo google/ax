@@ -140,6 +140,9 @@ message TaskStatus {
   // Effective command argv executed by each run: spec.commands if set,
   // otherwise the image's ENTRYPOINT + CMD.
   repeated string resolved_argv = 6;
+  // Server-set provenance on forked tasks; empty on tasks created from a Workspace.
+  // UID of the source task (stable even if the source is deleted or its name reused).
+  string source_task_uid = 7;
 }
 
 // --- RPC Request & Response Messages ---
@@ -188,4 +191,46 @@ message SuspendTaskRequest {
 message ResumeTaskRequest {
   string atespace = 1;
   string name = 2;
+}
+
+// +k8s:customValidation # name not reserved for setup actors; name must differ from source_task
+message ForkTaskRequest {
+  string atespace = 1;
+  // Source task name in the same atespace. Must be SUSPENDED with at least one snapshot.
+  //
+  // +k8s:required
+  string source_task = 2;
+  // Name of the new forked task.
+  //
+  // +k8s:required
+  // +k8s:format=k8s-short-name
+  string name = 3;
+  // Optional execution and privilege overrides for the forked task.
+  // Any unset field is inherited from the source task.
+  //
+  // +k8s:optional
+  ForkOverrides overrides = 4;
+}
+
+// Explicit per-fork overrides. Any unset field is inherited from the source task.
+//
+// +k8s:customValidation # gateway and no_gateway are mutually exclusive
+message ForkOverrides {
+  repeated string commands = 1;
+  // Free-form runner config (max 16 KiB JSON). If unset, inherits the source task's config.
+  //
+  // +k8s:optional
+  // +k8s:customValidation # at most 16 KiB as JSON
+  google.protobuf.Struct config = 2;
+  // Gateway for the forked task. If unset and no_gateway is false, inherits
+  // the source task's gateway. Mutually exclusive with no_gateway.
+  //
+  // +k8s:optional
+  GatewayRef gateway = 3;
+  // When true, the forked task has no Gateway (no external network access),
+  // instead of inheriting the source task's gateway. Mutually exclusive with gateway.
+  bool no_gateway = 4;
+  // Override spec.debug (guest gRPC services / ax ssh). If unset, inherits the
+  // source task's debug setting.
+  optional bool debug = 5;
 }
