@@ -15,15 +15,16 @@
 package v1alpha1_test
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/ax/pkg/apis/v1alpha1"
+	"go.yaml.in/yaml/v4"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
-	"gopkg.in/yaml.v3"
 )
 
 // fullTask returns a Task with every field populated so round trips exercise
@@ -737,4 +738,117 @@ spec:
 	if !proto.Equal(&gw, &again) {
 		t.Errorf("gateway round trip changed:\n%s", out)
 	}
+}
+
+func TestTask_MultilineYAMLRoundTrip(t *testing.T) {
+	cases := []struct {
+		name string
+		val  string
+	}{
+		{"leading newline with colon", "\nimport os\ndef foo():\n    return 1\n"},
+		{"leading newline no trailing newline", "\ndef foo():\n    return 1"},
+		{"leading newline with leading spaces", "\n  def foo():\n    return 1\n"},
+		{"leading spaces with newline", "  def foo():\n    return 1\n"},
+		{"leading tab with newline", "\tdef foo():\n\treturn 1\n"},
+		{"only newline", "\n"},
+		{"multiple leading newlines", "\n\nfoo: bar\n"},
+		{"trailing spaces", "def foo(): \n    return 1  \n"},
+		{"crlf", "def foo():\r\n    return 1\r\n"},
+		{"interior tab", "def foo():\n\treturn 1\n"},
+		{"plain multiline", "def foo():\n    return 1\n"},
+	}
+
+	ws := &v1alpha1.Workspace{
+		ApiVersion: v1alpha1.APIVersion,
+		Kind:       v1alpha1.KindWorkspace,
+		Metadata:   &v1alpha1.ObjectMeta{Name: "ws"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			want := &v1alpha1.Task{
+				ApiVersion: v1alpha1.APIVersion,
+				Kind:       v1alpha1.KindTask,
+				Metadata: &v1alpha1.ObjectMeta{
+					Name:   "t",
+					Labels: map[string]string{"note": tc.val},
+				},
+				Spec: &v1alpha1.TaskSpec{
+					Commands: []string{"echo before", tc.val, "echo after"},
+				},
+			}
+
+			// Encode a two-document stream and decode leniently, matching runner push bodies.
+			var buf bytes.Buffer
+			enc := yaml.NewEncoder(&buf)
+			if err := enc.Encode(want); err != nil {
+				t.Fatalf("encode task: %v", err)
+			}
+			if err := enc.Encode(ws); err != nil {
+				t.Fatalf("encode workspace: %v", err)
+			}
+			if err := enc.Close(); err != nil {
+				t.Fatalf("close encoder: %v", err)
+			}
+
+			dec := yaml.NewDecoder(bytes.NewReader(buf.Bytes()))
+			var taskDoc, wsDoc yaml.Node
+			if err := dec.Decode(&taskDoc); err != nil {
+				t.Fatalf("decode task: %v\nyaml:\n%s", err, buf.String())
+			}
+			var got v1alpha1.Task
+			if err := v1alpha1.UnmarshalYAMLLenient(&taskDoc, &got); err != nil {
+				t.Fatalf("unmarshal task: %v\nyaml:\n%s", err, buf.String())
+			}
+			if !proto.Equal(want, &got) {
+				t.Fatalf("task round trip mismatch:\nwant=%v\ngot =%v\nyaml:\n%s", want, &got, buf.String())
+			}
+
+			if err := dec.Decode(&wsDoc); err != nil {
+				t.Fatalf("decode workspace: %v\nyaml:\n%s", err, buf.String())
+			}
+			var gotWS v1alpha1.Workspace
+			if err := v1alpha1.UnmarshalYAMLLenient(&wsDoc, &gotWS); err != nil {
+				t.Fatalf("unmarshal workspace: %v", err)
+			}
+			if !proto.Equal(ws, &gotWS) {
+				t.Fatalf("workspace round trip mismatch:\nwant=%v\ngot =%v", ws, &gotWS)
+			}
+		})
+	}
+
+	t.Run("plain multiline keeps literal block style", func(t *testing.T) {
+		task := &v1alpha1.Task{
+			ApiVersion: v1alpha1.APIVersion,
+			Kind:       v1alpha1.KindTask,
+			Spec:       &v1alpha1.TaskSpec{Commands: []string{"echo one\necho two\n"}},
+		}
+		out, err := yaml.Marshal(task)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(out), "- |\n") {
+			t.Errorf("expected literal block scalar for plain multiline command, got:\n%s", out)
+		}
+	})
+
+	t.Run("long multiline mapping key", func(t *testing.T) {
+		longKey := "\n" + strings.Repeat("a", 150)
+		want := &v1alpha1.Task{
+			ApiVersion: v1alpha1.APIVersion,
+			Kind:       v1alpha1.KindTask,
+			Metadata:   &v1alpha1.ObjectMeta{Name: "t", Labels: map[string]string{longKey: "v"}},
+		}
+		out, err := yaml.Marshal(want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got v1alpha1.Task
+		if err := yaml.Unmarshal(out, &got); err != nil {
+			t.Fatalf("unmarshal: %v\nyaml:\n%s", err, out)
+		}
+		if !proto.Equal(want, &got) {
+			t.Fatalf("long key round trip mismatch:\nwant=%v\ngot =%v\nyaml:\n%s", want, &got, out)
+		}
+	})
 }

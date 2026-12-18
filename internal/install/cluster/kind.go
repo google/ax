@@ -28,7 +28,7 @@ import (
 	"github.com/google/ax/internal/install/executil"
 	"github.com/google/ax/internal/tunnel"
 	"github.com/google/ax/pkg/apis/v1alpha1"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // recommendedInotifyInstances is the minimum host fs.inotify.max_user_instances

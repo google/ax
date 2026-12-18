@@ -28,7 +28,7 @@ import (
 	"time"
 
 	"github.com/google/ax/internal/install/executil"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 type recordedRunner struct {

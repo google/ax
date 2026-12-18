@@ -27,7 +27,7 @@ import (
 	"testing"
 
 	"github.com/google/ax/internal/install/executil"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 func TestEmbeddedManifestsMatchGoModVersion(t *testing.T) {
