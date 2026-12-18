@@ -230,6 +230,13 @@ test-local-install:
 build-local-cluster:
 	CONTAINER_CLI=$(CONTAINER_CLI) ./hack/build-local-cluster.sh
 
+# Build a Kind node image that already holds the images and gVisor releases a
+# new local cluster downloads. Use it with AX_NODE_IMAGE or
+# `ax local start --node-image`.
+.PHONY: local-node-image
+local-node-image:
+	CONTAINER_CLI=$(CONTAINER_CLI) ./hack/build-local-node-image.sh
+
 clean:
 	@echo "==> Cleaning build artifacts..."
 	rm -rf bin/ .tmp/

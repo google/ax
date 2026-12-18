@@ -138,6 +138,9 @@ func (p *KindProvider) Up(ctx context.Context, opts UpOptions) (Info, error) {
 		if err != nil {
 			return Info{}, err
 		}
+		if opts.NodeImage != "" {
+			p.warnIfNodeImageUnused(ctx, rt, name, nodes, opts.NodeImage)
+		}
 		anyStopped := false
 		for _, node := range nodes {
 			running, err := p.containerRunning(ctx, rt, node)
@@ -663,6 +666,39 @@ func (p *KindProvider) containerRunning(ctx context.Context, rt executil.Contain
 		return false, err
 	}
 	return strings.TrimSpace(res.Stdout) == "true", nil
+}
+
+// warnIfNodeImageUnused prints a warning when the existing cluster name does
+// not run nodeImage. A node image is used only when a cluster is created.
+func (p *KindProvider) warnIfNodeImageUnused(ctx context.Context, rt executil.ContainerRuntime, name string, nodes []string, nodeImage string) {
+	if len(nodes) == 0 {
+		return
+	}
+	res, err := p.Runner.Run(ctx, executil.Spec{
+		Name: rt.Binary,
+		Args: []string{"inspect", "-f", "{{.Config.Image}} {{.Image}}", nodes[0]},
+	})
+	if err != nil {
+		return
+	}
+	current, currentID, _ := strings.Cut(strings.TrimSpace(res.Stdout), " ")
+	if current == "" {
+		return
+	}
+	same := current == nodeImage
+	// A name can be rebuilt, and two names can be one image, so the IDs
+	// decide when nodeImage is on this host.
+	if res, err := p.Runner.Run(ctx, executil.Spec{
+		Name: rt.Binary,
+		Args: []string{"image", "inspect", "-f", "{{.Id}}", nodeImage},
+	}); err == nil && strings.TrimSpace(res.Stdout) != "" && currentID != "" {
+		same = strings.TrimSpace(res.Stdout) == currentID
+	}
+	if same {
+		return
+	}
+	fmt.Fprintf(p.Out, "==> Warning: Kind cluster %q already exists and runs node image %s, so node image %s is not used. A node image applies when the cluster is created: run 'ax local delete --name %s' first to use it.\n",
+		name, current, nodeImage, name)
 }
 
 func (p *KindProvider) ownedContextsForCluster(ctx context.Context, kubectlBin, name, kubeCtx, rawCtx string) ([]string, bool) {
