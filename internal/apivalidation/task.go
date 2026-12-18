@@ -45,6 +45,40 @@ func ValidateListTasksRequest(ctx context.Context, req *v1alpha1.ListTasksReques
 	return Validate_ListTasksRequest(ctx, op, nil, req, nil)
 }
 
+func ValidateForkTaskRequest(ctx context.Context, req *v1alpha1.ForkTaskRequest) field.ErrorList {
+	op := operation.Operation{Type: operation.Create}
+	return Validate_ForkTaskRequest(ctx, op, nil, req, nil)
+}
+
+// ValidateCustom_ForkTaskRequest checks cross-field rules on ForkTaskRequest:
+// the forked task name cannot use the reserved workspace setup actor prefix and
+// must differ from source_task.
+func ValidateCustom_ForkTaskRequest(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ *v1alpha1.ForkTaskRequest) field.ErrorList {
+	var errs field.ErrorList
+	name := value.GetName()
+	if strings.HasPrefix(name, SetupActorPrefix) {
+		errs = append(errs, field.Invalid(fldPath.Child("name"), name, fmt.Sprintf("prefix %q is reserved for workspace setup actors", SetupActorPrefix)))
+	}
+	if name != "" && name == value.GetSourceTask() {
+		errs = append(errs, field.Invalid(fldPath.Child("name"), name, "must differ from source_task"))
+	}
+	return errs
+}
+
+// ValidateCustom_ForkOverrides rejects setting both gateway and no_gateway.
+func ValidateCustom_ForkOverrides(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ *v1alpha1.ForkOverrides) field.ErrorList {
+	if value.GetNoGateway() && value.GetGateway() != nil {
+		return field.ErrorList{field.Invalid(fldPath.Child("no_gateway"), true, "cannot be set together with gateway")}
+	}
+	return nil
+}
+
+// ValidateCustom_ForkOverrides_Config checks that overrides.config fits within
+// MaxTaskConfigSize.
+func ValidateCustom_ForkOverrides_Config(ctx context.Context, op operation.Operation, fldPath *field.Path, value, oldValue *structpb.Struct) field.ErrorList {
+	return ValidateCustom_TaskSpec_Config(ctx, op, fldPath, value, oldValue)
+}
+
 // ValidateCustom_CreateTaskRequest_Task holds the rules that span more than
 // one field of a task.
 func ValidateCustom_CreateTaskRequest_Task(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ *v1alpha1.Task) field.ErrorList {
@@ -60,12 +94,18 @@ func ValidateCustom_CreateTaskRequest_Task(_ context.Context, _ operation.Operat
 	// The task, encoded as the control plane encodes it for AX_TASK_YAML, must
 	// fit within MaxTaskYAMLSize. Larger tasks would be rejected by Substrate
 	// when their template is created.
-	if data, err := yaml.Marshal(value); err != nil {
-		errs = append(errs, field.Invalid(fldPath, field.OmitValueType{}, fmt.Sprintf("encoding task: %v", err)))
-	} else if len(data) > MaxTaskYAMLSize {
-		errs = append(errs, field.TooLong(fldPath, nil, MaxTaskYAMLSize))
-	}
+	errs = append(errs, ValidateTaskYAMLSize(fldPath, value)...)
 	return errs
+}
+
+// ValidateTaskYAMLSize checks that task encoded as YAML fits within MaxTaskYAMLSize.
+func ValidateTaskYAMLSize(fldPath *field.Path, value *v1alpha1.Task) field.ErrorList {
+	if data, err := yaml.Marshal(value); err != nil {
+		return field.ErrorList{field.Invalid(fldPath, field.OmitValueType{}, fmt.Sprintf("encoding task: %v", err))}
+	} else if len(data) > MaxTaskYAMLSize {
+		return field.ErrorList{field.TooLong(fldPath, nil, MaxTaskYAMLSize)}
+	}
+	return nil
 }
 
 // MaxEnvValueSize is the longest environment variable value Substrate accepts

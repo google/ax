@@ -275,6 +275,58 @@ func (m *TaskManager) Create(ctx context.Context, task *v1alpha1.Task, ws *v1alp
 	return nil
 }
 
+// CreateFromTag provisions a forked task's actor directly from a pinned
+// Substrate snapshot Tag using the source task's ActorTemplate, suspends the
+// actor, and binds the fork's Gateway (if any). Using the source actor's exact
+// ActorTemplate keeps the fork's template aligned with the snapshot Tag even if
+// the server's runner volume image has since changed.
+func (m *TaskManager) CreateFromTag(ctx context.Context, task *v1alpha1.Task, templateAtespace, templateName, sourceTag string, gw *v1alpha1.Gateway) error {
+	if task.Metadata == nil {
+		task.Metadata = &v1alpha1.ObjectMeta{}
+	}
+	if task.Status == nil {
+		task.Status = &v1alpha1.TaskStatus{}
+	}
+	prevStatus := proto.Clone(task.Status).(*v1alpha1.TaskStatus)
+
+	atespace := task.Metadata.Atespace
+	if atespace == "" {
+		atespace = v1alpha1.DefaultAtespace
+	}
+	task.Metadata.Atespace = atespace
+	if templateAtespace == "" {
+		templateAtespace = atespace
+	}
+	actorName := task.Metadata.Name
+
+	if err := m.client.EnsureAtespace(ctx, atespace); err != nil {
+		return fmt.Errorf("ensuring atespace: %w", err)
+	}
+	if _, err := m.client.EnsureActorFromTag(ctx, atespace, actorName, templateAtespace, templateName, sourceTag); err != nil {
+		return fmt.Errorf("ensuring actor from tag: %w", err)
+	}
+	slog.Info("suspending forked actor on Substrate", "actor", actorName)
+	if err := m.client.SuspendActor(ctx, atespace, actorName); err != nil {
+		task.Status = prevStatus
+		return fmt.Errorf("suspending actor: %w", err)
+	}
+	task.Status.AteTemplate = &v1alpha1.ObjectRef{
+		Name:     templateName,
+		Atespace: templateAtespace,
+	}
+	if len(task.GetSpec().GetCommands()) > 0 && len(task.Status.ResolvedArgv) == 0 {
+		task.Status.ResolvedArgv = slices.Clone(task.Spec.Commands)
+	}
+	setCondition(task, v1alpha1.ConditionWorkspaceReady, "True", v1alpha1.ReasonSetupComplete, fmt.Sprintf("Workspace seeded from fork snapshot tag %s", sourceTag), time.Now())
+
+	if err := m.bindGateway(ctx, task, gw); err != nil {
+		task.Status.AteTemplate = prevStatus.GetAteTemplate()
+		return err
+	}
+	slog.Info("forked task successfully created", "name", task.Metadata.Name, "actor", actorName, "sourceTag", sourceTag)
+	return nil
+}
+
 // ErrActorNotFound reports that a task's actor no longer exists on Substrate.
 var ErrActorNotFound = errors.New("the task's actor no longer exists on Substrate; delete the task and create it again")
 
@@ -468,6 +520,7 @@ func (m *TaskManager) DeleteTask(ctx context.Context, task *v1alpha1.Task) error
 	taskName := task.GetMetadata().GetName()
 	tpl := task.GetStatus().GetAteTemplate().GetName()
 	skipTemplates := task.GetSpec().GetProfile().GetAteTemplate().GetName() != "" ||
+		task.GetStatus().GetSourceTaskUid() != "" ||
 		(tpl != "" && !taskTemplatePattern(taskName).MatchString(tpl))
 	return m.delete(ctx, atespace, taskName, skipTemplates)
 }
