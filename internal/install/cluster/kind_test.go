@@ -643,6 +643,67 @@ func TestKindProviderUpWarnsWithoutEgress(t *testing.T) {
 	}
 }
 
+func TestKindProviderUpWarnsWhenNodeImageUnused(t *testing.T) {
+	t.Setenv("AX_HOME", t.TempDir())
+	t.Setenv("CONTAINER_CLI", "")
+
+	for _, tc := range []struct {
+		name      string
+		nodeImage string
+		// localID is the ID of nodeImage on the host; empty when it is not there.
+		localID  string
+		wantWarn bool
+	}{
+		{name: "no node image asked for"},
+		{name: "same name, not on the host", nodeImage: "ax-local-node:v1"},
+		{name: "same name, same image", nodeImage: "ax-local-node:v1", localID: "sha256:aaa"},
+		{name: "same name, rebuilt", nodeImage: "ax-local-node:v1", localID: "sha256:bbb", wantWarn: true},
+		{name: "other name, same image", nodeImage: "ax-local-node:latest", localID: "sha256:aaa"},
+		{name: "other name, not on the host", nodeImage: "ax-local-node:v2", wantWarn: true},
+		{name: "other image", nodeImage: "ax-local-node:v2", localID: "sha256:bbb", wantWarn: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rr := &recordedRunner{
+				runFn: func(spec executil.Spec) (executil.Result, error) {
+					cmd := spec.Name + " " + strings.Join(spec.Args, " ")
+					switch {
+					case strings.HasSuffix(cmd, "kind version"):
+						return executil.Result{Stdout: "kind v0.32.0\n"}, nil
+					case strings.Contains(cmd, "kind get clusters"):
+						return executil.Result{Stdout: "ax-local\n"}, nil
+					case strings.Contains(cmd, "kind get nodes"):
+						return executil.Result{Stdout: "ax-local-control-plane\n"}, nil
+					case strings.Contains(cmd, "{{.State.Running}}"):
+						return executil.Result{Stdout: "true\n"}, nil
+					case strings.Contains(cmd, "{{.Config.Image}} {{.Image}}"):
+						return executil.Result{Stdout: "ax-local-node:v1 sha256:aaa\n"}, nil
+					case strings.Contains(cmd, "image inspect"):
+						if tc.localID == "" {
+							return executil.Result{ExitCode: 1}, fmt.Errorf("exit status 1")
+						}
+						return executil.Result{Stdout: tc.localID + "\n"}, nil
+					case strings.Contains(cmd, "{{.IPv4Forwarding}}"):
+						return executil.Result{Stdout: "true\n"}, nil
+					}
+					return executil.Result{}, nil
+				},
+			}
+			var out bytes.Buffer
+			p := NewKindProvider(rr, &out)
+			if _, err := p.Up(context.Background(), UpOptions{NodeImage: tc.nodeImage}); err != nil {
+				t.Fatalf("Up: %v", err)
+			}
+			warned := strings.Contains(out.String(), "is not used")
+			if warned != tc.wantWarn {
+				t.Fatalf("warned = %v, want %v:\n%s", warned, tc.wantWarn, out.String())
+			}
+			if tc.wantWarn && !strings.Contains(out.String(), "runs node image ax-local-node:v1, so node image "+tc.nodeImage) {
+				t.Errorf("warning does not name both images:\n%s", out.String())
+			}
+		})
+	}
+}
+
 func TestLoopbackRegistries(t *testing.T) {
 	got := loopbackRegistries([]string{
 		"localhost:5001/ax-server@sha256:1111111111111111111111111111111111111111111111111111111111111111",

@@ -17,7 +17,8 @@
 # local cluster downloads on its first start: the images of Agent Substrate and
 # ax-postgres, and the gVisor releases that atelet fetches. Most of a cold
 # `ax local start` is those downloads. Use the image with
-# `ax local start --node-image` or $AX_NODE_IMAGE.
+# `ax local start --node-image` or $AX_NODE_IMAGE. hack/build-local-cluster.sh
+# uses it for a new cluster without either.
 #
 # The images and gVisor releases are read from the manifests of this checkout,
 # so rebuild the image after a Substrate bump. A cluster started from a stale
@@ -27,7 +28,7 @@
 # serves them from the registry on localhost, and they change with every build.
 #
 # Configurable environment variables:
-#   NODE_IMAGE       Name of the image to build (default: ax-local-node:<substrate version>-<arch>)
+#   NODE_IMAGE       Name of the image to build (default: localhost/ax-local-node:<substrate version>-<arch>)
 #   BASE_NODE_IMAGE  Kind node image to start from (default: the one `ax local start` uses)
 #   CONTAINER_CLI    Container engine (default: podman, else docker)
 #   IMAGE_ARCH       Architecture of the images to preload (default: go env GOARCH)
@@ -49,7 +50,9 @@ FETCH_JOBS="${FETCH_JOBS:-4}"
 ZSTD_IMAGE="${ZSTD_IMAGE:-alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab}"
 BASE_NODE_IMAGE="${BASE_NODE_IMAGE:-$(sed -n 's/^[[:space:]]*DefaultNodeImage = "\(.*\)"$/\1/p' \
   "${REPO_ROOT}/internal/install/cluster/provider.go")}"
-NODE_IMAGE="${NODE_IMAGE:-ax-local-node:$(tr -d '[:space:]' < "${SUBSTRATE_MANIFESTS}/version.txt")-${IMAGE_ARCH}}"
+# Under localhost/, where podman commit puts an unqualified name. Kind's podman
+# provider would look for one on Docker Hub.
+NODE_IMAGE="${NODE_IMAGE:-localhost/ax-local-node:$(tr -d '[:space:]' < "${SUBSTRATE_MANIFESTS}/version.txt")-${IMAGE_ARCH}}"
 
 # atelet's cache of sandbox assets on the node (a hostPath of the atelet pod).
 ASSET_CACHE=/var/lib/ate/sandbox-asset-cache
@@ -105,12 +108,15 @@ image_refs() {
 }
 
 # gvisor_assets prints "<url> <sha256>" for each gVisor release that the
-# default SandboxConfig lists for IMAGE_ARCH.
+# default SandboxConfig enables for IMAGE_ARCH. atelet does not fetch the
+# releases of Disabled versions.
 gvisor_assets() {
   awk -v arch="${IMAGE_ARCH}" '
+    $1 == "-" && $2 == "name:" { enabled = 1; cur = ""; next }
+    $1 == "state:" { enabled = ($2 != "Disabled"); next }
     /^[[:space:]]+(amd64|arm64):[[:space:]]*$/ { cur = $1; sub(":", "", cur); next }
-    cur == arch && $1 == "url:" { url = $2; gsub("\"", "", url); next }
-    cur == arch && $1 == "sha256:" && url != "" {
+    enabled && cur == arch && $1 == "url:" { url = $2; gsub("\"", "", url); next }
+    enabled && cur == arch && $1 == "sha256:" && url != "" {
       sum = $2; gsub("\"", "", sum); print url, sum; url = ""
     }
   ' "${SUBSTRATE_MANIFESTS}/03-sandboxconfig.yaml"
@@ -194,7 +200,8 @@ entrypoint="$("${CONTAINER_CLI}" inspect --format '{{json .Config.Entrypoint}}' 
 cat >&2 << EOF
 
 ==> Built ${NODE_IMAGE} ($("${CONTAINER_CLI}" image inspect --format '{{.Size}}' "${NODE_IMAGE}" | awk '{printf "%.1f GB", $1 / 1e9}')).
-    It is used when a cluster is created, not by a running one:
+    It is used when a cluster is created, not by a running one. make
+    build-local-cluster picks it up. For ax local start:
 
     export AX_NODE_IMAGE="${NODE_IMAGE}"   # or: ax local start --node-image
 EOF

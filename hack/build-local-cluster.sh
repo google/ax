@@ -23,6 +23,8 @@
 #
 # Configurable environment variables:
 #   AX_LOCAL_CLUSTER  Name of the local cluster (default: ax-local)
+#   AX_NODE_IMAGE     Kind node image of a new cluster (default: the one built by
+#                     make local-node-image if there is one, else the stock image)
 #   REGISTRY_PORT     Port of the registry on localhost if it is not running yet (default: 5001)
 #   REGISTRY_IMAGE    Image of the registry container
 #   CONTAINER_CLI     Container engine for the images and the registry (default: podman, else docker)
@@ -87,6 +89,16 @@ make images AX_IMAGE_REPO="localhost:${REGISTRY_PORT}" IMAGE_ARCH="${IMAGE_ARCH}
   { tail -n 40 .tmp/build-local-cluster-images.log >&2; exit 1; }
 server_image="localhost:${REGISTRY_PORT}/ax-server@$(cat bin/ax-server.digest)"
 runner_volume_image="localhost:${REGISTRY_PORT}/ax-runner-volume@$(cat bin/ax-runner-volume.digest)"
+
+# A new cluster starts from the node image of hack/build-local-node-image.sh
+# when that was built for this Substrate version.
+if [[ -z "${AX_NODE_IMAGE:-}" ]] && ! "${CONTAINER_CLI}" inspect "${CLUSTER}-control-plane" > /dev/null 2>&1; then
+  node_image="localhost/ax-local-node:$(tr -d '[:space:]' < internal/install/substrate/manifests/version.txt)-${IMAGE_ARCH}"
+  if "${CONTAINER_CLI}" image inspect "${node_image}" > /dev/null 2>&1; then
+    log "Using the node image ${node_image} built by make local-node-image."
+    export AX_NODE_IMAGE="${node_image}"
+  fi
+fi
 
 log "Running ax local start with ${server_image}..."
 unset AX_SERVER
