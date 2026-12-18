@@ -17,6 +17,7 @@ set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MAX_ATTEMPTS="${MAX_ATTEMPTS:-3}"
+MODEL="${MODEL:-Gemini 4 Hydrogen (Low)}"
 AX_ARGS=()
 if [ -n "${AX_CONTEXT:-}" ]; then
   AX_ARGS+=(--context "$AX_CONTEXT")
@@ -91,14 +92,19 @@ render_task() {
   local attempt="$3"
   local patch_b64="$4"
   local goal_file="${5:-}"
-  python3 - "$tmpl" "$out" "$attempt" "$patch_b64" "$goal_file" <<'PY'
+  python3 - "$tmpl" "$out" "$attempt" "$patch_b64" "$goal_file" "$MODEL" <<'PY'
 import json
 import sys
 
-tmpl_path, out_path, attempt, patch_b64, goal_file = sys.argv[1:]
+tmpl_path, out_path, attempt, patch_b64, goal_file, model = sys.argv[1:]
 with open(tmpl_path, "r", encoding="utf-8") as f:
     text = f.read()
-text = text.replace("{{ATTEMPT}}", attempt).replace("{{PATCH_B64}}", patch_b64)
+cfg_block = f"  config:\n    model: {json.dumps(model)}\n" if model else ""
+text = (
+    text.replace("{{ATTEMPT}}", attempt)
+    .replace("{{PATCH_B64}}", patch_b64)
+    .replace("{{CONFIG_BLOCK}}", cfg_block)
+)
 if goal_file:
     with open(goal_file, "r", encoding="utf-8") as f:
         goal_json = json.dumps(f.read().strip())
