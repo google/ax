@@ -152,6 +152,7 @@ deploy-server: check-image-repo
 	@echo "==> Deploying ax-server ($(AX_SERVER_IMAGE))..."
 	sed -e 's|$${AX_SERVER_IMAGE}|$(AX_SERVER_IMAGE)|g' \
 		-e 's|$${AX_RUNNER_VOLUME_IMAGE}|$(AX_RUNNER_VOLUME_IMAGE)|g' \
+		-e 's|$${AX_UNIHARNESS_IMAGE}|$(AX_UNIHARNESS_IMAGE)|g' \
 		deploy/ax-server.yaml | kubectl apply -f -
 
 # Create example task and resources

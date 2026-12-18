@@ -191,6 +191,7 @@ Render the image references into a saved copy of the production manifest:
 ```bash
 sed -e "s|\${AX_SERVER_IMAGE}|$AX_SERVER_IMAGE|g" \
   -e "s|\${AX_RUNNER_VOLUME_IMAGE}|$AX_RUNNER_VOLUME_IMAGE|g" \
+  -e "s|\${AX_UNIHARNESS_IMAGE}|${AX_UNIHARNESS_IMAGE:-}|g" \
   deploy/ax-server.yaml > "$AX_INSTALL_DIR/ax-server.yaml"
 ```
 
