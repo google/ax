@@ -24,7 +24,7 @@ spec:
     name: gemini
   goal:
     text: {{GOAL_JSON}}
-  env:
+{{CONFIG_BLOCK}}  env:
     - name: GEMINI_API_KEY
       value: placeholder # the Gateway puts the real key on the request
   debug: true
