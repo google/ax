@@ -19,8 +19,8 @@ import (
 	"os"
 
 	"github.com/google/ax/pkg/apis/v1alpha1"
+	"go.yaml.in/yaml/v4"
 	"google.golang.org/protobuf/proto"
-	"gopkg.in/yaml.v3"
 )
 
 // LoadSpec decodes YAML into out from file when set, otherwise from the named

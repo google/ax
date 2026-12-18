@@ -35,8 +35,8 @@ import (
 	"github.com/google/ax/internal/tunnel"
 	"github.com/google/ax/internal/version"
 	"github.com/google/ax/pkg/apis/v1alpha1"
+	"go.yaml.in/yaml/v4"
 	"google.golang.org/grpc"
-	"gopkg.in/yaml.v3"
 )
 
 func main() {
@@ -328,7 +328,7 @@ func runCreate(serverURL string, atespace *string, args []string) error {
 		}
 		if doc.Kind == yaml.DocumentNode && len(doc.Content) == 1 {
 			root := doc.Content[0]
-			// yaml.v3 represents empty documents as implicitly tagged null scalars with no value.
+			// go.yaml.in/yaml/v4 represents empty documents as implicitly tagged null scalars with no value.
 			if root.Kind == yaml.ScalarNode && root.Tag == "!!null" && root.Value == "" && root.Style&yaml.TaggedStyle == 0 {
 				continue
 			}

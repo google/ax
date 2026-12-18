@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"github.com/google/ax/pkg/apis/v1alpha1"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 func printTaskRow(w io.Writer, t *v1alpha1.Task) {

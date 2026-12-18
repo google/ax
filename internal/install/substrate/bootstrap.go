@@ -33,7 +33,7 @@ import (
 	"github.com/google/ax/internal/install/executil"
 	"github.com/google/ax/pkg/apis/v1alpha1"
 	"go.ate.dev/substrate/pkg/postgressetup"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 //go:embed manifests/*
