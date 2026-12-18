@@ -53,7 +53,7 @@ const (
 	sessionTaskPrefix = "session-"
 	// defaultAgentName is the harness used when CreateSessionRequest.agent is empty.
 	defaultAgentName = "agy"
-	// defaultStartupTimeout bounds how long Send waits for uniharness inside a
+	// defaultStartupTimeout bounds how long SendEvents waits for uniharness inside a
 	// newly resumed Task to begin accepting AgentService RPCs.
 	defaultStartupTimeout = 15 * time.Second
 	// defaultEventPollInterval is how often StreamEvents polls the store for
@@ -134,7 +134,7 @@ type UniharnessOptions struct {
 	// DialActor overrides how UniharnessServer connects to a session's Task
 	// actor (used in unit tests).
 	DialActor ActorDialer
-	// StartupTimeout bounds how long Send waits for uniharness inside a resumed
+	// StartupTimeout bounds how long SendEvents waits for uniharness inside a resumed
 	// Task to accept its first RPC.
 	StartupTimeout time.Duration
 	// PollInterval overrides how often StreamEvents polls the store.
@@ -311,7 +311,7 @@ func sessionKey(atespace, id string) string {
 }
 
 // CreateSession implements v1alpha1.AgentServiceServer. It creates the session
-// record and its backing Task (in Suspended state until the first Send).
+// record and its backing Task (in Suspended state until the first SendEvents).
 func (s *UniharnessServer) CreateSession(ctx context.Context, req *v1alpha1.CreateSessionRequest) (*v1alpha1.Session, error) {
 	if s.image == "" {
 		return nil, status.Error(codes.FailedPrecondition, "uniharness image is not configured")
@@ -446,10 +446,11 @@ func (s *UniharnessServer) ensureDefaultGateway(ctx context.Context, atespace st
 	return nil
 }
 
-// Send implements v1alpha1.AgentServiceServer. It resumes the session's Task,
-// forwards the input to uniharness, and streams events into the store until the
-// session goes idle (at which point the Task is scheduled for suspension).
-func (s *UniharnessServer) Send(ctx context.Context, req *v1alpha1.SendRequest) (*v1alpha1.Session, error) {
+// SendEvents implements v1alpha1.AgentServiceServer. It resumes the session's
+// Task, forwards the input to uniharness, and streams events into the store
+// until the session goes idle (at which point the Task is scheduled for
+// suspension).
+func (s *UniharnessServer) SendEvents(ctx context.Context, req *v1alpha1.SendEventsRequest) (*v1alpha1.Session, error) {
 	id := req.GetSessionId()
 	if id == "" {
 		return nil, status.Error(codes.InvalidArgument, "session_id: required")
@@ -461,7 +462,11 @@ func (s *UniharnessServer) Send(ctx context.Context, req *v1alpha1.SendRequest) 
 	var result *v1alpha1.Session
 	_, err := s.run(ctx, atespaceOrDefault(req.GetAtespace()), id, false, func(client v1alpha1.AgentServiceClient, seq int64) error {
 		var err error
-		result, err = client.Send(ctx, &v1alpha1.SendRequest{SessionId: id, Input: req.GetInput(), PermissionMode: req.GetPermissionMode()})
+		result, err = client.SendEvents(ctx, &v1alpha1.SendEventsRequest{
+			SessionId:      id,
+			Event:          &v1alpha1.SendEventsRequest_Input{Input: req.GetInput()},
+			PermissionMode: req.GetPermissionMode(),
+		})
 		if err == nil {
 			result.LastSeq = seq
 		}
@@ -555,8 +560,8 @@ func (s *UniharnessServer) StreamEvents(req *v1alpha1.StreamEventsRequest, strea
 	}
 }
 
-// Cancel implements v1alpha1.AgentServiceServer.
-func (s *UniharnessServer) Cancel(ctx context.Context, req *v1alpha1.CancelRequest) (*emptypb.Empty, error) {
+// CancelSession implements v1alpha1.AgentServiceServer.
+func (s *UniharnessServer) CancelSession(ctx context.Context, req *v1alpha1.CancelSessionRequest) (*emptypb.Empty, error) {
 	id := req.GetSessionId()
 	if id == "" {
 		return nil, status.Error(codes.InvalidArgument, "session_id: required")
@@ -573,7 +578,7 @@ func (s *UniharnessServer) Cancel(ctx context.Context, req *v1alpha1.CancelReque
 		return nil, err
 	}
 	defer closeFn()
-	return client.Cancel(ctx, &v1alpha1.CancelRequest{SessionId: id})
+	return client.CancelSession(ctx, &v1alpha1.CancelSessionRequest{SessionId: id})
 }
 
 // AnswerPermission implements v1alpha1.AgentServiceServer.

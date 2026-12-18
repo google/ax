@@ -98,10 +98,10 @@ func main() {
 
 // send sends msg to the session and streams events until the session is idle.
 func send(ctx context.Context, client v1alpha1.AgentServiceClient, atespace, sessionID, msg string) error {
-	_, err := client.Send(ctx, &v1alpha1.SendRequest{
+	_, err := client.SendEvents(ctx, &v1alpha1.SendEventsRequest{
 		Atespace:  atespace,
 		SessionId: sessionID,
-		Input:     &v1alpha1.InputEvent{Text: msg},
+		Event:     &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: msg}},
 	})
 	if err != nil {
 		return err

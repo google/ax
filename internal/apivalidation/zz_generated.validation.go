@@ -103,15 +103,15 @@ func Validate_AnswerPermissionRequest(
 	return errs
 }
 
-// Validate_CancelRequest validates an instance of CancelRequest according
+// Validate_CancelSessionRequest validates an instance of CancelSessionRequest according
 // to declarative validation rules in the API schema.
-func Validate_CancelRequest(
+func Validate_CancelSessionRequest(
 	ctx context.Context, op operation.Operation, fldPath *field.Path,
-	obj, oldObj *v1alpha1.CancelRequest) (errs field.ErrorList) {
+	obj, oldObj *v1alpha1.CancelSessionRequest) (errs field.ErrorList) {
 
-	// field v1alpha1.CancelRequest.Atespace has no validation
+	// field v1alpha1.CancelSessionRequest.Atespace has no validation
 
-	{ // field v1alpha1.CancelRequest.SessionId
+	{ // field v1alpha1.CancelSessionRequest.SessionId
 		fn := func(
 			fldPath *field.Path,
 			obj, oldObj *string,
@@ -134,7 +134,7 @@ func Validate_CancelRequest(
 			return
 		}
 		oldVal := safe.Field(oldObj,
-			func(oldObj *v1alpha1.CancelRequest) *string {
+			func(oldObj *v1alpha1.CancelSessionRequest) *string {
 				return &oldObj.SessionId
 			})
 		errs = append(errs, fn(fldPath.Child("session_id"), &obj.SessionId, oldVal, oldObj != nil)...)
@@ -1523,15 +1523,15 @@ func Validate_ResourcesSpec(
 	return errs
 }
 
-// Validate_SendRequest validates an instance of SendRequest according
+// Validate_SendEventsRequest validates an instance of SendEventsRequest according
 // to declarative validation rules in the API schema.
-func Validate_SendRequest(
+func Validate_SendEventsRequest(
 	ctx context.Context, op operation.Operation, fldPath *field.Path,
-	obj, oldObj *v1alpha1.SendRequest) (errs field.ErrorList) {
+	obj, oldObj *v1alpha1.SendEventsRequest) (errs field.ErrorList) {
 
-	// field v1alpha1.SendRequest.Atespace has no validation
+	// field v1alpha1.SendEventsRequest.Atespace has no validation
 
-	{ // field v1alpha1.SendRequest.SessionId
+	{ // field v1alpha1.SendEventsRequest.SessionId
 		fn := func(
 			fldPath *field.Path,
 			obj, oldObj *string,
@@ -1554,42 +1554,14 @@ func Validate_SendRequest(
 			return
 		}
 		oldVal := safe.Field(oldObj,
-			func(oldObj *v1alpha1.SendRequest) *string {
+			func(oldObj *v1alpha1.SendEventsRequest) *string {
 				return &oldObj.SessionId
 			})
 		errs = append(errs, fn(fldPath.Child("session_id"), &obj.SessionId, oldVal, oldObj != nil)...)
 	}
 
-	{ // field v1alpha1.SendRequest.Input
-		fn := func(
-			fldPath *field.Path,
-			obj, oldObj *v1alpha1.InputEvent,
-			oldValueCorrelated bool) (errs field.ErrorList) {
-			// don't revalidate unchanged data
-			if oldValueCorrelated && op.Type == operation.Update {
-				if axDeepEqual(obj, oldObj) {
-					return nil
-				}
-			}
-			// call field-attached validations
-			earlyReturn := false
-			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
-				errs = append(errs, e...)
-				earlyReturn = true
-			}
-			if earlyReturn {
-				return // do not proceed
-			}
-			return
-		}
-		oldVal := safe.Field(oldObj,
-			func(oldObj *v1alpha1.SendRequest) *v1alpha1.InputEvent {
-				return oldObj.Input
-			})
-		errs = append(errs, fn(fldPath.Child("input"), obj.Input, oldVal, oldObj != nil)...)
-	}
-
-	// field v1alpha1.SendRequest.PermissionMode has no validation
+	// field v1alpha1.SendEventsRequest.PermissionMode has no validation
+	// field v1alpha1.SendEventsRequest.Event has no validation
 	return errs
 }
 

@@ -62,9 +62,12 @@ func newAgentSession(t *testing.T, ctx context.Context) string {
 
 func agentSend(t *testing.T, ctx context.Context, id, text string) {
 	t.Helper()
-	_, err := env.AgentClient.Send(ctx, &v1alpha1.SendRequest{SessionId: id, Input: &v1alpha1.InputEvent{Text: text}})
+	_, err := env.AgentClient.SendEvents(ctx, &v1alpha1.SendEventsRequest{
+		SessionId: id,
+		Event:     &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: text}},
+	})
 	if err != nil {
-		t.Fatalf("Send(%q): %v", text, err)
+		t.Fatalf("SendEvents(%q): %v", text, err)
 	}
 }
 

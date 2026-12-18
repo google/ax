@@ -193,9 +193,9 @@ func TestCreateSendGetStreamAndDelete(t *testing.T) {
 		t.Fatalf("state = %v, want SESSION_STATE_IDLE", created.GetState())
 	}
 
-	sess, err := client.Send(ctx, &v1alpha1.SendRequest{
+	sess, err := client.SendEvents(ctx, &v1alpha1.SendEventsRequest{
 		SessionId:      created.GetId(),
-		Input:          &v1alpha1.InputEvent{Text: "tool-err"},
+		Event:          &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "tool-err"}},
 		PermissionMode: v1alpha1.PermissionMode_PERMISSION_MODE_ACCEPT_EDITS,
 	})
 	if err != nil {
@@ -275,9 +275,9 @@ func TestValidationAndPerInputPermissionMode(t *testing.T) {
 	defer cancel()
 
 	const id = "5f0c9d4e-2b1a-4c3d-9e8f-0a1b2c3d4e5f"
-	if _, err := client.Send(ctx, &v1alpha1.SendRequest{
+	if _, err := client.SendEvents(ctx, &v1alpha1.SendEventsRequest{
 		SessionId: id,
-		Input:     &v1alpha1.InputEvent{Text: "hi"},
+		Event:     &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "hi"}},
 	}); status.Code(err) != codes.NotFound {
 		t.Fatalf("Send to missing session = %v, want NotFound", err)
 	}
@@ -302,9 +302,9 @@ func TestValidationAndPerInputPermissionMode(t *testing.T) {
 		{v1alpha1.PermissionMode_PERMISSION_MODE_ACCEPT_EDITS, "accept_edits"},
 		{v1alpha1.PermissionMode_PERMISSION_MODE_UNSPECIFIED, "ask"},
 	} {
-		if _, err := client.Send(ctx, &v1alpha1.SendRequest{
+		if _, err := client.SendEvents(ctx, &v1alpha1.SendEventsRequest{
 			SessionId:      id,
-			Input:          &v1alpha1.InputEvent{Text: "go"},
+			Event:          &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "go"}},
 			PermissionMode: tc.mode,
 		}); err != nil {
 			t.Fatal(err)
@@ -325,29 +325,29 @@ func TestValidationAndPerInputPermissionMode(t *testing.T) {
 			return err
 		},
 		"send-missing-session-id": func() error {
-			_, err := client.Send(ctx, &v1alpha1.SendRequest{Input: &v1alpha1.InputEvent{Text: "hi"}})
+			_, err := client.SendEvents(ctx, &v1alpha1.SendEventsRequest{Event: &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "hi"}}})
 			return err
 		},
 		"send-non-uuid": func() error {
-			_, err := client.Send(ctx, &v1alpha1.SendRequest{SessionId: "not-a-uuid", Input: &v1alpha1.InputEvent{Text: "hi"}})
+			_, err := client.SendEvents(ctx, &v1alpha1.SendEventsRequest{SessionId: "not-a-uuid", Event: &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "hi"}}})
 			return err
 		},
 		"send-other-atespace": func() error {
-			_, err := client.Send(ctx, &v1alpha1.SendRequest{Atespace: "other", SessionId: id, Input: &v1alpha1.InputEvent{Text: "hi"}})
+			_, err := client.SendEvents(ctx, &v1alpha1.SendEventsRequest{Atespace: "other", SessionId: id, Event: &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "hi"}}})
 			return err
 		},
 		"missing-input": func() error {
-			_, err := client.Send(ctx, &v1alpha1.SendRequest{SessionId: id})
+			_, err := client.SendEvents(ctx, &v1alpha1.SendEventsRequest{SessionId: id})
 			return err
 		},
 		"blank-input": func() error {
-			_, err := client.Send(ctx, &v1alpha1.SendRequest{SessionId: id, Input: &v1alpha1.InputEvent{Text: "  "}})
+			_, err := client.SendEvents(ctx, &v1alpha1.SendEventsRequest{SessionId: id, Event: &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "  "}}})
 			return err
 		},
 		"disallowed-bypass": func() error {
-			_, err := client.Send(ctx, &v1alpha1.SendRequest{
+			_, err := client.SendEvents(ctx, &v1alpha1.SendEventsRequest{
 				SessionId:      id,
-				Input:          &v1alpha1.InputEvent{Text: "hi"},
+				Event:          &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "hi"}},
 				PermissionMode: v1alpha1.PermissionMode_PERMISSION_MODE_BYPASS,
 			})
 			return err
@@ -376,7 +376,7 @@ func TestPermissionFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.Send(ctx, &v1alpha1.SendRequest{SessionId: created.GetId(), Input: &v1alpha1.InputEvent{Text: "run it"}}); err != nil {
+	if _, err := client.SendEvents(ctx, &v1alpha1.SendEventsRequest{SessionId: created.GetId(), Event: &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "run it"}}}); err != nil {
 		t.Fatal(err)
 	}
 	stream, err := client.StreamEvents(ctx, &v1alpha1.StreamEventsRequest{SessionId: created.GetId()})
@@ -434,14 +434,14 @@ func TestBusyAndCancel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.Send(ctx, &v1alpha1.SendRequest{SessionId: created.GetId(), Input: &v1alpha1.InputEvent{Text: "work"}}); err != nil {
+	if _, err := client.SendEvents(ctx, &v1alpha1.SendEventsRequest{SessionId: created.GetId(), Event: &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "work"}}}); err != nil {
 		t.Fatal(err)
 	}
 	<-bh.started
 
-	if _, err := client.Send(ctx, &v1alpha1.SendRequest{
+	if _, err := client.SendEvents(ctx, &v1alpha1.SendEventsRequest{
 		SessionId: created.GetId(),
-		Input:     &v1alpha1.InputEvent{Text: "second"},
+		Event:     &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "second"}},
 	}); status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("busy send = %v, want FailedPrecondition", err)
 	}
@@ -450,7 +450,7 @@ func TestBusyAndCancel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.Cancel(ctx, &v1alpha1.CancelRequest{SessionId: created.GetId()}); err != nil {
+	if _, err := client.CancelSession(ctx, &v1alpha1.CancelSessionRequest{SessionId: created.GetId()}); err != nil {
 		t.Fatal(err)
 	}
 	evs := recvUntil(t, stream, isIdle)
@@ -459,7 +459,7 @@ func TestBusyAndCancel(t *testing.T) {
 		t.Fatalf("terminal idle state = %v, want error=canceled", last)
 	}
 
-	if _, err := client.Cancel(ctx, &v1alpha1.CancelRequest{SessionId: created.GetId()}); status.Code(err) != codes.FailedPrecondition {
+	if _, err := client.CancelSession(ctx, &v1alpha1.CancelSessionRequest{SessionId: created.GetId()}); status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("idle cancel = %v, want FailedPrecondition", err)
 	}
 }
@@ -473,7 +473,7 @@ func TestCompactSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.Send(ctx, &v1alpha1.SendRequest{SessionId: created.GetId(), Input: &v1alpha1.InputEvent{Text: "hello"}}); err != nil {
+	if _, err := client.SendEvents(ctx, &v1alpha1.SendEventsRequest{SessionId: created.GetId(), Event: &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "hello"}}}); err != nil {
 		t.Fatal(err)
 	}
 	stream, err := client.StreamEvents(ctx, &v1alpha1.StreamEventsRequest{SessionId: created.GetId()})
@@ -556,7 +556,7 @@ func TestAgentSelection(t *testing.T) {
 	}
 
 	// Send via gRPC stays on claude and supports per-turn permission_mode.
-	if _, err := client.Send(ctx, &v1alpha1.SendRequest{SessionId: id, Input: &v1alpha1.InputEvent{Text: "next"}}); err != nil {
+	if _, err := client.SendEvents(ctx, &v1alpha1.SendEventsRequest{SessionId: id, Event: &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "next"}}}); err != nil {
 		t.Fatal(err)
 	}
 	evs := recvUntil(t, stream, isIdle)
@@ -564,9 +564,9 @@ func TestAgentSelection(t *testing.T) {
 		t.Fatalf("output = %q, want claude:ask:next", evs[2].GetOutput().GetText())
 	}
 
-	if _, err := client.Send(ctx, &v1alpha1.SendRequest{
+	if _, err := client.SendEvents(ctx, &v1alpha1.SendEventsRequest{
 		SessionId:      id,
-		Input:          &v1alpha1.InputEvent{Text: "edits"},
+		Event:          &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "edits"}},
 		PermissionMode: v1alpha1.PermissionMode_PERMISSION_MODE_ACCEPT_EDITS,
 	}); err != nil {
 		t.Fatal(err)
