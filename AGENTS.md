@@ -20,6 +20,7 @@ internal/uniharness     Imported uniharness (agy/claude/codex CLI harnesses, ses
 internal/server         gRPC handlers
 internal/store          memory + postgres backends
 internal/substrate      The only client of the Substrate Control API
+internal/tasklogs       Live task output: Source interface + opt-in Kubernetes pods/log adapter
 internal/install        ax local / ax install: Kind cluster, Substrate bootstrap
 internal/workspace      spec.setup: git, files, skills, commands
 internal/metadata, internal/guest  In-sandbox metadata server and guest services
