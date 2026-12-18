@@ -49,8 +49,10 @@ type nameSet map[string]struct{}
 type MemoryStore struct {
 	mu               sync.RWMutex
 	tasks            map[string]*v1alpha1.Task
+	taskSourceTags   map[string]string
 	tasksByWorkspace map[bindingKey]nameSet
 	tasksByGateway   map[bindingKey]nameSet
+	tasksBySourceTag map[bindingKey]nameSet
 	models           map[string]*v1alpha1.Model
 	workspaces       map[string]*v1alpha1.Workspace
 	gateways         map[string]*v1alpha1.Gateway
@@ -69,8 +71,10 @@ var _ store.Store = (*MemoryStore)(nil)
 func NewStore() *MemoryStore {
 	return &MemoryStore{
 		tasks:            make(map[string]*v1alpha1.Task),
+		taskSourceTags:   make(map[string]string),
 		tasksByWorkspace: make(map[bindingKey]nameSet),
 		tasksByGateway:   make(map[bindingKey]nameSet),
+		tasksBySourceTag: make(map[bindingKey]nameSet),
 		models:           make(map[string]*v1alpha1.Model),
 		workspaces:       make(map[string]*v1alpha1.Workspace),
 		gateways:         make(map[string]*v1alpha1.Gateway),
@@ -148,6 +152,38 @@ func (s *MemoryStore) SaveTask(ctx context.Context, task *v1alpha1.Task) error {
 	return nil
 }
 
+// SaveTaskWithSourceTag stores task together with its internal Substrate
+// snapshot tag.
+func (s *MemoryStore) SaveTaskWithSourceTag(ctx context.Context, task *v1alpha1.Task, sourceTag string) error {
+	if err := s.SaveTask(ctx, task); err != nil {
+		return err
+	}
+	key := taskKey(task.Metadata.Atespace, task.Metadata.Name)
+	s.mu.Lock()
+	if prev := s.taskSourceTags[key]; prev != "" {
+		removeBinding(s.tasksBySourceTag, task.Metadata.Atespace, prev, task.Metadata.Name)
+	}
+	if sourceTag != "" {
+		s.taskSourceTags[key] = sourceTag
+		addBinding(s.tasksBySourceTag, task.Metadata.Atespace, sourceTag, task.Metadata.Name)
+	} else {
+		delete(s.taskSourceTags, key)
+	}
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *MemoryStore) GetTaskSourceTag(_ context.Context, atespace, name string) (string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	key := taskKey(atespace, name)
+	if _, ok := s.tasks[key]; !ok {
+		return "", store.ErrNotFound
+	}
+	return s.taskSourceTags[key], nil
+}
+
 func (s *MemoryStore) GetTask(ctx context.Context, atespace, name string) (*v1alpha1.Task, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -183,7 +219,9 @@ func (s *MemoryStore) UpdateTaskStatus(ctx context.Context, atespace, name strin
 	if !ok {
 		return store.ErrNotFound
 	}
+	s.unindexTaskLocked(t)
 	t.Status = clone(status)
+	s.indexTaskLocked(t)
 	return nil
 }
 
@@ -193,6 +231,10 @@ func (s *MemoryStore) DeleteTask(ctx context.Context, atespace, name string) err
 	defer s.mu.Unlock()
 	if old, ok := s.tasks[key]; ok {
 		s.unindexTaskLocked(old)
+		if prev := s.taskSourceTags[key]; prev != "" {
+			removeBinding(s.tasksBySourceTag, old.Metadata.Atespace, prev, old.Metadata.Name)
+			delete(s.taskSourceTags, key)
+		}
 		delete(s.tasks, key)
 	}
 	return nil
@@ -212,6 +254,14 @@ func (s *MemoryStore) ListTaskNamesByGateway(_ context.Context, atespace, gatewa
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return listTaskNames(s.tasksByGateway, atespace, gateway, limit), nil
+}
+
+// ListTaskNamesBySourceTag returns the names of tasks in atespace forked from
+// sourceTag, sorted by name. A limit <= 0 returns all matching task names.
+func (s *MemoryStore) ListTaskNamesBySourceTag(_ context.Context, atespace, sourceTag string, limit int64) ([]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return listTaskNames(s.tasksBySourceTag, atespace, sourceTag, limit), nil
 }
 
 // indexTaskLocked records task's Workspace and Gateway bindings. Caller must hold s.mu.Lock.

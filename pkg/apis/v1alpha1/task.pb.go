@@ -446,7 +446,10 @@ type TaskStatus struct {
 	State       TaskState    `protobuf:"varint,5,opt,name=state,proto3,enum=ax.v1alpha1.TaskState" json:"state,omitempty"`
 	// Effective command argv executed by each run: spec.commands if set,
 	// otherwise the image's ENTRYPOINT + CMD.
-	ResolvedArgv  []string `protobuf:"bytes,6,rep,name=resolved_argv,json=resolvedArgv,proto3" json:"resolved_argv,omitempty"`
+	ResolvedArgv []string `protobuf:"bytes,6,rep,name=resolved_argv,json=resolvedArgv,proto3" json:"resolved_argv,omitempty"`
+	// Server-set provenance on forked tasks; empty on tasks created from a Workspace.
+	// UID of the source task (stable even if the source is deleted or its name reused).
+	SourceTaskUid string `protobuf:"bytes,7,opt,name=source_task_uid,json=sourceTaskUid,proto3" json:"source_task_uid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -521,6 +524,13 @@ func (x *TaskStatus) GetResolvedArgv() []string {
 		return x.ResolvedArgv
 	}
 	return nil
+}
+
+func (x *TaskStatus) GetSourceTaskUid() string {
+	if x != nil {
+		return x.SourceTaskUid
+	}
+	return ""
 }
 
 // Tasks
@@ -898,6 +908,177 @@ func (x *ResumeTaskRequest) GetName() string {
 	return ""
 }
 
+// +k8s:customValidation # name not reserved for setup actors; name must differ from source_task
+type ForkTaskRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Atespace string                 `protobuf:"bytes,1,opt,name=atespace,proto3" json:"atespace,omitempty"`
+	// Source task name in the same atespace. Must be SUSPENDED with at least one snapshot.
+	//
+	// +k8s:required
+	SourceTask string `protobuf:"bytes,2,opt,name=source_task,json=sourceTask,proto3" json:"source_task,omitempty"`
+	// Name of the new forked task.
+	//
+	// +k8s:required
+	// +k8s:format=k8s-short-name
+	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	// Optional execution and privilege overrides for the forked task.
+	// Any unset field is inherited from the source task.
+	//
+	// +k8s:optional
+	Overrides     *ForkOverrides `protobuf:"bytes,4,opt,name=overrides,proto3" json:"overrides,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ForkTaskRequest) Reset() {
+	*x = ForkTaskRequest{}
+	mi := &file_pkg_apis_v1alpha1_task_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ForkTaskRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ForkTaskRequest) ProtoMessage() {}
+
+func (x *ForkTaskRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_task_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ForkTaskRequest.ProtoReflect.Descriptor instead.
+func (*ForkTaskRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_task_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ForkTaskRequest) GetAtespace() string {
+	if x != nil {
+		return x.Atespace
+	}
+	return ""
+}
+
+func (x *ForkTaskRequest) GetSourceTask() string {
+	if x != nil {
+		return x.SourceTask
+	}
+	return ""
+}
+
+func (x *ForkTaskRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ForkTaskRequest) GetOverrides() *ForkOverrides {
+	if x != nil {
+		return x.Overrides
+	}
+	return nil
+}
+
+// Explicit per-fork overrides. Any unset field is inherited from the source task.
+//
+// +k8s:customValidation # gateway and no_gateway are mutually exclusive
+type ForkOverrides struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Commands []string               `protobuf:"bytes,1,rep,name=commands,proto3" json:"commands,omitempty"`
+	// Free-form runner config (max 16 KiB JSON). If unset, inherits the source task's config.
+	//
+	// +k8s:optional
+	// +k8s:customValidation # at most 16 KiB as JSON
+	Config *structpb.Struct `protobuf:"bytes,2,opt,name=config,proto3" json:"config,omitempty"`
+	// Gateway for the forked task. If unset and no_gateway is false, inherits
+	// the source task's gateway. Mutually exclusive with no_gateway.
+	//
+	// +k8s:optional
+	Gateway *GatewayRef `protobuf:"bytes,3,opt,name=gateway,proto3" json:"gateway,omitempty"`
+	// When true, the forked task has no Gateway (no external network access),
+	// instead of inheriting the source task's gateway. Mutually exclusive with gateway.
+	NoGateway bool `protobuf:"varint,4,opt,name=no_gateway,json=noGateway,proto3" json:"no_gateway,omitempty"`
+	// Override spec.debug (guest gRPC services / ax ssh). If unset, inherits the
+	// source task's debug setting.
+	Debug         *bool `protobuf:"varint,5,opt,name=debug,proto3,oneof" json:"debug,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ForkOverrides) Reset() {
+	*x = ForkOverrides{}
+	mi := &file_pkg_apis_v1alpha1_task_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ForkOverrides) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ForkOverrides) ProtoMessage() {}
+
+func (x *ForkOverrides) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_apis_v1alpha1_task_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ForkOverrides.ProtoReflect.Descriptor instead.
+func (*ForkOverrides) Descriptor() ([]byte, []int) {
+	return file_pkg_apis_v1alpha1_task_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *ForkOverrides) GetCommands() []string {
+	if x != nil {
+		return x.Commands
+	}
+	return nil
+}
+
+func (x *ForkOverrides) GetConfig() *structpb.Struct {
+	if x != nil {
+		return x.Config
+	}
+	return nil
+}
+
+func (x *ForkOverrides) GetGateway() *GatewayRef {
+	if x != nil {
+		return x.Gateway
+	}
+	return nil
+}
+
+func (x *ForkOverrides) GetNoGateway() bool {
+	if x != nil {
+		return x.NoGateway
+	}
+	return false
+}
+
+func (x *ForkOverrides) GetDebug() bool {
+	if x != nil && x.Debug != nil {
+		return *x.Debug
+	}
+	return false
+}
+
 var File_pkg_apis_v1alpha1_task_proto protoreflect.FileDescriptor
 
 const file_pkg_apis_v1alpha1_task_proto_rawDesc = "" +
@@ -925,7 +1106,7 @@ const file_pkg_apis_v1alpha1_task_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\"\x1a\n" +
 	"\x04Goal\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\"\x85\x02\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"\xad\x02\n" +
 	"\n" +
 	"TaskStatus\x12\x14\n" +
 	"\x05actor\x18\x01 \x01(\tR\x05actor\x12\x1b\n" +
@@ -935,7 +1116,8 @@ const file_pkg_apis_v1alpha1_task_proto_rawDesc = "" +
 	"conditions\x18\x04 \x03(\v2\x16.ax.v1alpha1.ConditionR\n" +
 	"conditions\x12,\n" +
 	"\x05state\x18\x05 \x01(\x0e2\x16.ax.v1alpha1.TaskStateR\x05state\x12#\n" +
-	"\rresolved_argv\x18\x06 \x03(\tR\fresolvedArgv\"@\n" +
+	"\rresolved_argv\x18\x06 \x03(\tR\fresolvedArgv\x12&\n" +
+	"\x0fsource_task_uid\x18\a \x01(\tR\rsourceTaskUid\"@\n" +
 	"\x0eGetTaskRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"j\n" +
@@ -957,7 +1139,21 @@ const file_pkg_apis_v1alpha1_task_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"C\n" +
 	"\x11ResumeTaskRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name*\xdf\x01\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\x9c\x01\n" +
+	"\x0fForkTaskRequest\x12\x1a\n" +
+	"\batespace\x18\x01 \x01(\tR\batespace\x12\x1f\n" +
+	"\vsource_task\x18\x02 \x01(\tR\n" +
+	"sourceTask\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x128\n" +
+	"\toverrides\x18\x04 \x01(\v2\x1a.ax.v1alpha1.ForkOverridesR\toverrides\"\xd3\x01\n" +
+	"\rForkOverrides\x12\x1a\n" +
+	"\bcommands\x18\x01 \x03(\tR\bcommands\x12/\n" +
+	"\x06config\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x06config\x121\n" +
+	"\agateway\x18\x03 \x01(\v2\x17.ax.v1alpha1.GatewayRefR\agateway\x12\x1d\n" +
+	"\n" +
+	"no_gateway\x18\x04 \x01(\bR\tnoGateway\x12\x19\n" +
+	"\x05debug\x18\x05 \x01(\bH\x00R\x05debug\x88\x01\x01B\b\n" +
+	"\x06_debug*\xdf\x01\n" +
 	"\tTaskState\x12\x1a\n" +
 	"\x16TASK_STATE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13TASK_STATE_RESUMING\x10\x01\x12\x16\n" +
@@ -981,7 +1177,7 @@ func file_pkg_apis_v1alpha1_task_proto_rawDescGZIP() []byte {
 }
 
 var file_pkg_apis_v1alpha1_task_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pkg_apis_v1alpha1_task_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_pkg_apis_v1alpha1_task_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_pkg_apis_v1alpha1_task_proto_goTypes = []any{
 	(TaskState)(0),             // 0: ax.v1alpha1.TaskState
 	(*Task)(nil),               // 1: ax.v1alpha1.Task
@@ -996,34 +1192,39 @@ var file_pkg_apis_v1alpha1_task_proto_goTypes = []any{
 	(*DeleteTaskRequest)(nil),  // 10: ax.v1alpha1.DeleteTaskRequest
 	(*SuspendTaskRequest)(nil), // 11: ax.v1alpha1.SuspendTaskRequest
 	(*ResumeTaskRequest)(nil),  // 12: ax.v1alpha1.ResumeTaskRequest
-	(*ObjectMeta)(nil),         // 13: ax.v1alpha1.ObjectMeta
-	(*Profile)(nil),            // 14: ax.v1alpha1.Profile
-	(*WorkspaceRef)(nil),       // 15: ax.v1alpha1.WorkspaceRef
-	(*structpb.Struct)(nil),    // 16: google.protobuf.Struct
-	(*GatewayRef)(nil),         // 17: ax.v1alpha1.GatewayRef
-	(*ObjectRef)(nil),          // 18: ax.v1alpha1.ObjectRef
-	(*Condition)(nil),          // 19: ax.v1alpha1.Condition
+	(*ForkTaskRequest)(nil),    // 13: ax.v1alpha1.ForkTaskRequest
+	(*ForkOverrides)(nil),      // 14: ax.v1alpha1.ForkOverrides
+	(*ObjectMeta)(nil),         // 15: ax.v1alpha1.ObjectMeta
+	(*Profile)(nil),            // 16: ax.v1alpha1.Profile
+	(*WorkspaceRef)(nil),       // 17: ax.v1alpha1.WorkspaceRef
+	(*structpb.Struct)(nil),    // 18: google.protobuf.Struct
+	(*GatewayRef)(nil),         // 19: ax.v1alpha1.GatewayRef
+	(*ObjectRef)(nil),          // 20: ax.v1alpha1.ObjectRef
+	(*Condition)(nil),          // 21: ax.v1alpha1.Condition
 }
 var file_pkg_apis_v1alpha1_task_proto_depIdxs = []int32{
-	13, // 0: ax.v1alpha1.Task.metadata:type_name -> ax.v1alpha1.ObjectMeta
+	15, // 0: ax.v1alpha1.Task.metadata:type_name -> ax.v1alpha1.ObjectMeta
 	2,  // 1: ax.v1alpha1.Task.spec:type_name -> ax.v1alpha1.TaskSpec
 	5,  // 2: ax.v1alpha1.Task.status:type_name -> ax.v1alpha1.TaskStatus
-	14, // 3: ax.v1alpha1.TaskSpec.profile:type_name -> ax.v1alpha1.Profile
+	16, // 3: ax.v1alpha1.TaskSpec.profile:type_name -> ax.v1alpha1.Profile
 	3,  // 4: ax.v1alpha1.TaskSpec.env:type_name -> ax.v1alpha1.EnvVar
-	15, // 5: ax.v1alpha1.TaskSpec.workspace:type_name -> ax.v1alpha1.WorkspaceRef
-	16, // 6: ax.v1alpha1.TaskSpec.config:type_name -> google.protobuf.Struct
+	17, // 5: ax.v1alpha1.TaskSpec.workspace:type_name -> ax.v1alpha1.WorkspaceRef
+	18, // 6: ax.v1alpha1.TaskSpec.config:type_name -> google.protobuf.Struct
 	4,  // 7: ax.v1alpha1.TaskSpec.goal:type_name -> ax.v1alpha1.Goal
-	17, // 8: ax.v1alpha1.TaskSpec.gateway:type_name -> ax.v1alpha1.GatewayRef
-	18, // 9: ax.v1alpha1.TaskStatus.ate_template:type_name -> ax.v1alpha1.ObjectRef
-	19, // 10: ax.v1alpha1.TaskStatus.conditions:type_name -> ax.v1alpha1.Condition
+	19, // 8: ax.v1alpha1.TaskSpec.gateway:type_name -> ax.v1alpha1.GatewayRef
+	20, // 9: ax.v1alpha1.TaskStatus.ate_template:type_name -> ax.v1alpha1.ObjectRef
+	21, // 10: ax.v1alpha1.TaskStatus.conditions:type_name -> ax.v1alpha1.Condition
 	0,  // 11: ax.v1alpha1.TaskStatus.state:type_name -> ax.v1alpha1.TaskState
 	1,  // 12: ax.v1alpha1.ListTasksResponse.tasks:type_name -> ax.v1alpha1.Task
 	1,  // 13: ax.v1alpha1.CreateTaskRequest.task:type_name -> ax.v1alpha1.Task
-	14, // [14:14] is the sub-list for method output_type
-	14, // [14:14] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	14, // 14: ax.v1alpha1.ForkTaskRequest.overrides:type_name -> ax.v1alpha1.ForkOverrides
+	18, // 15: ax.v1alpha1.ForkOverrides.config:type_name -> google.protobuf.Struct
+	19, // 16: ax.v1alpha1.ForkOverrides.gateway:type_name -> ax.v1alpha1.GatewayRef
+	17, // [17:17] is the sub-list for method output_type
+	17, // [17:17] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_pkg_apis_v1alpha1_task_proto_init() }
@@ -1034,13 +1235,14 @@ func file_pkg_apis_v1alpha1_task_proto_init() {
 	file_pkg_apis_v1alpha1_common_proto_init()
 	file_pkg_apis_v1alpha1_gateway_proto_init()
 	file_pkg_apis_v1alpha1_workspace_proto_init()
+	file_pkg_apis_v1alpha1_task_proto_msgTypes[13].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_apis_v1alpha1_task_proto_rawDesc), len(file_pkg_apis_v1alpha1_task_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   12,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

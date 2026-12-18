@@ -236,8 +236,37 @@ func (s *Store) delete(ctx context.Context, t table, atespace, name string) erro
 
 // SaveTask stores or replaces a task. Tasks are immutable, so replacing one
 // only changes its metadata (such as delete_time) and keeps its position in
-// lists.
+// lists and any existing internal source_tag.
 func (s *Store) SaveTask(ctx context.Context, task *v1alpha1.Task) error {
+	if err := prepareTaskForSave(task); err != nil {
+		return err
+	}
+	return s.save(ctx, tasksTable, task.Metadata, task, true)
+}
+
+// SaveTaskWithSourceTag stores task together with its internal Substrate
+// snapshot tag in a single atomic upsert.
+func (s *Store) SaveTaskWithSourceTag(ctx context.Context, task *v1alpha1.Task, sourceTag string) error {
+	if err := prepareTaskForSave(task); err != nil {
+		return err
+	}
+	data, err := protojson.Marshal(task)
+	if err != nil {
+		return fmt.Errorf("marshaling %s: %w", tasksTable, err)
+	}
+	_, err = s.pool.Exec(ctx, `
+		INSERT INTO tasks (atespace, name, data, saved_at, source_tag)
+		VALUES ($1, $2, $3, clock_timestamp(), NULLIF($4, ''))
+		ON CONFLICT (atespace, name) DO UPDATE
+		SET data = EXCLUDED.data, source_tag = EXCLUDED.source_tag`,
+		task.Metadata.Atespace, task.Metadata.Name, string(data), sourceTag)
+	if err != nil {
+		return fmt.Errorf("saving %s: %w", tasksTable, err)
+	}
+	return nil
+}
+
+func prepareTaskForSave(task *v1alpha1.Task) error {
 	if task.Metadata == nil {
 		task.Metadata = &v1alpha1.ObjectMeta{}
 	}
@@ -254,7 +283,22 @@ func (s *Store) SaveTask(ctx context.Context, task *v1alpha1.Task) error {
 	if task.Status == nil {
 		task.Status = &v1alpha1.TaskStatus{}
 	}
-	return s.save(ctx, tasksTable, task.Metadata, task, true)
+	return nil
+}
+
+// GetTaskSourceTag returns the internal Substrate snapshot tag for the named
+// task, "" if none, or store.ErrNotFound if the task does not exist.
+func (s *Store) GetTaskSourceTag(ctx context.Context, atespace, name string) (string, error) {
+	var tag string
+	err := s.pool.QueryRow(ctx, `SELECT COALESCE(source_tag, '') FROM tasks WHERE atespace = $1 AND name = $2`,
+		defaultAtespace(atespace), name).Scan(&tag)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", store.ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("getting task source_tag: %w", err)
+	}
+	return tag, nil
 }
 
 // GetTask retrieves a task by atespace and name.
@@ -285,6 +329,12 @@ func (s *Store) ListTaskNamesByWorkspace(ctx context.Context, atespace, workspac
 // gateway, newest first. A limit <= 0 returns all matching task names.
 func (s *Store) ListTaskNamesByGateway(ctx context.Context, atespace, gateway string, limit int64) ([]string, error) {
 	return s.listTaskNamesByField(ctx, `(data #>> '{spec,gateway,name}')`, atespace, gateway, limit)
+}
+
+// ListTaskNamesBySourceTag returns the names of tasks in atespace forked from
+// sourceTag, newest first. A limit <= 0 returns all matching task names.
+func (s *Store) ListTaskNamesBySourceTag(ctx context.Context, atespace, sourceTag string, limit int64) ([]string, error) {
+	return s.listTaskNamesByField(ctx, `source_tag`, atespace, sourceTag, limit)
 }
 
 // listTaskNamesByField queries task names in atespace where fieldExpr equals
