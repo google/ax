@@ -19,7 +19,7 @@ To change these files as an AX contributor, follow the [root AGENTS.md](../../AG
   - edit the YAML files, `test_wordcount.py`, or the task's goal to make a step pass.
   - edit the user's shell profile.
   - resume the agent task after it finishes. Its command finds the result file and exits without running the agent again, so create a new task instead.
-  - copy `debug: true` into production tasks. It is for this local example only, and production tasks should report their result through their own API.
+  - copy `remoteAccess.enabled: true` into production tasks. It is for this local example only, and production tasks should report their result through their own API.
 
 When a step says to wait, check every 15 seconds. If the condition is not met after 10 minutes, stop and follow "If a step fails" in `README.md`.
 

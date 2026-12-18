@@ -72,7 +72,7 @@ The `/workspace` volume is what survives suspend and resume. Agent Substrate sna
 
 **Shut down cleanly on `SIGTERM`.** Stop and suspend both deliver `SIGTERM` to PID 1. Forward it to the command's process group, wait a bounded grace period, then `SIGKILL` whatever is left. Flush anything the agent needs to survive a resume before you exit.
 
-**Serve guest services only when asked.** When `spec.debug` is true, the runner should also serve the [Agent Substrate guest services](https://github.com/agent-substrate/env) over gRPC on port 80, multiplexed with the HTTP endpoints using `h2c`. This is what `ax ssh` connects to. When `spec.debug` is false, leave them off. They allow arbitrary process execution and file access inside the sandbox, and `ax ssh` refuses to connect to a task that has not opted in.
+**Serve guest services only when asked.** When `spec.remoteAccess.enabled` is true, the runner should also serve the [Agent Substrate guest services](https://github.com/agent-substrate/env) over gRPC on port 80, multiplexed with the HTTP endpoints using `h2c`. This is what `ax ssh` connects to. When `spec.remoteAccess.enabled` is false, leave them off. They allow arbitrary process execution and file access inside the sandbox, and `ax ssh` refuses to connect to a task that has not opted in.
 
 ## The default runner
 
@@ -154,7 +154,8 @@ spec:
   profile:
     image: "ghcr.io/my-org/my-runner@sha256:..."
   commands: ["my-agent", "--goal", "fix the flaky test"]
-  debug: true
+  remoteAccess:
+    enabled: true
 ```
 
 For levels 2 and 3, name your template in `spec.profile.ateTemplate.name` instead of the image.
@@ -171,7 +172,7 @@ curl -i http://127.0.0.1:8080/readyz
 curl -s http://127.0.0.1:8099/metadata/v1alpha1/ax/task
 ```
 
-Once the image is built, the fastest end-to-end check is a task with `debug: true` and `ax ssh` into it to confirm the workspace, the command, and the environment look the way you expect.
+Once the image is built, the fastest end-to-end check is a task with `remoteAccess.enabled: true` and `ax ssh` into it to confirm the workspace, the command, and the environment look the way you expect.
 
 ## Checklist
 
@@ -183,4 +184,4 @@ Once the image is built, the fastest end-to-end check is a task with `debug: tru
 - Starts `spec.commands` in the workspace with `AX_METADATA_URL`, `AX_WORKSPACE` and `spec.env`
 - Keeps running after the command exits
 - Forwards `SIGTERM` to the command's process group and exits after a grace period
-- Serves guest gRPC services on port 80 only when `spec.debug` is true
+- Serves guest gRPC services on port 80 only when `spec.remoteAccess.enabled` is true

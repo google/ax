@@ -35,7 +35,7 @@ curl -s "$AX_METADATA_URL/metadata/v1alpha1/ax/task"
 
 ## Guest services
 
-When a task sets `spec.debug: true`, port 80 also serves the [Agent Substrate guest services](https://github.com/agent-substrate/env) over gRPC. They are off by default because they allow arbitrary process execution and file access inside the sandbox, and `ax ssh` refuses to connect to a task that has not enabled them.
+When a task sets `spec.remoteAccess.enabled: true`, port 80 also serves the [Agent Substrate guest services](https://github.com/agent-substrate/env) over gRPC. They are off by default because they allow arbitrary process execution and file access inside the sandbox, and `ax ssh` refuses to connect to a task that has not enabled them.
 
 - **Process service**: start, inspect, stream output from, and kill processes. This is what powers `ax ssh`.
 - **File system service**: streaming file reads and writes inside the workspace.

@@ -257,7 +257,8 @@ metadata:
   name: ${AX_CHECK_TASK}
   atespace: default
 spec:
-  debug: true
+  remoteAccess:
+    enabled: true
   profile:
     image: ${AX_TASK_IMAGE}
   commands: ["sleep", "infinity"]
