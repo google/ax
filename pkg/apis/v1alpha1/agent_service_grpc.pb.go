@@ -35,10 +35,10 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	AgentService_CreateSession_FullMethodName    = "/ax.v1alpha1.AgentService/CreateSession"
-	AgentService_Send_FullMethodName             = "/ax.v1alpha1.AgentService/Send"
+	AgentService_SendEvents_FullMethodName       = "/ax.v1alpha1.AgentService/SendEvents"
 	AgentService_GetSession_FullMethodName       = "/ax.v1alpha1.AgentService/GetSession"
 	AgentService_StreamEvents_FullMethodName     = "/ax.v1alpha1.AgentService/StreamEvents"
-	AgentService_Cancel_FullMethodName           = "/ax.v1alpha1.AgentService/Cancel"
+	AgentService_CancelSession_FullMethodName    = "/ax.v1alpha1.AgentService/CancelSession"
 	AgentService_AnswerPermission_FullMethodName = "/ax.v1alpha1.AgentService/AnswerPermission"
 	AgentService_CompactSession_FullMethodName   = "/ax.v1alpha1.AgentService/CompactSession"
 	AgentService_DeleteSession_FullMethodName    = "/ax.v1alpha1.AgentService/DeleteSession"
@@ -54,7 +54,7 @@ const (
 // change in any release without a compatibility guarantee.
 //
 // A session is a conversation with one agent. Clients create a session with
-// CreateSession and send inputs to it with Send; the agent processes one
+// CreateSession and send inputs to it with SendEvents; the agent processes one
 // input at a time and the server keeps the conversation. The agent's activity
 // is published as events, which StreamEvents replays and follows. One input
 // produces:
@@ -69,7 +69,7 @@ type AgentServiceClient interface {
 	// StreamEvents or GetSession. A session that does not exist fails with
 	// NOT_FOUND, and one that is already processing an input fails with
 	// FAILED_PRECONDITION.
-	Send(ctx context.Context, in *SendRequest, opts ...grpc.CallOption) (*Session, error)
+	SendEvents(ctx context.Context, in *SendEventsRequest, opts ...grpc.CallOption) (*Session, error)
 	// Gets a session.
 	GetSession(ctx context.Context, in *GetSessionRequest, opts ...grpc.CallOption) (*Session, error)
 	// Streams a session's events: first the retained events after since_seq,
@@ -79,7 +79,7 @@ type AgentServiceClient interface {
 	// Cancels the input or the compaction the session is processing. It ends
 	// with an error and the session becomes idle. A session that is
 	// processing nothing fails with FAILED_PRECONDITION.
-	Cancel(ctx context.Context, in *CancelRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	CancelSession(ctx context.Context, in *CancelSessionRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// Answers a pending permission request of an input sent with
 	// PERMISSION_MODE_ASK.
 	AnswerPermission(ctx context.Context, in *AnswerPermissionRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
@@ -111,10 +111,10 @@ func (c *agentServiceClient) CreateSession(ctx context.Context, in *CreateSessio
 	return out, nil
 }
 
-func (c *agentServiceClient) Send(ctx context.Context, in *SendRequest, opts ...grpc.CallOption) (*Session, error) {
+func (c *agentServiceClient) SendEvents(ctx context.Context, in *SendEventsRequest, opts ...grpc.CallOption) (*Session, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Session)
-	err := c.cc.Invoke(ctx, AgentService_Send_FullMethodName, in, out, cOpts...)
+	err := c.cc.Invoke(ctx, AgentService_SendEvents_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -150,10 +150,10 @@ func (c *agentServiceClient) StreamEvents(ctx context.Context, in *StreamEventsR
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AgentService_StreamEventsClient = grpc.ServerStreamingClient[Event]
 
-func (c *agentServiceClient) Cancel(ctx context.Context, in *CancelRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+func (c *agentServiceClient) CancelSession(ctx context.Context, in *CancelSessionRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(emptypb.Empty)
-	err := c.cc.Invoke(ctx, AgentService_Cancel_FullMethodName, in, out, cOpts...)
+	err := c.cc.Invoke(ctx, AgentService_CancelSession_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -200,7 +200,7 @@ func (c *agentServiceClient) DeleteSession(ctx context.Context, in *DeleteSessio
 // change in any release without a compatibility guarantee.
 //
 // A session is a conversation with one agent. Clients create a session with
-// CreateSession and send inputs to it with Send; the agent processes one
+// CreateSession and send inputs to it with SendEvents; the agent processes one
 // input at a time and the server keeps the conversation. The agent's activity
 // is published as events, which StreamEvents replays and follows. One input
 // produces:
@@ -215,7 +215,7 @@ type AgentServiceServer interface {
 	// StreamEvents or GetSession. A session that does not exist fails with
 	// NOT_FOUND, and one that is already processing an input fails with
 	// FAILED_PRECONDITION.
-	Send(context.Context, *SendRequest) (*Session, error)
+	SendEvents(context.Context, *SendEventsRequest) (*Session, error)
 	// Gets a session.
 	GetSession(context.Context, *GetSessionRequest) (*Session, error)
 	// Streams a session's events: first the retained events after since_seq,
@@ -225,7 +225,7 @@ type AgentServiceServer interface {
 	// Cancels the input or the compaction the session is processing. It ends
 	// with an error and the session becomes idle. A session that is
 	// processing nothing fails with FAILED_PRECONDITION.
-	Cancel(context.Context, *CancelRequest) (*emptypb.Empty, error)
+	CancelSession(context.Context, *CancelSessionRequest) (*emptypb.Empty, error)
 	// Answers a pending permission request of an input sent with
 	// PERMISSION_MODE_ASK.
 	AnswerPermission(context.Context, *AnswerPermissionRequest) (*emptypb.Empty, error)
@@ -250,8 +250,8 @@ type UnimplementedAgentServiceServer struct{}
 func (UnimplementedAgentServiceServer) CreateSession(context.Context, *CreateSessionRequest) (*Session, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateSession not implemented")
 }
-func (UnimplementedAgentServiceServer) Send(context.Context, *SendRequest) (*Session, error) {
-	return nil, status.Error(codes.Unimplemented, "method Send not implemented")
+func (UnimplementedAgentServiceServer) SendEvents(context.Context, *SendEventsRequest) (*Session, error) {
+	return nil, status.Error(codes.Unimplemented, "method SendEvents not implemented")
 }
 func (UnimplementedAgentServiceServer) GetSession(context.Context, *GetSessionRequest) (*Session, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetSession not implemented")
@@ -259,8 +259,8 @@ func (UnimplementedAgentServiceServer) GetSession(context.Context, *GetSessionRe
 func (UnimplementedAgentServiceServer) StreamEvents(*StreamEventsRequest, grpc.ServerStreamingServer[Event]) error {
 	return status.Error(codes.Unimplemented, "method StreamEvents not implemented")
 }
-func (UnimplementedAgentServiceServer) Cancel(context.Context, *CancelRequest) (*emptypb.Empty, error) {
-	return nil, status.Error(codes.Unimplemented, "method Cancel not implemented")
+func (UnimplementedAgentServiceServer) CancelSession(context.Context, *CancelSessionRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method CancelSession not implemented")
 }
 func (UnimplementedAgentServiceServer) AnswerPermission(context.Context, *AnswerPermissionRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method AnswerPermission not implemented")
@@ -310,20 +310,20 @@ func _AgentService_CreateSession_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
-func _AgentService_Send_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(SendRequest)
+func _AgentService_SendEvents_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SendEventsRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(AgentServiceServer).Send(ctx, in)
+		return srv.(AgentServiceServer).SendEvents(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: AgentService_Send_FullMethodName,
+		FullMethod: AgentService_SendEvents_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AgentServiceServer).Send(ctx, req.(*SendRequest))
+		return srv.(AgentServiceServer).SendEvents(ctx, req.(*SendEventsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -357,20 +357,20 @@ func _AgentService_StreamEvents_Handler(srv interface{}, stream grpc.ServerStrea
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AgentService_StreamEventsServer = grpc.ServerStreamingServer[Event]
 
-func _AgentService_Cancel_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CancelRequest)
+func _AgentService_CancelSession_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CancelSessionRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(AgentServiceServer).Cancel(ctx, in)
+		return srv.(AgentServiceServer).CancelSession(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: AgentService_Cancel_FullMethodName,
+		FullMethod: AgentService_CancelSession_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(AgentServiceServer).Cancel(ctx, req.(*CancelRequest))
+		return srv.(AgentServiceServer).CancelSession(ctx, req.(*CancelSessionRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -441,16 +441,16 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _AgentService_CreateSession_Handler,
 		},
 		{
-			MethodName: "Send",
-			Handler:    _AgentService_Send_Handler,
+			MethodName: "SendEvents",
+			Handler:    _AgentService_SendEvents_Handler,
 		},
 		{
 			MethodName: "GetSession",
 			Handler:    _AgentService_GetSession_Handler,
 		},
 		{
-			MethodName: "Cancel",
-			Handler:    _AgentService_Cancel_Handler,
+			MethodName: "CancelSession",
+			Handler:    _AgentService_CancelSession_Handler,
 		},
 		{
 			MethodName: "AnswerPermission",

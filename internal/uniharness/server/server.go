@@ -14,6 +14,9 @@
 
 // Package server exposes uniharness over the ax.v1alpha1.AgentService gRPC
 // API.
+//
+// WARNING: internal/uniharness is temporary and will be replaced soon.
+// Avoid building new dependencies on this package.
 package server
 
 import (
@@ -125,14 +128,14 @@ func (s *Server) createSession(req *v1alpha1.CreateSessionRequest, agent string)
 	return sessionToProto(info), info.Agent, nil
 }
 
-// Send sends an input to an existing session and returns the session in
+// SendEvents sends an input to an existing session and returns the session in
 // SESSION_STATE_RUNNING without waiting for the agent.
-func (s *Server) Send(_ context.Context, req *v1alpha1.SendRequest) (*v1alpha1.Session, error) {
+func (s *Server) SendEvents(_ context.Context, req *v1alpha1.SendEventsRequest) (*v1alpha1.Session, error) {
 	pb, _, err := s.send(req, "")
 	return pb, err
 }
 
-func (s *Server) send(req *v1alpha1.SendRequest, agent string) (*v1alpha1.Session, string, error) {
+func (s *Server) send(req *v1alpha1.SendEventsRequest, agent string) (*v1alpha1.Session, string, error) {
 	id, err := validateSessionRef(req.GetAtespace(), req.GetSessionId())
 	if err != nil {
 		return nil, "", err
@@ -234,8 +237,8 @@ func (s *Server) StreamEvents(req *v1alpha1.StreamEventsRequest, stream grpc.Ser
 	}
 }
 
-// Cancel interrupts the input or compaction currently running in a session.
-func (s *Server) Cancel(ctx context.Context, req *v1alpha1.CancelRequest) (*emptypb.Empty, error) {
+// CancelSession interrupts the input or compaction currently running in a session.
+func (s *Server) CancelSession(ctx context.Context, req *v1alpha1.CancelSessionRequest) (*emptypb.Empty, error) {
 	id, err := validateSessionRef(req.GetAtespace(), req.GetSessionId())
 	if err != nil {
 		return nil, err

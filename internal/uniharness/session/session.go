@@ -16,6 +16,9 @@
 // conversation with one harness, bound to a working directory. Clients send
 // inputs to a session one at a time; the resulting events can be observed by
 // any number of subscribers.
+//
+// WARNING: internal/uniharness is temporary and will be replaced soon.
+// Avoid building new dependencies on this package.
 package session
 
 import (

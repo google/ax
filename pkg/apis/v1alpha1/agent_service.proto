@@ -30,7 +30,7 @@ option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
 // change in any release without a compatibility guarantee.
 //
 // A session is a conversation with one agent. Clients create a session with
-// CreateSession and send inputs to it with Send; the agent processes one
+// CreateSession and send inputs to it with SendEvents; the agent processes one
 // input at a time and the server keeps the conversation. The agent's activity
 // is published as events, which StreamEvents replays and follows. One input
 // produces:
@@ -46,7 +46,7 @@ service AgentService {
   // StreamEvents or GetSession. A session that does not exist fails with
   // NOT_FOUND, and one that is already processing an input fails with
   // FAILED_PRECONDITION.
-  rpc Send(SendRequest) returns (Session);
+  rpc SendEvents(SendEventsRequest) returns (Session);
 
   // Gets a session.
   rpc GetSession(GetSessionRequest) returns (Session);
@@ -59,7 +59,7 @@ service AgentService {
   // Cancels the input or the compaction the session is processing. It ends
   // with an error and the session becomes idle. A session that is
   // processing nothing fails with FAILED_PRECONDITION.
-  rpc Cancel(CancelRequest) returns (google.protobuf.Empty);
+  rpc CancelSession(CancelSessionRequest) returns (google.protobuf.Empty);
 
   // Answers a pending permission request of an input sent with
   // PERMISSION_MODE_ASK.
@@ -198,7 +198,7 @@ message SessionStateEvent {
 }
 
 // InputEvent is an input to a session: what the client sends in a
-// SendRequest, and the event published when the session accepts it.
+// SendEventsRequest, and the event published when the session accepts it.
 message InputEvent {
   string text = 1;
 }
@@ -272,19 +272,23 @@ message CreateSessionRequest {
   ResourcesSpec resources = 6;
 }
 
-message SendRequest {
+message SendEventsRequest {
   // Atespace of the session. Defaults to "default".
   string atespace = 1;
-  // Session to send the input to, created with CreateSession.
+  // Session to send the event to, created with CreateSession.
   // +k8s:required
   string session_id = 2;
-  // The input. Its text is the prompt: not blank, at most 1 MiB, no NUL
-  // bytes.
-  // +k8s:required
-  InputEvent input = 3;
   // How the agent's requests to use a tool are answered while it processes
   // this input. Defaults to PERMISSION_MODE_ASK.
-  PermissionMode permission_mode = 4;
+  PermissionMode permission_mode = 3;
+  // Event types start at 100.
+  reserved 4 to 99;
+  // Event to send to the session.
+  oneof event {
+    // The input. Its text is the prompt: not blank, at most 1 MiB, no NUL
+    // bytes.
+    InputEvent input = 100;
+  }
 }
 
 message GetSessionRequest {
@@ -301,7 +305,7 @@ message StreamEventsRequest {
   int64 since_seq = 3;
 }
 
-message CancelRequest {
+message CancelSessionRequest {
   string atespace = 1;
   // +k8s:required
   string session_id = 2;

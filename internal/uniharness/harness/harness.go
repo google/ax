@@ -16,6 +16,9 @@
 // agent harness (Claude Code, Codex, Antigravity, ...) implements, plus a
 // shared subprocess runner that drives a harness CLI in headless mode and
 // normalizes its streaming JSON output into uniharness events.
+//
+// WARNING: internal/uniharness is temporary and will be replaced soon.
+// Avoid building new dependencies on this package.
 package harness
 
 import (

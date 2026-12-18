@@ -34,17 +34,12 @@ func TestValidateAgentServiceRequests(t *testing.T) {
 	}{
 		{
 			name: "send valid",
-			errs: apivalidation.Validate_SendRequest(ctx, op, nil, &v1alpha1.SendRequest{SessionId: "s1", Input: &v1alpha1.InputEvent{Text: "Hi."}}, nil),
+			errs: apivalidation.Validate_SendEventsRequest(ctx, op, nil, &v1alpha1.SendEventsRequest{SessionId: "s1", Event: &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "Hi."}}}, nil),
 		},
 		{
 			name: "send missing session_id",
-			errs: apivalidation.Validate_SendRequest(ctx, op, nil, &v1alpha1.SendRequest{Input: &v1alpha1.InputEvent{Text: "Hi."}}, nil),
+			errs: apivalidation.Validate_SendEventsRequest(ctx, op, nil, &v1alpha1.SendEventsRequest{Event: &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "Hi."}}}, nil),
 			want: field.ErrorList{field.Required(field.NewPath("session_id"), "")},
-		},
-		{
-			name: "send missing input",
-			errs: apivalidation.Validate_SendRequest(ctx, op, nil, &v1alpha1.SendRequest{SessionId: "s1"}, nil),
-			want: field.ErrorList{field.Required(field.NewPath("input"), "")},
 		},
 		{
 			name: "get missing session_id",
@@ -58,7 +53,7 @@ func TestValidateAgentServiceRequests(t *testing.T) {
 		},
 		{
 			name: "cancel missing session_id",
-			errs: apivalidation.Validate_CancelRequest(ctx, op, nil, &v1alpha1.CancelRequest{}, nil),
+			errs: apivalidation.Validate_CancelSessionRequest(ctx, op, nil, &v1alpha1.CancelSessionRequest{}, nil),
 			want: field.ErrorList{field.Required(field.NewPath("session_id"), "")},
 		},
 		{

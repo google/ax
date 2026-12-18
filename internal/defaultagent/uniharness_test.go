@@ -215,9 +215,9 @@ func TestUniharnessServer_Lifecycle(t *testing.T) {
 	}
 
 	// First Send resumes the Task, persists events, and suspends once idle.
-	if _, err := srv.Send(ctx, &v1alpha1.SendRequest{
+	if _, err := srv.SendEvents(ctx, &v1alpha1.SendEventsRequest{
 		SessionId: sess.GetId(),
-		Input:     &v1alpha1.InputEvent{Text: "hello"},
+		Event:     &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "hello"}},
 	}); err != nil {
 		t.Fatalf("Send 1: %v", err)
 	}
@@ -233,9 +233,9 @@ func TestUniharnessServer_Lifecycle(t *testing.T) {
 	}
 
 	// Second Send resumes the suspended Task again.
-	if _, err := srv.Send(ctx, &v1alpha1.SendRequest{
+	if _, err := srv.SendEvents(ctx, &v1alpha1.SendEventsRequest{
 		SessionId: sess.GetId(),
-		Input:     &v1alpha1.InputEvent{Text: "again"},
+		Event:     &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "again"}},
 	}); err != nil {
 		t.Fatalf("Send 2: %v", err)
 	}
@@ -338,7 +338,7 @@ func testSession(t *testing.T, srv *UniharnessServer, req *v1alpha1.CreateSessio
 
 func sendInput(t *testing.T, srv *UniharnessServer, id, text string) {
 	t.Helper()
-	if _, err := srv.Send(t.Context(), &v1alpha1.SendRequest{SessionId: id, Input: &v1alpha1.InputEvent{Text: text}}); err != nil {
+	if _, err := srv.SendEvents(t.Context(), &v1alpha1.SendEventsRequest{SessionId: id, Event: &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: text}}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -420,7 +420,7 @@ func TestBusyCompaction(t *testing.T) {
 	if tasks.resumed[key] != 1 || tasks.suspended[key] != 0 {
 		t.Fatal("compaction touched the active task")
 	}
-	if _, err := srv.Cancel(t.Context(), &v1alpha1.CancelRequest{SessionId: id}); err != nil {
+	if _, err := srv.CancelSession(t.Context(), &v1alpha1.CancelSessionRequest{SessionId: id}); err != nil {
 		t.Fatal(err)
 	}
 	idleEvents(t, srv, id)
@@ -541,10 +541,10 @@ func TestRunningCompaction(t *testing.T) {
 		evs, _ := srv.store.ListSessionEvents(ctx, "default", id, 4)
 		return len(evs) == 1 && evs[0].GetState().GetCompaction()
 	}, "compaction start event")
-	if _, err := srv.Send(ctx, &v1alpha1.SendRequest{SessionId: id, Input: &v1alpha1.InputEvent{Text: "overlap"}}); status.Code(err) != codes.FailedPrecondition {
+	if _, err := srv.SendEvents(ctx, &v1alpha1.SendEventsRequest{SessionId: id, Event: &v1alpha1.SendEventsRequest_Input{Input: &v1alpha1.InputEvent{Text: "overlap"}}}); status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("overlapping send: %v", err)
 	}
-	if _, err := srv.Cancel(ctx, &v1alpha1.CancelRequest{SessionId: id}); err != nil {
+	if _, err := srv.CancelSession(ctx, &v1alpha1.CancelSessionRequest{SessionId: id}); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; err != nil {
@@ -612,7 +612,7 @@ func TestRecoverRunningWithIndependentCursor(t *testing.T) {
 		return len(events) == 3
 	}, "input persisted")
 	srv.Close()
-	if _, err := srv.Cancel(ctx, &v1alpha1.CancelRequest{SessionId: id}); err != nil {
+	if _, err := srv.CancelSession(ctx, &v1alpha1.CancelSessionRequest{SessionId: id}); err != nil {
 		t.Fatal(err)
 	}
 	restarted := NewUniharnessServer(srv.store, tasks, UniharnessOptions{DialActor: srv.dial, Image: srv.image})

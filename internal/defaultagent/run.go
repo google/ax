@@ -175,7 +175,7 @@ func (s *UniharnessServer) ensureRemoteSession(ctx context.Context, client v1alp
 			}
 			// A memory snapshot can restore the interrupted operation itself.
 			// The control plane has already ended it, so stop it before reuse.
-			_, err = client.Cancel(ctx, &v1alpha1.CancelRequest{SessionId: id})
+			_, err = client.CancelSession(ctx, &v1alpha1.CancelSessionRequest{SessionId: id})
 			if status.Code(err) == codes.FailedPrecondition {
 				err = nil
 			}
