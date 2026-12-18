@@ -19,7 +19,8 @@ spec:
   env:
     - name: GEMINI_API_KEY
       value: placeholder # the Gateway puts the real key on the request
-  debug: true # local development only: lets `ax ssh` read the result files below
+  remoteAccess:
+    enabled: true # local development only: lets `ax ssh` read the result files below
   # AX does not record how a command ends, so the tests write the result:
   # .ax/report.txt, then the exit status to .ax/result. A resume reprints it.
   commands:

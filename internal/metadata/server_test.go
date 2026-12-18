@@ -41,8 +41,8 @@ func TestMetadataServer(t *testing.T) {
 			Uid:      "550e8400-e29b-41d4-a716-446655440000",
 		},
 		Spec: &v1alpha1.TaskSpec{
-			Profile: &v1alpha1.Profile{Image: "ghcr.io/test/img"},
-			Debug:   true,
+			Profile:      &v1alpha1.Profile{Image: "ghcr.io/test/img"},
+			RemoteAccess: &v1alpha1.RemoteAccess{Enabled: true},
 		},
 		Status: &v1alpha1.TaskStatus{
 			State: v1alpha1.TaskState_TASK_STATE_RUNNING,
@@ -151,9 +151,9 @@ func TestMetadataServer(t *testing.T) {
 	}
 }
 
-func TestMetadataServer_GuestServicesRequireDebug(t *testing.T) {
+func TestMetadataServer_GuestServicesRequireRemoteAccess(t *testing.T) {
 	task := &v1alpha1.Task{
-		Metadata: &v1alpha1.ObjectMeta{Name: "no-debug", Atespace: "default"},
+		Metadata: &v1alpha1.ObjectMeta{Name: "no-remote-access", Atespace: "default"},
 		Spec:     &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "ghcr.io/test/img"}},
 	}
 
@@ -187,7 +187,7 @@ func TestMetadataServer_GuestServicesRequireDebug(t *testing.T) {
 		Command: []string{"echo", "hi"},
 	})
 	if err == nil {
-		t.Fatalf("expected StartProcess to fail when spec.debug is false")
+		t.Fatalf("expected StartProcess to fail when spec.remoteAccess.enabled is false")
 	}
 }
 

@@ -26,7 +26,7 @@ Running checks in a separate verifier `Task` (instead of trusting the worker's o
    - Creates and resumes `verifier-check-<attempt>` with the exported patch in `spec.config.patchB64`, and waits for `/workspace/.ax/task-done`.
    - Reads `/workspace/.ax/verify.rc` and `/workspace/.ax/output`; if verification fails, feeds the patch and failure output into `spec.goal.text` for the next attempt.
 
-Both tasks set `spec.debug: true` so `ax ssh` can export the worker's patch and read the verifier's result.
+Both tasks set `spec.remoteAccess.enabled: true` so `ax ssh` can export the worker's patch and read the verifier's result.
 
 ## Passing larger diffs
 

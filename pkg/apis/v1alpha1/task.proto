@@ -69,10 +69,6 @@ message TaskSpec {
   // +k8s:optional
   WorkspaceRef workspace = 4;
 
-  // debug enables the in-container guest services (process execution and file
-  // access) that back `ax ssh`. Off by default.
-  bool debug = 5;
-
   // config is free-form, runner-defined configuration. AX stores it and
   // hands it to the runner as-is, as part of the Task in AX_TASK_YAML and
   // the task metadata endpoint. The control plane only checks that it is an
@@ -82,10 +78,10 @@ message TaskSpec {
   //
   // +k8s:optional
   // +k8s:customValidation # at most 16 KiB as JSON
-  google.protobuf.Struct config = 6;
+  google.protobuf.Struct config = 5;
 
   // Optional natural-language task goal.
-  Goal goal = 7;
+  Goal goal = 6;
 
   // gateway binds the Gateway whose rules allow the task's external network
   // traffic. Rules are copied onto the actor when the task is created (later
@@ -94,11 +90,22 @@ message TaskSpec {
   // access.
   //
   // +k8s:optional
-  GatewayRef gateway = 8;
+  GatewayRef gateway = 7;
 
   // Logical multi-turn session / conversation thread ID. Defaults to
   // metadata.uid on CreateTask if unset.
-  string session_id = 9;
+  string session_id = 8;
+
+  // remote_access configures the in-container guest services (process
+  // execution and file access) that back `ax ssh`. Off by default.
+  //
+  // +k8s:optional
+  RemoteAccess remote_access = 9;
+}
+
+message RemoteAccess {
+  // enabled turns on the in-container guest services that back `ax ssh`.
+  bool enabled = 1;
 }
 
 message EnvVar {

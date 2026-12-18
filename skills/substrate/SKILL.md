@@ -152,7 +152,7 @@ instead. No mocking library is in `go.mod`.
   It changes when Substrate recreates the actor and is empty when the actor
   is missing or cannot be read. `ax describe task` shows it as `Actor UID`.
 - Guest services (process + fs) are mounted by `internal/metadata/server.go`
-  only when `task.Spec.Debug` is true; `ax ssh` (`cmd/ax/main.go`) refuses to
+  only when `task.Spec.RemoteAccess.Enabled` is true; `ax ssh` (`cmd/ax/main.go`) refuses to
   connect otherwise.
 - Trust bundle: `BuildActorTemplate` mounts `egress-mitm.ate.dev` and
   `system-roots.ate.dev` at `v1alpha1.EgressTrustBundlePath` for every task,

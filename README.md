@@ -51,7 +51,8 @@ spec:
     text: "Fix what's broken please."
   workspace:
     name: golang
-  debug: true   # enables `ax ssh`
+  remoteAccess:
+    enabled: true   # enables `ax ssh`
 ```
 
 Then create it, resume it, and look over the agent's shoulder:
@@ -169,7 +170,7 @@ ax promote task task123 --to prod     # copy the task and what it binds to the c
 ax delete task task123
 
 # Shell into the running sandbox
-ax ssh task123                        # interactive shell (task needs spec.debug: true)
+ax ssh task123                        # interactive shell (task needs spec.remoteAccess.enabled: true)
 ax ssh task123 -- ls -la /workspace   # one-off command
 ax ssh task123 -- python3 main.py
 

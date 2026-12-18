@@ -17,7 +17,8 @@ spec:
   env:
     - name: GEMINI_API_KEY
       value: placeholder
-  debug: true # local development only: lets `ax ssh` read the output
+  remoteAccess:
+    enabled: true # local development only: lets `ax ssh` read the output
   # The output is written in full to $AX_OUTPUT_FILE (/workspace/.ax/output),
   # then the probe-done marker, so a reader knows the output is complete.
   commands:
