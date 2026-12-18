@@ -12,6 +12,9 @@ ax version
 
 `install.sh` installs `ax` from release `AX_VERSION` into `~/.ax/bin`, verifying its SHA-256 digest, and prints the release's images. It never needs `sudo`. Without `AX_VERSION` it installs the latest stable release. To build and run AX from source instead, see [development.md](development.md).
 
+> [!NOTE]
+> On `v0.4.0`, use `ax apply` where this page says `ax create`.
+
 ## 2. Start a local cluster
 
 Requirements: a running rootful `docker` or `podman` whose host (or macOS VM) has Linux kernel 6.8+ and at least 4 GiB RAM (6 GiB recommended). On macOS, use OrbStack, Docker Desktop, or Colima:
