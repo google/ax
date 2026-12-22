@@ -40,6 +40,10 @@ func TestParseLogsArgs(t *testing.T) {
 		{args: []string{"demo", "-f"}, want: logsFlags{task: "demo", follow: true}},
 		{args: []string{"-f", "demo"}, want: logsFlags{task: "demo", follow: true}},
 		{args: []string{"--follow", "task", "demo"}, want: logsFlags{task: "demo", follow: true}},
+		{args: []string{"demo", "-f", "-o", "json"}, want: logsFlags{task: "demo", follow: true, json: true}},
+		{args: []string{"--output", "json", "task", "demo", "-f"}, want: logsFlags{task: "demo", follow: true, json: true}},
+		{args: []string{"-o=json", "demo", "-f"}, want: logsFlags{task: "demo", follow: true, json: true}},
+		{args: []string{"demo", "--output=json", "-f"}, want: logsFlags{task: "demo", follow: true, json: true}},
 		{args: []string{"demo", "-f", "--json"}, want: logsFlags{task: "demo", follow: true, json: true}},
 		// A task may be named "task".
 		{args: []string{"task", "-f"}, want: logsFlags{task: "task", follow: true}},
@@ -47,6 +51,9 @@ func TestParseLogsArgs(t *testing.T) {
 		{args: []string{"demo", "-h"}, want: logsFlags{help: true}},
 		{args: []string{"demo"}, wantErr: "add -f"},
 		{args: []string{"demo", "--json"}, wantErr: "add -f"},
+		{args: []string{"demo", "-f", "-o"}, wantErr: "requires a value"},
+		{args: []string{"demo", "-f", "--output", "yaml"}, wantErr: `unsupported output format "yaml"`},
+		{args: []string{"demo", "-f", "--output="}, wantErr: `unsupported output format ""`},
 		{args: nil, wantErr: "missing task name"},
 		{args: []string{"-f"}, wantErr: "missing task name"},
 		{args: []string{"one", "two", "-f"}, wantErr: "want one task name"},
@@ -150,6 +157,17 @@ func TestRunLogs(t *testing.T) {
 			json:   true,
 			wantStdout: `{"timestamp":"2023-11-14T22:13:20.123456789Z","container":"agent","line":"first line"}` + "\n" +
 				`{"timestamp":"2023-11-14T22:13:21Z","container":"sidecar","line":"{\"level\":\"info\",\"msg\":\"a <b> & c\"}"}` + "\n",
+			wantStderr: ended,
+		},
+		{
+			name: "json distinguishes a missing timestamp from the Unix epoch",
+			server: logsServer{lines: []*v1alpha1.StreamTaskLogsResponse{
+				{Container: "agent", Line: "no timestamp"},
+				logResponse(0, 0, "agent", "epoch"),
+			}},
+			json: true,
+			wantStdout: `{"container":"agent","line":"no timestamp"}` + "\n" +
+				`{"timestamp":"1970-01-01T00:00:00Z","container":"agent","line":"epoch"}` + "\n",
 			wantStderr: ended,
 		},
 		{

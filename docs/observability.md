@@ -205,10 +205,13 @@ task's lines to stdout and its own messages to stderr, and it ends when the
 task stops running or you press Ctrl-C:
 
 ```bash
-ax logs task123 -f                        # the lines as the task wrote them
-ax logs -a my-atespace task123 -f --json  # one JSON object per line: timestamp, container, line
-ax --trace logs task123 -f                # send a sampled traceparent with the request
+ax logs task123 -f                         # the lines as the task wrote them
+ax logs -a my-atespace task123 -f -o json  # one JSON object per line
+ax --trace logs task123 -f                 # send a sampled traceparent with the request
 ```
+
+`-o json` (also `--output json` or `--json`) prints `container`, `line`, and
+`timestamp` when available. If the server omits the timestamp, so does the CLI.
 
 Only live output is available, so `-f` is required. In Go, range over
 [`client.TaskLogs`](../client/task_logs.go).
