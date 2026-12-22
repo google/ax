@@ -62,6 +62,7 @@ type Server struct {
 	errs             Errors
 	onDeleteActor    func()
 	deleteActorCalls int
+	createTagCalls   int
 	deleteTagCalls   int
 }
 
@@ -175,6 +176,13 @@ func (s *Server) Tag(atespace, name string) (*ateapipb.Tag, bool) {
 		return nil, false
 	}
 	return proto.Clone(tag).(*ateapipb.Tag), true
+}
+
+// CreateTagCalls returns how many CreateTag calls s has received.
+func (s *Server) CreateTagCalls() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.createTagCalls
 }
 
 // DeleteTagCalls returns how many DeleteTag calls s has received.
@@ -305,6 +313,16 @@ func (s *Server) CreateActor(_ context.Context, req *ateapipb.CreateActorRequest
 		actor.Metadata.Uid = "actor-uid-" + k
 	}
 	actor.Status = &ateapipb.ActorStatus{State: ateapipb.ActorState_ACTOR_STATE_SUSPENDED}
+	if tagRef := req.GetActor().GetSourceTag(); tagRef != nil {
+		if tag, ok := s.tags[key(tagRef.GetAtespace(), tagRef.GetName())]; ok && tag.GetStatus().GetSnapshot() != nil {
+			snap := proto.Clone(tag.GetStatus().GetSnapshot()).(*ateapipb.Snapshot)
+			if snap.Generation == 0 {
+				snap.Generation = 1
+			}
+			actor.Status.Snapshots = []*ateapipb.Snapshot{snap}
+			actor.Status.LastAssignedGeneration = snap.Generation
+		}
+	}
 	s.actors[k] = actor
 	return proto.Clone(actor).(*ateapipb.Actor), nil
 }
@@ -319,7 +337,30 @@ func (s *Server) SuspendActor(_ context.Context, req *ateapipb.SuspendActorReque
 	if err != nil {
 		return nil, err
 	}
-	actor.Status = &ateapipb.ActorStatus{State: ateapipb.ActorState_ACTOR_STATE_SUSPENDED}
+	prev := actor.GetStatus()
+	next := &ateapipb.ActorStatus{
+		State:                  ateapipb.ActorState_ACTOR_STATE_SUSPENDED,
+		Snapshots:              prev.GetSnapshots(),
+		LastAssignedGeneration: prev.GetLastAssignedGeneration(),
+	}
+	if prev.GetState() == ateapipb.ActorState_ACTOR_STATE_RUNNING {
+		gen := prev.GetLastAssignedGeneration() + 1
+		var tmplUID string
+		if tplRef := actor.GetActorTemplate(); tplRef != nil {
+			if tpl, ok := s.templates[key(tplRef.GetAtespace(), tplRef.GetName())]; ok {
+				tmplUID = tpl.GetMetadata().GetUid()
+			}
+		}
+		next.LastAssignedGeneration = gen
+		next.Snapshots = []*ateapipb.Snapshot{{
+			Generation:       gen,
+			ActorTemplateUid: tmplUID,
+			DurableSnapshot: &ateapipb.SnapshotStorage{
+				State: ateapipb.SnapshotStorageState_SNAPSHOT_STORAGE_STATE_COMPLETED,
+			},
+		}}
+	}
+	actor.Status = next
 	return &ateapipb.SuspendActorResponse{}, nil
 }
 
@@ -333,7 +374,12 @@ func (s *Server) ResumeActor(_ context.Context, req *ateapipb.ResumeActorRequest
 	if err != nil {
 		return nil, err
 	}
-	actor.Status = &ateapipb.ActorStatus{State: ateapipb.ActorState_ACTOR_STATE_RUNNING}
+	prev := actor.GetStatus()
+	actor.Status = &ateapipb.ActorStatus{
+		State:                  ateapipb.ActorState_ACTOR_STATE_RUNNING,
+		Snapshots:              prev.GetSnapshots(),
+		LastAssignedGeneration: prev.GetLastAssignedGeneration(),
+	}
 	return &ateapipb.ResumeActorResponse{Actor: proto.Clone(actor).(*ateapipb.Actor), Resumed: true}, nil
 }
 
@@ -346,7 +392,12 @@ func (s *Server) RevertActor(_ context.Context, req *ateapipb.RevertActorRequest
 	if err != nil {
 		return nil, err
 	}
-	actor.Status = &ateapipb.ActorStatus{State: ateapipb.ActorState_ACTOR_STATE_SUSPENDED}
+	prev := actor.GetStatus()
+	actor.Status = &ateapipb.ActorStatus{
+		State:                  ateapipb.ActorState_ACTOR_STATE_SUSPENDED,
+		Snapshots:              prev.GetSnapshots(),
+		LastAssignedGeneration: prev.GetLastAssignedGeneration(),
+	}
 	return &ateapipb.RevertActorResponse{Actor: proto.Clone(actor).(*ateapipb.Actor)}, nil
 }
 
@@ -435,6 +486,7 @@ func (s *Server) ListActors(_ context.Context, req *ateapipb.ListActorsRequest) 
 func (s *Server) CreateTag(_ context.Context, req *ateapipb.CreateTagRequest) (*ateapipb.Tag, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.createTagCalls++
 	if s.errs.CreateTag != nil {
 		return nil, s.errs.CreateTag
 	}
@@ -450,6 +502,9 @@ func (s *Server) CreateTag(_ context.Context, req *ateapipb.CreateTagRequest) (*
 	}
 	if src.GetStatus().GetState() != ateapipb.ActorState_ACTOR_STATE_SUSPENDED {
 		return nil, status.Errorf(codes.FailedPrecondition, "source actor %s/%s must be suspended", in.GetSourceActor().GetAtespace(), in.GetSourceActor().GetName())
+	}
+	if len(src.GetStatus().GetSnapshots()) == 0 {
+		return nil, status.Errorf(codes.FailedPrecondition, "source actor %s/%s holds no snapshot to tag", in.GetSourceActor().GetAtespace(), in.GetSourceActor().GetName())
 	}
 	var tmplUID string
 	if tplRef := src.GetActorTemplate(); tplRef != nil {

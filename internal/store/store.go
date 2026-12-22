@@ -47,7 +47,14 @@ type SessionRecord struct {
 // Store defines the storage interface for AX resources.
 type Store interface {
 	SaveTask(ctx context.Context, task *v1alpha1.Task) error
+	// SaveTaskWithSourceTag stores task together with its internal Substrate
+	// snapshot tag (empty for non-forked tasks).
+	SaveTaskWithSourceTag(ctx context.Context, task *v1alpha1.Task, sourceTag string) error
 	GetTask(ctx context.Context, atespace, name string) (*v1alpha1.Task, error)
+	// GetTaskSourceTag returns the internal Substrate snapshot tag for the
+	// named task, "" if the task has none, or ErrNotFound if the task does not
+	// exist.
+	GetTaskSourceTag(ctx context.Context, atespace, name string) (string, error)
 	ListTasks(ctx context.Context, atespace string, limit, offset int64) ([]*v1alpha1.Task, error)
 	// ListTaskNamesByWorkspace returns the names of tasks in atespace binding
 	// workspace. A limit <= 0 returns all matching task names.
@@ -55,6 +62,9 @@ type Store interface {
 	// ListTaskNamesByGateway returns the names of tasks in atespace binding
 	// gateway. A limit <= 0 returns all matching task names.
 	ListTaskNamesByGateway(ctx context.Context, atespace, gateway string, limit int64) ([]string, error)
+	// ListTaskNamesBySourceTag returns the names of tasks in atespace forked
+	// from sourceTag. A limit <= 0 returns all matching task names.
+	ListTaskNamesBySourceTag(ctx context.Context, atespace, sourceTag string, limit int64) ([]string, error)
 	UpdateTaskStatus(ctx context.Context, atespace, name string, status *v1alpha1.TaskStatus) error
 	DeleteTask(ctx context.Context, atespace, name string) error
 

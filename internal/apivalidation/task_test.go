@@ -144,3 +144,65 @@ func TestValidateListTasksRequest(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateForkTaskRequest(t *testing.T) {
+	req := func(src, name string, ov *v1alpha1.ForkOverrides) *v1alpha1.ForkTaskRequest {
+		return &v1alpha1.ForkTaskRequest{SourceTask: src, Name: name, Overrides: ov}
+	}
+	tests := []struct {
+		name string
+		req  *v1alpha1.ForkTaskRequest
+		want field.ErrorList
+	}{
+		{name: "valid commands", req: req("src", "fork-1", &v1alpha1.ForkOverrides{Commands: []string{"go", "test"}})},
+		{name: "nil overrides", req: req("src", "fork-1", nil)},
+		{name: "empty overrides", req: req("src", "fork-1", &v1alpha1.ForkOverrides{})},
+		{
+			name: "missing source_task",
+			req:  req("", "fork-1", &v1alpha1.ForkOverrides{Commands: []string{"true"}}),
+			want: field.ErrorList{field.Required(field.NewPath("source_task"), "")},
+		},
+		{
+			name: "missing name",
+			req:  req("src", "", &v1alpha1.ForkOverrides{Commands: []string{"true"}}),
+			want: field.ErrorList{field.Required(field.NewPath("name"), "")},
+		},
+		{
+			name: "invalid name format",
+			req:  req("src", "Bad_Name", &v1alpha1.ForkOverrides{Commands: []string{"true"}}),
+			want: field.ErrorList{field.Invalid(field.NewPath("name"), nil, "").WithOrigin("format=k8s-short-name")},
+		},
+		{
+			name: "reserved setup actor prefix",
+			req:  req("src", apivalidation.SetupActorPrefix+"fork", &v1alpha1.ForkOverrides{Commands: []string{"true"}}),
+			want: field.ErrorList{field.Invalid(field.NewPath("name"), nil, "")},
+		},
+		{
+			name: "name equals source_task",
+			req:  req("src", "src", &v1alpha1.ForkOverrides{Commands: []string{"true"}}),
+			want: field.ErrorList{field.Invalid(field.NewPath("name"), nil, "")},
+		},
+		{
+			name: "gateway and no_gateway both set",
+			req: req("src", "fork-1", &v1alpha1.ForkOverrides{
+				Commands:  []string{"true"},
+				Gateway:   &v1alpha1.GatewayRef{Name: "gw"},
+				NoGateway: true,
+			}),
+			want: field.ErrorList{field.Invalid(field.NewPath("overrides", "no_gateway"), nil, "")},
+		},
+		{
+			name: "oversized config",
+			req: req("src", "fork-1", &v1alpha1.ForkOverrides{
+				Commands: []string{"true"},
+				Config:   mustStruct(t, map[string]any{"k": strings.Repeat("x", apivalidation.MaxTaskConfigSize)}),
+			}),
+			want: field.ErrorList{field.TooLong(field.NewPath("overrides", "config"), nil, apivalidation.MaxTaskConfigSize)},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assertValidateErr(t, apivalidation.ValidateForkTaskRequest(context.Background(), tt.req), tt.want)
+		})
+	}
+}
