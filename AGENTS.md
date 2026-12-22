@@ -61,7 +61,7 @@ Opt-in tiers (`docs/development.md`, `test/e2e/README.md`):
   (`mockControlServer` in `internal/controller/task_test.go`,
   `internal/substrate/substratetest`). Load `/substrate` first.
 - **Images** in `profile.image` must be digest-pinned; Substrate rejects tags.
-- **`ax ssh`** works only when the task sets `spec.debug: true`.
+- **`ax ssh`** works only when the task sets `spec.remoteAccess.enabled: true`.
 - **License header.** Every `.go`, `.sh`, `Makefile`, and `Dockerfile` carries
   the Apache-2.0 header (copy it from `Makefile`).
 

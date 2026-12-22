@@ -4,12 +4,12 @@ This folder holds the manifests from the [Antigravity quickstart](../../docs/qui
 
 Run the steps on the quickstart page, or give this folder to a coding agent. `AGENTS.md` tells the agent how to run the steps and what to report.
 
-AX does not record how a task's command ended, so the tasks write their results to files in `/workspace/.ax`. Both tasks set `spec.debug: true`, for local development only, so you can read those files with `ax ssh`.
+AX does not record how a task's command ended, so the tasks write their results to files in `/workspace/.ax`. Both tasks set `spec.remoteAccess.enabled: true`, for local development only, so you can read those files with `ax ssh`.
 
 ## If a step fails
 
 - `egress denied` with HTTP 403 from the Gemini API: the Secret is missing, unlabeled, or in another namespace. Create it as step 2 of the quickstart shows.
-- `ax ssh` refuses to connect: the task does not set `spec.debug: true`. Keep it in both task files, then create the task again.
+- `ax ssh` refuses to connect: the task does not set `spec.remoteAccess.enabled: true`. Keep it in both task files, then create the task again.
 - No `/workspace/.ax/result` after a few minutes: the agent or the tests did not finish, or the task crashed. Check these:
 
   ```bash

@@ -131,11 +131,11 @@ func NewServer(port int, task *v1alpha1.Task, ws *v1alpha1.Workspace, opts ...Se
 	}
 
 	// Guest services expose process execution and file access inside the container,
-	// so they are only served when the task opts in via spec.debug.
-	if task.GetSpec().GetDebug() {
+	// so they are only served when the task opts in via spec.remoteAccess.enabled.
+	if task.GetSpec().GetRemoteAccess().GetEnabled() {
 		s.ensureGuestServerLocked()
 	} else {
-		slog.Info("guest services disabled; set spec.debug: true on the Task to enable ax ssh")
+		slog.Info("guest services disabled; set spec.remoteAccess.enabled: true on the Task to enable ax ssh")
 	}
 
 	// Probe endpoints, reachable from outside the container.
@@ -299,7 +299,7 @@ func (s *Server) UpdateAssignment(task *v1alpha1.Task, ws *v1alpha1.Workspace, g
 	if p := task.GetSpec().GetWorkspace().GetPath(); p != "" && s.grpcServer == nil {
 		s.guestCfg.Workspace = p
 	}
-	if task.GetSpec().GetDebug() {
+	if task.GetSpec().GetRemoteAccess().GetEnabled() {
 		s.ensureGuestServerLocked()
 	}
 }
@@ -315,7 +315,7 @@ func (s *Server) ensureGuestServerLocked() {
 	}
 	s.grpcServer = grpcServer
 	s.grpcCleanup = grpcCleanup
-	slog.Info("guest services enabled (spec.debug is true)")
+	slog.Info("guest services enabled (spec.remoteAccess.enabled is true)")
 }
 
 // SetWorkspaceReady updates whether the maiden run workspace setup has completed.
