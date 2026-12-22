@@ -36,7 +36,7 @@ const (
 	InitializedMarkerFilename = "initialized"
 	// defaultSetupCommandTimeout bounds a single spec.setup.commands entry so a
 	// hung command fails setup instead of leaving the workspace unready forever.
-	defaultSetupCommandTimeout = 5 * time.Minute
+	defaultSetupCommandTimeout = 30 * time.Minute
 	// markerDirName is the directory under the workspace that holds the marker and default skills.
 	markerDirName       = ".ax"
 	defaultSkillsSubdir = "skills"

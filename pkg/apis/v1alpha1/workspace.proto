@@ -78,8 +78,9 @@ message WorkspaceSpec {
 // WorkspaceSetup groups deterministic environment preparation steps whose
 // results are persisted on disk/memory in the workspace snapshot.
 message WorkspaceSetup {
-  // Git repositories cloned during setup. On task wakeup from a snapshot, the
-  // runner fetches remote refs to keep HEAD fresh.
+  // Git repositories cloned once during workspace initialization. Subsequent
+  // starts from an initialized workspace or snapshot skip setup and do not
+  // fetch remote refs.
   //
   // +k8s:optional
   repeated GitRepo git = 1;
