@@ -1,0 +1,38 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# One Workspace for both kinds of task. run.sh fills in the two files from
+# solver.py and evaluate.py in this directory. Every task starts from its own
+# copy of this snapshot, so a worker cannot change the evaluate.py that a
+# scoring task runs.
+apiVersion: ax.io/v1alpha1
+kind: Workspace
+metadata:
+  name: research-loop
+  atespace: default
+spec:
+  profile:
+    image: "ghcr.io/agentexecutor/agy-cli@sha256:17abf19c99b012a2e991338b574115f5d7624909117bac6636f72144adfe0928"
+    resources:
+      limits:
+        cpu: "2"
+        memory: "4Gi"
+  setup:
+    files:
+      - path: "solver.py"
+        content: {{SOLVER_JSON}}
+      - path: "evaluate.py"
+        content: {{EVALUATE_JSON}}
+    commands:
+      - "chmod -R a+rwX /workspace"

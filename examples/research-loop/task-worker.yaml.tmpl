@@ -1,0 +1,57 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# A worker: the agent edits solver.py. The commands put the best solver so far
+# into /workspace/solver.py, write the agent's deadline to
+# /workspace/deadline.txt with the sandbox's own clock, start the agent
+# (ax-launcher reads spec.goal.text), and then write the agent's exit code to
+# /workspace/.ax/agent-exit, so run.sh knows the agent finished even when it
+# failed.
+apiVersion: ax.io/v1alpha1
+kind: Task
+metadata:
+  name: {{NAME}}
+  atespace: default
+spec:
+  workspace:
+    name: research-loop
+  gateway:
+    name: research-loop
+  goal:
+    text: {{GOAL_JSON}}
+{{CONFIG_BLOCK}}  env:
+    - name: GEMINI_API_KEY
+      value: placeholder # the Gateway puts the real key on the request
+    - name: BEST_SOLVER_B64
+      value: "{{SOLVER_B64}}" # empty in the first round: the Workspace has it
+    - name: BUDGET_SECONDS
+      value: "{{BUDGET_SECONDS}}" # time from now until the agent's deadline
+  debug: true # lets run.sh read solver.py back with `ax ssh`
+  commands:
+    - sh
+    - -c
+    - |
+      rc=0
+      if [ -n "$BEST_SOLVER_B64" ]; then
+        python3 -c 'import base64, os, sys; sys.stdout.buffer.write(base64.b64decode(os.environ["BEST_SOLVER_B64"]))' \
+          > /workspace/solver.py || rc=$?
+      fi
+      unset BEST_SOLVER_B64
+      # The sandbox's clock, not run.sh's: the two machines may disagree.
+      date -u -d "@$(( $(date +%s) + BUDGET_SECONDS ))" +%H:%M > /workspace/deadline.txt
+      if [ "$rc" = 0 ]; then
+        /usr/local/bin/ax-launcher || rc=$?
+      fi
+      echo "$rc" > /workspace/.ax/agent-exit.tmp
+      mv /workspace/.ax/agent-exit.tmp /workspace/.ax/agent-exit

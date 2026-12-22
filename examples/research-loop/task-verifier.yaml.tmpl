@@ -1,0 +1,64 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# A scoring task: no Gateway, a clean copy of the Workspace, and instance seeds
+# that no worker task is given. It takes one candidate solver.py from
+# spec.config, scores it with the Workspace's own evaluate.py, writes the
+# scoring log to $AX_OUTPUT_FILE, and leaves one line in /workspace/.ax/result.
+# An empty solverB64 scores the starting solver.
+apiVersion: ax.io/v1alpha1
+kind: Task
+metadata:
+  name: {{NAME}}
+  atespace: default
+spec:
+  workspace:
+    name: research-loop
+  config:
+    solverB64: "{{SOLVER_B64}}"
+    seeds: "{{SEEDS}}"
+  debug: true # lets run.sh read the result with `ax ssh`
+  commands:
+    - python3
+    - -c
+    - |
+      import base64, json, os, subprocess, traceback
+
+      # Always leave a result, so run.sh does not wait out its timeout.
+      result, log = "INVALID reason=scoring_error", ""
+      try:
+          with open(os.environ["AX_CONFIG_FILE"]) as f:
+              config = json.load(f)
+          if config.get("solverB64"):
+              with open("/workspace/solver.py", "wb") as f:
+                  f.write(base64.b64decode(config["solverB64"]))
+          proc = subprocess.run(
+              ["python3", "/workspace/evaluate.py", "--seeds", config["seeds"], "--repeat", "2"],
+              capture_output=True,
+              text=True,
+          )
+          log = proc.stderr
+          lines = proc.stdout.strip().splitlines()
+          result = lines[-1] if lines else "INVALID reason=no_result"
+      except Exception:
+          log = traceback.format_exc()
+
+      os.makedirs("/workspace/.ax", exist_ok=True)
+      with open(os.environ.get("AX_OUTPUT_FILE", "/workspace/.ax/output"), "w") as f:
+          f.write(log)
+      # Write the result last, in one step, so a reader never sees half of it
+      # and the log is complete once the result exists.
+      with open("/workspace/.ax/result.tmp", "w") as f:
+          f.write(result + "\n")
+      os.replace("/workspace/.ax/result.tmp", "/workspace/.ax/result")
