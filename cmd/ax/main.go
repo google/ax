@@ -53,6 +53,7 @@ func main() {
 		explicitServer = opts.server
 		kubeContext    = opts.kubeContext
 		axNamespace    = opts.namespace
+		logOpts        logsFlags
 	)
 
 	if cmd == "" {
@@ -111,8 +112,9 @@ func main() {
 		}
 	case "logs":
 		// As for ssh, answer help and usage errors before resolving a server.
-		flags, err := parseLogsArgs(cleanArgs)
-		if flags.help {
+		var err error
+		logOpts, err = parseLogsArgs(cleanArgs)
+		if logOpts.help {
 			fmt.Println(logsUsage)
 			return
 		}
@@ -171,7 +173,7 @@ func main() {
 	case "ssh":
 		err = runSSH(serverURL, atespace, kubeContext, axNamespace, cleanArgs)
 	case "logs":
-		err = runLogsCommand(serverURL, atespace, cleanArgs)
+		err = runLogsCommand(serverURL, atespace, logOpts)
 	default:
 		activeTrace.end(fmt.Errorf("unknown command %q", cmd))
 		fmt.Fprintf(os.Stderr, "unknown command: %s\n", cmd)
@@ -274,7 +276,7 @@ Available Commands:
   describe model <name>   Show detailed information about a model
   ssh <task-name> [-- cmd] Run a command or shell inside the running task container
                           (Ctrl-C is forwarded; press it twice quickly, or Ctrl-\, to exit locally)
-  logs <task-name> -f     Follow the output of a running task (--json for one JSON object per line)
+  logs <task-name> -f     Follow the output of a running task (-o json for one JSON object per line)
   suspend task <name>     Suspend execution of a task and checkpoint state
   resume task <name>      Resume execution of a suspended task
   promote task <name> --to <context> Promote a task to another cluster

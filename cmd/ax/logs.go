@@ -32,7 +32,7 @@ import (
 )
 
 // logsUsageLine is the hint printed with a usage error.
-const logsUsageLine = `Usage: ax logs <task-name> -f [-a <atespace>] [--json]`
+const logsUsageLine = `Usage: ax logs <task-name> -f [-a <atespace>] [-o json]`
 
 const logsUsage = logsUsageLine + `
 
@@ -43,13 +43,14 @@ never resumes it: a suspended task stays suspended.
 The ax-server must run with --enable-task-logs.
 
 Flags:
-  -f, --follow   Follow the task's output
-  --json         Print each line as a JSON object with the fields timestamp,
-                 container, and line
+  -f, --follow       Follow the task's output
+  -o, --output json  Print one JSON object per line with container, line,
+                     and timestamp when available
+  --json             Alias for -o json
 
 Examples:
   ax logs task123 -f
-  ax logs -a my-atespace task123 -f --json`
+  ax logs -a my-atespace task123 -f -o json`
 
 // logsFlags are the arguments of `ax logs`.
 type logsFlags struct {
@@ -65,13 +66,27 @@ type logsFlags struct {
 func parseLogsArgs(args []string) (logsFlags, error) {
 	var flags logsFlags
 	var names []string
-	for _, arg := range args {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		key, value, hasValue := strings.Cut(arg, "=")
 		switch {
 		case arg == "-h" || arg == "--help":
 			flags.help = true
 			return flags, nil
 		case arg == "-f" || arg == "--follow":
 			flags.follow = true
+		case key == "-o" || key == "--output":
+			if !hasValue {
+				i++
+				if i == len(args) {
+					return flags, fmt.Errorf("%s requires a value", key)
+				}
+				value = args[i]
+			}
+			if value != "json" {
+				return flags, fmt.Errorf("unsupported output format %q (expected: json)", value)
+			}
+			flags.json = true
 		case arg == "--json":
 			flags.json = true
 		case strings.HasPrefix(arg, "-"):
@@ -99,19 +114,15 @@ func parseLogsArgs(args []string) (logsFlags, error) {
 
 // runLogsCommand is `ax logs`: it follows the task until it stops running or
 // the user interrupts the command.
-func runLogsCommand(serverURL, atespace string, args []string) error {
-	flags, err := parseLogsArgs(args)
-	if err != nil {
-		return err
-	}
+func runLogsCommand(serverURL, atespace string, flags logsFlags) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return runLogs(ctx, serverURL, atespace, flags, os.Stdout, os.Stderr)
 }
 
-// logLine is one line of `ax logs --json`.
+// logLine is one line of `ax logs -o json`.
 type logLine struct {
-	Timestamp string `json:"timestamp"`
+	Timestamp string `json:"timestamp,omitempty"`
 	Container string `json:"container"`
 	Line      string `json:"line"`
 }
@@ -140,11 +151,11 @@ func runLogs(ctx context.Context, serverURL, atespace string, flags logsFlags, s
 			return fmt.Errorf("following task logs: %w", err)
 		}
 		if flags.json {
-			err = encoder.Encode(logLine{
-				Timestamp: line.GetTimestamp().AsTime().Format(time.RFC3339Nano),
-				Container: line.GetContainer(),
-				Line:      line.GetLine(),
-			})
+			record := logLine{Container: line.GetContainer(), Line: line.GetLine()}
+			if ts := line.GetTimestamp(); ts != nil {
+				record.Timestamp = ts.AsTime().Format(time.RFC3339Nano)
+			}
+			err = encoder.Encode(record)
 		} else {
 			_, err = fmt.Fprintln(stdout, line.GetLine())
 		}
