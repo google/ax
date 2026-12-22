@@ -359,15 +359,22 @@ func taskWorkspacePath(task *v1alpha1.Task) string {
 }
 
 // setupWorkspace runs ws's maiden-run setup at wsPath, which does nothing when
-// it already ran there, and hands the tree to UID 1000 when drop is set.
+// it already ran there. When drop is set, it hands the tree to UID 1000 on the
+// maiden run or if wsPath is not yet owned by UID 1000, avoiding a redundant
+// recursive walk on warm snapshots and resumes.
 func setupWorkspace(ctx context.Context, ws *v1alpha1.Workspace, wsPath string, drop bool) error {
+	return setupWorkspaceForUser(ctx, ws, wsPath, drop, unprivilegedUID, unprivilegedGID)
+}
+
+func setupWorkspaceForUser(ctx context.Context, ws *v1alpha1.Workspace, wsPath string, drop bool, uid, gid int) error {
 	// Setup and ax ssh sessions get the runner's own environment.
 	_ = os.Setenv(WorkspaceEnv, wsPath)
-	if _, err := workspace.SetupWorkspace(ctx, ws, wsPath); err != nil {
+	res, err := workspace.SetupWorkspace(ctx, ws, wsPath)
+	if err != nil {
 		return err
 	}
-	if drop {
-		if err := chownTree(wsPath, unprivilegedUID, unprivilegedGID); err != nil {
+	if drop && (res.IsMaidenRun || !ownedBy(wsPath, uid, gid)) {
+		if err := chownTreeFn(wsPath, uid, gid); err != nil {
 			slog.Warn("failed to chown workspace directory", "path", wsPath, "error", err)
 		}
 	}
@@ -443,6 +450,26 @@ func ensureWritableForUser(wsPath string, uid, gid int) {
 	if err := os.Chown(wsPath, uid, gid); err != nil {
 		slog.Warn("failed to chown workspace dir for unprivileged user", "path", wsPath, "uid", uid, "error", err)
 	}
+}
+
+// chownTreeFn is replaced in tests to observe workspace-wide chown calls
+// without requiring root privileges.
+var chownTreeFn = chownTree
+
+// ownedBy reports whether path is owned by uid and gid.
+func ownedBy(path string, uid, gid int) bool {
+	if uid < 0 || gid < 0 {
+		return false
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return false
+	}
+	return st.Uid == uint32(uid) && st.Gid == uint32(gid)
 }
 
 // chownTree changes the owner of root and everything below it, not following
