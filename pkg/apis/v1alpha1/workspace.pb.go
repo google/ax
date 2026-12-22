@@ -258,8 +258,9 @@ func (x *WorkspaceSpec) GetSetup() *WorkspaceSetup {
 // results are persisted on disk/memory in the workspace snapshot.
 type WorkspaceSetup struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Git repositories cloned during setup. On task wakeup from a snapshot, the
-	// runner fetches remote refs to keep HEAD fresh.
+	// Git repositories cloned once during workspace initialization. Subsequent
+	// starts from an initialized workspace or snapshot skip setup and do not
+	// fetch remote refs.
 	//
 	// +k8s:optional
 	Git []*GitRepo `protobuf:"bytes,1,rep,name=git,proto3" json:"git,omitempty"`
