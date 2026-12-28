@@ -36,6 +36,10 @@ import (
 )
 
 func main() {
+	// When running as container PID 1, re-exec as a child so PID 1 can stay
+	// behind as a minimal init process that reaps orphaned descendants.
+	runner.RunAsInit()
+
 	var (
 		cfg      runner.Config
 		taskFile string
