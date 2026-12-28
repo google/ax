@@ -18,8 +18,10 @@
 # next to the output so tests can verify whether a resume ran it again.
 set -eu
 echo run >> "$(dirname "${AX_OUTPUT_FILE}")/e2e-launcher-runs"
+tmp="${AX_OUTPUT_FILE}.tmp.$$"
 {
   printf 'uid=%s\n' "$(id -u)"
   printf 'goal=%s\n' "$(cat "${AX_GOAL_FILE}")"
   printf 'session=%s\n' "${AX_SESSION_ID:-}"
-} > "${AX_OUTPUT_FILE}"
+} > "${tmp}"
+mv "${tmp}" "${AX_OUTPUT_FILE}"
