@@ -236,7 +236,7 @@ func buildForkedTask(atespace, targetName string, source *v1alpha1.Task, profile
 		commands = slices.Clone(source.GetSpec().GetCommands())
 	}
 	debug := source.GetSpec().GetDebug()
-	if overrides.Debug != nil {
+	if overrides != nil && overrides.Debug != nil {
 		debug = overrides.GetDebug()
 	}
 	spec := &v1alpha1.TaskSpec{

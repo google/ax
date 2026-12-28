@@ -417,12 +417,16 @@ func (m *WorkspaceManager) verifyLiveWorkspace(ctx context.Context, atespace, ws
 	return nil
 }
 
-// isTagCompleted reports whether tag's durable snapshot copy has finished. In
-// Substrate, CreateTag spans two transactions around an object copy; a tag with
-// an unset Snapshot or SNAPSHOT_STORAGE_STATE_PENDING from an interrupted
-// CreateTag is incomplete and must be deleted before retrying CreateTag.
+// isTagCompleted reports whether tag's durable snapshot copy has finished and
+// the tag is not being deleted. In Substrate, CreateTag spans two transactions
+// around an object copy, so a tag with an unset Snapshot or
+// SNAPSHOT_STORAGE_STATE_PENDING from an interrupted CreateTag is incomplete;
+// similarly, a failed DeleteTag can leave metadata.delete_time set while
+// DurableSnapshot.State stays COMPLETED, which CreateActor rejects. Such tags
+// must be deleted before retrying CreateTag.
 func isTagCompleted(tag *ateapipb.Tag) bool {
-	return tag.GetStatus().GetSnapshot().GetDurableSnapshot().GetState() == ateapipb.SnapshotStorageState_SNAPSHOT_STORAGE_STATE_COMPLETED
+	return tag.GetMetadata().GetDeleteTime() == nil &&
+		tag.GetStatus().GetSnapshot().GetDurableSnapshot().GetState() == ateapipb.SnapshotStorageState_SNAPSHOT_STORAGE_STATE_COMPLETED
 }
 
 func isNonRetryableSetupError(err error) bool {

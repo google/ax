@@ -31,6 +31,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const forkTestImage = "us-docker.pkg.dev/proj/img@sha256:1234567890abcdef"
@@ -236,6 +237,38 @@ func TestForkTask_LifecycleAndIsolation(t *testing.T) {
 	}
 }
 
+func TestForkTask_NilOverrides(t *testing.T) {
+	ctx := t.Context()
+	mem := memory.NewStore()
+	sub := substratetest.NewServer(t)
+	srv := server.NewServer(mem, newTestTaskManager(sub))
+	src := setupForkSource(t, ctx, srv, "src")
+	runAndSuspend(t, ctx, srv, "src")
+
+	forked, err := srv.ForkTask(ctx, &v1alpha1.ForkTaskRequest{
+		SourceTask: "src",
+		Name:       "f-nil-overrides",
+	})
+	if err != nil {
+		t.Fatalf("ForkTask(nil overrides): %v", err)
+	}
+	if forked.GetStatus().GetSourceTaskUid() != src.GetMetadata().GetUid() {
+		t.Errorf("source_task_uid = %q, want %q", forked.GetStatus().GetSourceTaskUid(), src.GetMetadata().GetUid())
+	}
+	if cmds := forked.GetSpec().GetCommands(); len(cmds) != 2 || cmds[0] != "echo" || cmds[1] != "hi" {
+		t.Errorf("commands = %v, want inherited [echo hi]", cmds)
+	}
+	if forked.GetSpec().GetGateway().GetName() != "gw-src" {
+		t.Errorf("gateway = %q, want inherited gw-src", forked.GetSpec().GetGateway().GetName())
+	}
+	if got := forked.GetSpec().GetConfig().AsMap()["secretKey"]; got != "src-only" {
+		t.Errorf("config.secretKey = %v, want inherited src-only", got)
+	}
+	if !forked.GetSpec().GetDebug() {
+		t.Errorf("debug = false, want inherited true")
+	}
+}
+
 func TestForkTask_TagSharingAndRefCountedGC(t *testing.T) {
 	ctx := t.Context()
 	mem := memory.NewStore()
@@ -345,6 +378,46 @@ func TestForkTask_StrandedPendingTagReplaced(t *testing.T) {
 	tag, ok := sub.Tag("default", tagName)
 	if !ok || tag.GetStatus().GetSnapshot().GetDurableSnapshot().GetState() != ateapipb.SnapshotStorageState_SNAPSHOT_STORAGE_STATE_COMPLETED {
 		t.Fatalf("expected completed tag %q, got %v (ok=%v)", tagName, tag, ok)
+	}
+}
+
+func TestForkTask_DeletingCompletedTagReplaced(t *testing.T) {
+	ctx := t.Context()
+	mem := memory.NewStore()
+	sub := substratetest.NewServer(t)
+	srv := server.NewServer(mem, newTestTaskManager(sub))
+	src := setupForkSource(t, ctx, srv, "src")
+	runAndSuspend(t, ctx, srv, "src")
+
+	tagName := controller.ForkTagName(src.GetMetadata().GetUid(), 1)
+	sub.SetTag(&ateapipb.Tag{
+		Metadata: &ateapipb.ResourceMetadata{
+			Atespace:   "default",
+			Name:       tagName,
+			DeleteTime: timestamppb.Now(),
+		},
+		Status: &ateapipb.TagStatus{
+			Snapshot: &ateapipb.Snapshot{
+				DurableSnapshot: &ateapipb.SnapshotStorage{
+					State: ateapipb.SnapshotStorageState_SNAPSHOT_STORAGE_STATE_COMPLETED,
+				},
+			},
+		},
+	})
+
+	if _, err := srv.ForkTask(ctx, &v1alpha1.ForkTaskRequest{
+		SourceTask: "src",
+		Name:       "f1",
+		Overrides:  &v1alpha1.ForkOverrides{Commands: []string{"true"}},
+	}); err != nil {
+		t.Fatalf("ForkTask: %v", err)
+	}
+	if sub.DeleteTagCalls() != 1 || sub.CreateTagCalls() != 1 {
+		t.Fatalf("DeleteTagCalls=%d CreateTagCalls=%d, want 1 and 1", sub.DeleteTagCalls(), sub.CreateTagCalls())
+	}
+	tag, ok := sub.Tag("default", tagName)
+	if !ok || tag.GetMetadata().GetDeleteTime() != nil || tag.GetStatus().GetSnapshot().GetDurableSnapshot().GetState() != ateapipb.SnapshotStorageState_SNAPSHOT_STORAGE_STATE_COMPLETED {
+		t.Fatalf("expected fresh completed tag %q without delete_time, got %v (ok=%v)", tagName, tag, ok)
 	}
 }
 
