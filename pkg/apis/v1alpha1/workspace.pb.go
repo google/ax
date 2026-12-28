@@ -263,6 +263,7 @@ type WorkspaceSetup struct {
 	// fetch remote refs.
 	//
 	// +k8s:optional
+	// +k8s:customValidation # each repository has its own checkout directory
 	Git []*GitRepo `protobuf:"bytes,1,rep,name=git,proto3" json:"git,omitempty"`
 	// Small inline files written relative to the workspace root (e.g. AGENTS.md).
 	//

@@ -2110,6 +2110,10 @@ func Validate_WorkspaceSetup(
 			if earlyReturn {
 				return // do not proceed
 			}
+			// custom validation
+			if e := ValidateCustom_WorkspaceSetup_Git(ctx, op, fldPath, obj, oldObj); len(e) != 0 {
+				errs = append(errs, e...)
+			}
 			// iterate the list and call the type's validation function
 			if e := validate.EachPtrSliceVal(ctx, op, fldPath, obj, oldObj, nil, nil, Validate_GitRepo); len(e) != 0 {
 				errs = append(errs, e...)

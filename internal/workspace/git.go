@@ -46,7 +46,7 @@ func cloneRepos(ctx context.Context, repos []*v1alpha1.GitRepo, targetPath strin
 			continue
 		}
 
-		dest, err := cloneDestination(repo, targetPath)
+		dest, err := CloneDestination(repo, targetPath)
 		if err != nil {
 			return cloned, err
 		}
@@ -74,13 +74,13 @@ func cloneRepos(ctx context.Context, repos []*v1alpha1.GitRepo, targetPath strin
 	return cloned, nil
 }
 
-// cloneDestination resolves where a repository is checked out under targetPath.
+// CloneDestination resolves where a repository is checked out under targetPath.
 //
 // An explicit Dir wins: "." means the workspace root, and anything else must be
 // relative to the workspace. Otherwise the directory is named after the repository's
 // Name, unless that is empty or a generic placeholder such as "origin", in which
 // case the name is derived from the repository URL.
-func cloneDestination(repo *v1alpha1.GitRepo, targetPath string) (string, error) {
+func CloneDestination(repo *v1alpha1.GitRepo, targetPath string) (string, error) {
 	rel := repo.GetDir()
 	if rel == "" {
 		name := repo.GetName()

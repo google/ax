@@ -100,6 +100,15 @@ func TestValidateCreateWorkspaceRequest(t *testing.T) {
 		{name: "git dir escapes workspace", req: git(&v1alpha1.GitRepo{Repo: "https://example.com/r.git", Dir: "../escape"}), want: invalid(gitPath.Child("dir"))},
 		{name: "git dir absolute", req: git(&v1alpha1.GitRepo{Repo: "https://example.com/r.git", Dir: "/etc"}), want: invalid(gitPath.Child("dir"))},
 		{
+			name: "git repos in separate directories",
+			req:  setup(&v1alpha1.WorkspaceSetup{Git: []*v1alpha1.GitRepo{{Repo: "https://example.com/a/tools.git"}, {Repo: "https://example.com/b/tools.git", Dir: "."}}}),
+		},
+		{
+			name: "git repos in one directory",
+			req:  setup(&v1alpha1.WorkspaceSetup{Git: []*v1alpha1.GitRepo{{Repo: "https://example.com/a/tools.git"}, {Repo: "https://example.com/a/lib.git", Dir: "./tools/"}}}),
+			want: field.ErrorList{field.Duplicate(spec.Child("setup", "git").Index(1).Child("dir"), nil)},
+		},
+		{
 			name: "skills path escapes workspace",
 			req:  setup(&v1alpha1.WorkspaceSetup{Skills: &v1alpha1.SkillsConfig{Path: "../outside-skills"}}),
 			want: invalid(spec.Child("setup", "skills", "path")),
