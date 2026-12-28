@@ -35,7 +35,7 @@ make build-local-cluster
 
 To use it with `ax local start` directly, pass the image it prints as `--node-image` or in `$AX_NODE_IMAGE`.
 
-A node image applies when a cluster is created, so run `ax local delete` first to move an existing cluster onto it. `ax local start` warns when it is given a node image that the cluster does not run. Rebuild the image after a Substrate bump.
+A node image applies when a cluster is created, so run `ax local delete` first to move an existing cluster onto it. `ax local start` warns when it is given a node image that the cluster does not run. The tag of the image ends in a key of what it holds, so after a change to the Substrate manifests `make build-local-cluster` no longer picks the old image: run `make local-node-image` again.
 
 To run the steps by hand against `kind-registry`:
 
@@ -81,6 +81,8 @@ Smoke test of `ax local start` on a real Kind cluster, with images built into a 
 ```bash
 make test-local-install
 ```
+
+With `AX_NODE_IMAGE` set to a node image of `make local-node-image`, the smoke test starts the cluster from it and also fails if the cluster downloads an image or a gVisor release that the node image should hold.
 
 Changing the PostgreSQL schema means adding a migration. [schema-migrations.md](schema-migrations.md) has the rules and the Postgres test command.
 

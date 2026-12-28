@@ -91,9 +91,9 @@ server_image="localhost:${REGISTRY_PORT}/ax-server@$(cat bin/ax-server.digest)"
 runner_volume_image="localhost:${REGISTRY_PORT}/ax-runner-volume@$(cat bin/ax-runner-volume.digest)"
 
 # A new cluster starts from the node image of hack/build-local-node-image.sh
-# when that was built for this Substrate version.
+# when that was built for the manifests of this checkout.
 if [[ -z "${AX_NODE_IMAGE:-}" ]] && ! "${CONTAINER_CLI}" inspect "${CLUSTER}-control-plane" > /dev/null 2>&1; then
-  node_image="localhost/ax-local-node:$(tr -d '[:space:]' < internal/install/substrate/manifests/version.txt)-${IMAGE_ARCH}"
+  node_image="$(IMAGE_ARCH="${IMAGE_ARCH}" "${SCRIPT_DIR}/build-local-node-image.sh" --print-name)"
   if "${CONTAINER_CLI}" image inspect "${node_image}" > /dev/null 2>&1; then
     log "Using the node image ${node_image} built by make local-node-image."
     export AX_NODE_IMAGE="${node_image}"

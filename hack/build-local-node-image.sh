@@ -20,15 +20,29 @@
 # `ax local start --node-image` or $AX_NODE_IMAGE. hack/build-local-cluster.sh
 # uses it for a new cluster without either.
 #
-# The images and gVisor releases are read from the manifests of this checkout,
-# so rebuild the image after a Substrate bump. A cluster started from a stale
-# image still works; it pulls what the image lacks.
+# The images and gVisor releases are read from the manifests of this checkout.
+# The tag of the image ends in a key of that content, so a change to it, such
+# as a Substrate bump, gives the image a new name. A cluster started from a
+# stale image still works; it pulls what the image lacks.
+#
+#   hack/build-local-node-image.sh               Build the image; print its name
+#   hack/build-local-node-image.sh --print-name  Print the name, build nothing
+#   hack/build-local-node-image.sh --merge       Push the multi-arch image (below)
+#
+# To publish the image, set NODE_IMAGE_REPO and PUSH=true on a host of each
+# architecture, then run --merge once. A build is skipped when the registry
+# already has the image, so publishing unchanged content pushes nothing.
+# --merge joins <repo>:<tag>-<arch> of every architecture in IMAGE_ARCHES into
+# <repo>:<tag>. Publishing needs docker.
 #
 # The ax-server and runner volume images are not included: a source build
 # serves them from the registry on localhost, and they change with every build.
 #
 # Configurable environment variables:
-#   NODE_IMAGE       Name of the image to build (default: localhost/ax-local-node:<substrate version>-<arch>)
+#   NODE_IMAGE_REPO  Repository of the image (default: localhost/ax-local-node)
+#   NODE_IMAGE       Name of the image to build (default: <repo>:<substrate version>-<key>-<arch>)
+#   PUSH             Set to true to push the image to NODE_IMAGE_REPO
+#   IMAGE_ARCHES     Architectures that --merge joins (default: "amd64 arm64")
 #   BASE_NODE_IMAGE  Kind node image to start from (default: the one `ax local start` uses)
 #   CONTAINER_CLI    Container engine (default: podman, else docker)
 #   IMAGE_ARCH       Architecture of the images to preload (default: go env GOARCH)
@@ -52,7 +66,9 @@ BASE_NODE_IMAGE="${BASE_NODE_IMAGE:-$(sed -n 's/^[[:space:]]*DefaultNodeImage = 
   "${REPO_ROOT}/internal/install/cluster/provider.go")}"
 # Under localhost/, where podman commit puts an unqualified name. Kind's podman
 # provider would look for one on Docker Hub.
-NODE_IMAGE="${NODE_IMAGE:-localhost/ax-local-node:$(tr -d '[:space:]' < "${SUBSTRATE_MANIFESTS}/version.txt")-${IMAGE_ARCH}}"
+NODE_IMAGE_REPO="${NODE_IMAGE_REPO:-localhost/ax-local-node}"
+PUSH="${PUSH:-false}"
+IMAGE_ARCHES="${IMAGE_ARCHES:-amd64 arm64}"
 
 # atelet's cache of sandbox assets on the node (a hostPath of the atelet pod).
 ASSET_CACHE=/var/lib/ate/sandbox-asset-cache
@@ -61,10 +77,17 @@ log() {
   printf '\n==> %s\n' "$*" >&2
 }
 
-if [[ -z "${CONTAINER_CLI}" ]]; then
-  echo "neither podman nor docker found in PATH (or set CONTAINER_CLI)" >&2
-  exit 1
-fi
+mode="build"
+case "${1:-}" in
+  "") ;;
+  --print-name) mode="print-name" ;;
+  --merge) mode="merge" ;;
+  *)
+    echo "usage: $0 [--print-name | --merge]" >&2
+    exit 2
+    ;;
+esac
+
 if [[ -z "${BASE_NODE_IMAGE}" ]]; then
   echo "cannot read DefaultNodeImage from internal/install/cluster/provider.go (or set BASE_NODE_IMAGE)" >&2
   exit 1
@@ -108,10 +131,10 @@ image_refs() {
 }
 
 # gvisor_assets prints "<url> <sha256>" for each gVisor release that the
-# default SandboxConfig enables for IMAGE_ARCH. atelet does not fetch the
+# default SandboxConfig enables for architecture $1. atelet does not fetch the
 # releases of Disabled versions.
 gvisor_assets() {
-  awk -v arch="${IMAGE_ARCH}" '
+  awk -v arch="$1" '
     $1 == "-" && $2 == "name:" { enabled = 1; cur = ""; next }
     $1 == "state:" { enabled = ($2 != "Disabled"); next }
     /^[[:space:]]+(amd64|arm64):[[:space:]]*$/ { cur = $1; sub(":", "", cur); next }
@@ -122,10 +145,88 @@ gvisor_assets() {
   ' "${SUBSTRATE_MANIFESTS}/03-sandboxconfig.yaml"
 }
 
+sha256() {
+  if command -v sha256sum > /dev/null 2>&1; then
+    sha256sum | cut -d' ' -f1
+  else
+    shasum -a 256 | cut -d' ' -f1
+  fi
+}
+
 refs="$(image_refs)"
 if [[ -z "${refs}" ]]; then
   echo "found no images in ${SUBSTRATE_MANIFESTS} and deploy/" >&2
   exit 1
+fi
+
+# content_key prints a key of what the image holds, the same on every
+# architecture. Bump the leading number when this script changes how it lays
+# that content out.
+content_key() {
+  {
+    echo "1 ${BASE_NODE_IMAGE} gvisor=${PRELOAD_GVISOR}"
+    printf '%s\n' "${refs}"
+    if [[ "${PRELOAD_GVISOR}" != "false" ]]; then
+      gvisor_assets amd64
+      gvisor_assets arm64
+    fi
+  } | sha256 | cut -c1-12
+}
+
+tag="$(tr -d '[:space:]' < "${SUBSTRATE_MANIFESTS}/version.txt")-$(content_key)"
+NODE_IMAGE="${NODE_IMAGE:-${NODE_IMAGE_REPO}:${tag}-${IMAGE_ARCH}}"
+
+if [[ "${mode}" == "print-name" ]]; then
+  echo "${NODE_IMAGE}"
+  exit 0
+fi
+
+if [[ -z "${CONTAINER_CLI}" ]]; then
+  echo "neither podman nor docker found in PATH (or set CONTAINER_CLI)" >&2
+  exit 1
+fi
+
+# docker manifest talks to the registry itself, and takes --insecure for the
+# plain HTTP of a registry on localhost.
+manifest_flags=""
+if [[ "${NODE_IMAGE_REPO}" == localhost:* || "${NODE_IMAGE_REPO}" == 127.0.0.1:* ]]; then
+  manifest_flags="--insecure"
+fi
+
+# in_registry reports whether the registry has image $1.
+in_registry() {
+  # shellcheck disable=SC2086
+  docker manifest inspect ${manifest_flags} "$1" > /dev/null 2>&1
+}
+
+if [[ "${mode}" == "merge" ]]; then
+  merged="${NODE_IMAGE_REPO}:${tag}"
+  if in_registry "${merged}"; then
+    log "${merged} exists; not replacing it."
+    echo "${merged}"
+    exit 0
+  fi
+  arch_images=""
+  for arch in ${IMAGE_ARCHES}; do
+    if ! in_registry "${merged}-${arch}"; then
+      echo "${merged}-${arch} is not in the registry; build it with PUSH=true on ${arch} first" >&2
+      exit 1
+    fi
+    arch_images="${arch_images} ${merged}-${arch}"
+  done
+  log "Pushing ${merged} for ${IMAGE_ARCHES}..."
+  # shellcheck disable=SC2086
+  docker manifest create ${manifest_flags} "${merged}" ${arch_images} > /dev/null
+  # shellcheck disable=SC2086
+  docker manifest push ${manifest_flags} --purge "${merged}" > /dev/null
+  echo "${merged}"
+  exit 0
+fi
+
+if [[ "${PUSH}" == "true" ]] && in_registry "${NODE_IMAGE}"; then
+  log "${NODE_IMAGE} exists; not rebuilding it."
+  echo "${NODE_IMAGE}"
+  exit 0
 fi
 
 builder="ax-node-image-build-$$"
@@ -155,7 +256,7 @@ printf '%s\n' "${refs}" | "${CONTAINER_CLI}" exec -i "${builder}" \
   "linux/${IMAGE_ARCH}"
 
 if [[ "${PRELOAD_GVISOR}" != "false" ]]; then
-  assets="$(gvisor_assets)"
+  assets="$(gvisor_assets "${IMAGE_ARCH}")"
   if [[ -z "${assets}" ]]; then
     echo "found no gVisor releases for ${IMAGE_ARCH} in 03-sandboxconfig.yaml (or set PRELOAD_GVISOR=false)" >&2
     exit 1
@@ -195,7 +296,15 @@ for _ in $(seq 1 60); do
   sleep 0.5
 done
 entrypoint="$("${CONTAINER_CLI}" inspect --format '{{json .Config.Entrypoint}}' "${BASE_NODE_IMAGE}")"
-"${CONTAINER_CLI}" commit --change "ENTRYPOINT ${entrypoint}" --change 'CMD []' "${builder}" "${NODE_IMAGE}" > /dev/null
+# The label links a published image to this repository on ghcr.io.
+"${CONTAINER_CLI}" commit --change "ENTRYPOINT ${entrypoint}" --change 'CMD []' \
+  --change 'LABEL org.opencontainers.image.source=https://github.com/google/ax' \
+  "${builder}" "${NODE_IMAGE}" > /dev/null
+
+if [[ "${PUSH}" == "true" ]]; then
+  log "Pushing ${NODE_IMAGE}..."
+  "${CONTAINER_CLI}" push "${NODE_IMAGE}" > /dev/null
+fi
 
 cat >&2 << EOF
 
@@ -205,3 +314,4 @@ cat >&2 << EOF
 
     export AX_NODE_IMAGE="${NODE_IMAGE}"   # or: ax local start --node-image
 EOF
+echo "${NODE_IMAGE}"

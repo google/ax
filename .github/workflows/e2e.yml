@@ -118,6 +118,33 @@ jobs:
     - name: Run the local install smoke test
       run: make test-local-install
 
+  # The same smoke test from the node image of hack/build-local-node-image.sh.
+  # It fails when the cluster downloads what the node image should hold, which
+  # a change to the Substrate manifests or to atelet's cache can cause silently.
+  local-install-node-image:
+    name: Local install (preloaded node image)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # The runner has podman too, and the smoke test uses docker.
+      CONTAINER_CLI: docker
+    steps:
+    - name: Checkout AX
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+
+    - name: Build the node image
+      run: |
+        node_image="$(./hack/build-local-node-image.sh)"
+        echo "AX_NODE_IMAGE=${node_image}" >> "${GITHUB_ENV}"
+
+    - name: Run the local install smoke test
+      run: make test-local-install
+
   # Nightly and manual check of install.sh, ax local start, ax install, and
   # examples/simple.yaml against published GitHub release assets and GHCR images.
   release-install:

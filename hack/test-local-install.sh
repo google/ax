@@ -28,6 +28,8 @@
 #
 # Configurable environment variables:
 #   AX_VERSION        Published AX release tag to test via install.sh (empty builds from checkout)
+#   AX_NODE_IMAGE     Node image of hack/build-local-node-image.sh to start the cluster from;
+#                     the test then fails if the cluster downloads what the image holds
 #   AX_LOCAL_CLUSTER  Name of the local cluster (default: ax-smoke)
 #   REGISTRY_PORT     Port of the registry on localhost (default: 5001)
 #   REGISTRY_IMAGE    Image of the registry container
@@ -155,6 +157,36 @@ else
   "${AX}" local start --name "${CLUSTER}" --server-image "${server_image}" \
     --runner-volume-image "${runner_volume_image}"
   "${AX}" local status --name "${CLUSTER}"
+fi
+
+# A cluster from a node image of hack/build-local-node-image.sh downloads none
+# of what the image holds. Each check also needs a match of the message that
+# reports the opposite, so it fails when Kubernetes or Substrate rewords them.
+if [[ -n "${AX_NODE_IMAGE:-}" ]]; then
+  log "Checking that the cluster used what ${AX_NODE_IMAGE} holds..."
+  kubectl_bin="$(command -v kubectl || echo "${AX_HOME}/bin/kubectl")"
+  pulled="$("${kubectl_bin}" get events -A --field-selector reason=Pulled \
+    -o jsonpath='{range .items[*]}{.message}{"\n"}{end}')"
+  if ! grep -q 'already present on machine' <<< "${pulled}"; then
+    echo "no pod started from an image that was already on the node" >&2
+    exit 1
+  fi
+  # The AX images are not in the node image.
+  fetched="$(grep '^Successfully pulled image' <<< "${pulled}" |
+    grep -v -E 'image "(localhost:|ghcr\.io/google/ax/)' || true)"
+  if [[ -n "${fetched}" ]]; then
+    printf 'the cluster pulled images that the node image should hold:\n%s\n' "${fetched}" >&2
+    exit 1
+  fi
+  atelet_log="$("${kubectl_bin}" -n ate-system logs daemonset/atelet --all-containers)"
+  if grep 'gVisor release cache miss' <<< "${atelet_log}" >&2; then
+    echo "atelet downloaded a gVisor release that the node image should hold" >&2
+    exit 1
+  fi
+  if ! grep -q 'filecache: hit' <<< "${atelet_log}"; then
+    echo "atelet did not read a gVisor release from its cache" >&2
+    exit 1
+  fi
 fi
 
 task_image="$(awk '$1 == "image:" { gsub(/"/, "", $2); print $2; exit }' "${REPO_ROOT}/examples/simple.yaml")"
