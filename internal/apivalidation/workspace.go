@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/google/ax/internal/workspace"
 	"github.com/google/ax/pkg/apis/v1alpha1"
 	"k8s.io/apimachinery/pkg/api/operation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
@@ -47,6 +48,24 @@ func ValidateCustom_CreateWorkspaceRequest_Workspace(_ context.Context, _ operat
 		return field.ErrorList{field.Required(fldPath.Child("spec", "profile"), "must set image or ate_template.name when spec.setup has steps")}
 	}
 	return nil
+}
+
+// ValidateCustom_WorkspaceSetup_Git rejects repositories that share a checkout
+// directory: each one would replace the one before it.
+func ValidateCustom_WorkspaceSetup_Git(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ []*v1alpha1.GitRepo) field.ErrorList {
+	var errs field.ErrorList
+	seen := map[string]bool{}
+	for i, repo := range value {
+		dir, err := workspace.CloneDestination(repo, ".")
+		if err != nil {
+			continue // an invalid path gets its own error
+		}
+		if seen[dir] {
+			errs = append(errs, field.Duplicate(fldPath.Index(i).Child("dir"), dir))
+		}
+		seen[dir] = true
+	}
+	return errs
 }
 
 // This is needed because a format's pattern can express neither rule: blank

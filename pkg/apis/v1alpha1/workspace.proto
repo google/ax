@@ -82,6 +82,7 @@ message WorkspaceSetup {
   // runner fetches remote refs to keep HEAD fresh.
   //
   // +k8s:optional
+  // +k8s:customValidation # each repository has its own checkout directory
   repeated GitRepo git = 1;
 
   // Small inline files written relative to the workspace root (e.g. AGENTS.md).
