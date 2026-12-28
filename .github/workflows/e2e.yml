@@ -138,7 +138,9 @@ jobs:
         go-version-file: go.mod
 
     - name: Build the node image
-      run: echo "AX_NODE_IMAGE=$(./hack/build-local-node-image.sh)" >> "${GITHUB_ENV}"
+      run: |
+        node_image="$(./hack/build-local-node-image.sh)"
+        echo "AX_NODE_IMAGE=${node_image}" >> "${GITHUB_ENV}"
 
     - name: Run the local install smoke test
       run: make test-local-install
