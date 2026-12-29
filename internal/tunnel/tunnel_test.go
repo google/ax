@@ -25,6 +25,11 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -210,5 +215,107 @@ func TestEnsureServerURLUsesKubectlResolver(t *testing.T) {
 	})
 	if !called || !errors.Is(err, want) {
 		t.Fatalf("EnsureServerURL() called resolver = %v, error = %v; want the resolver's error", called, err)
+	}
+}
+
+// fakeKubectl puts a kubectl on PATH that reports a tunnel to port, and returns
+// a function that lists the process IDs of those started. Like a wrapper, it
+// runs the port-forward as a child.
+func fakeKubectl(t *testing.T, port string) func() []string {
+	t.Helper()
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	pids := filepath.Join(bin, "pids")
+	script := "#!/bin/sh\nsleep 60 &\necho $! >> " + pids + "\nsleep 0.2\necho \"Forwarding from 127.0.0.1:" + port + " -> 8080\"\nwait\n"
+	if err := os.WriteFile(filepath.Join(bin, "kubectl"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	started := func() []string {
+		data, err := os.ReadFile(pids)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		return strings.Fields(string(data))
+	}
+	t.Cleanup(func() {
+		for _, field := range started() {
+			if pid, err := strconv.Atoi(field); err == nil {
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+			}
+		}
+	})
+	return started
+}
+
+func TestEnsureServerURLStartsOneTunnel(t *testing.T) {
+	t.Setenv("AX_HOME", t.TempDir())
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer server.Close()
+	started := fakeKubectl(t, server.URL[strings.LastIndex(server.URL, ":")+1:])
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if got, err := EnsureServerURL(context.Background(), Options{Context: "kind-local"}); err != nil || got != server.URL {
+				t.Errorf("EnsureServerURL() = %q, %v; want %q", got, err, server.URL)
+			}
+		})
+	}
+	wg.Wait()
+	if pids := started(); len(pids) != 1 {
+		t.Errorf("%d port-forwards were started for 8 calls at once, want 1", len(pids))
+	}
+}
+
+func TestEnsureServerURLKeepsSlowTunnel(t *testing.T) {
+	// The first health check of a tunnel in use times out. The tunnel stays.
+	t.Setenv("AX_HOME", t.TempDir())
+	var checks atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		if checks.Add(1) == 1 {
+			time.Sleep(600 * time.Millisecond)
+		}
+	}))
+	defer server.Close()
+	port, err := strconv.Atoi(server.URL[strings.LastIndex(server.URL, ":")+1:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := fakeKubectl(t, strconv.Itoa(port))
+	if err := SaveTunnel(&TunnelInfo{Context: "kind-local", Namespace: "ax-system", Service: "ax-server", Port: port}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnsureServerURL(context.Background(), Options{Context: "kind-local"}); err != nil {
+		t.Fatal(err)
+	}
+	if pids := started(); len(pids) != 0 {
+		t.Error("the tunnel was replaced after one slow health check")
+	}
+}
+
+func TestEnsureServerURLKillsWrappedKubectl(t *testing.T) {
+	// Nothing answers on the port, so the port-forward is killed, and what it
+	// started with it.
+	t.Setenv("AX_HOME", t.TempDir())
+	started := fakeKubectl(t, "1")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if _, err := EnsureServerURL(ctx, Options{Context: "kind-local"}); err == nil {
+		t.Fatal("EnsureServerURL() succeeded without a server")
+	}
+	pids := started()
+	if len(pids) == 0 {
+		t.Fatal("no port-forward was started")
+	}
+	for _, field := range pids {
+		pid, err := strconv.Atoi(field)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for deadline := time.Now().Add(2 * time.Second); syscall.Kill(pid, 0) == nil; time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("process %d of the port-forward still runs", pid)
+			}
+		}
 	}
 }

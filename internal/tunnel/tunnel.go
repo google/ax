@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -212,6 +213,57 @@ func IsTunnelHealthy(port int) bool {
 	return resp.StatusCode == http.StatusOK
 }
 
+// stillWorks reports whether a recorded tunnel works. Other commands may be
+// using it, and replacing it cuts them off. A busy machine can take longer than
+// one health check allows, so only a refused connection fails at once.
+func stillWorks(port int) bool {
+	for range 5 {
+		if IsTunnelHealthy(port) {
+			return true
+		}
+		conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), time.Second)
+		if errors.Is(err, syscall.ECONNREFUSED) {
+			return false
+		}
+		if err == nil {
+			_ = conn.Close()
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return false
+}
+
+// lockTunnel waits for the lock on the file at path, which all processes share,
+// and returns a function that releases it. The lock also ends with the process.
+func lockTunnel(ctx context.Context, path string) (func(), error) {
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0644)
+	if err != nil {
+		return nil, fmt.Errorf("opening tunnel lock: %w", err)
+	}
+	for {
+		err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return func() { _ = file.Close() }, nil
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
+			_ = file.Close()
+			return nil, fmt.Errorf("locking tunnel: %w", err)
+		}
+		select {
+		case <-ctx.Done():
+			_ = file.Close()
+			return nil, ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// killGroup kills a port-forward that leads its own process group, with the
+// processes it started: kubectl on PATH may be a wrapper that runs the real one.
+func killGroup(cmd *exec.Cmd) {
+	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+}
+
 // EnsureServerURL resolves the AX server URL.
 // If ServerURL is set (or FromEnv is set, Context is empty, and AX_SERVER is
 // set), it returns that. Otherwise, it resolves the Kubernetes context and
@@ -253,13 +305,28 @@ func EnsureServerURL(ctx context.Context, opts Options) (string, error) {
 		opts.Port = 8080
 	}
 
+	dir, err := TunnelDir()
+	if err != nil {
+		return "", fmt.Errorf("creating tunnel directory: %w", err)
+	}
+	key := tunnelKey(ctxName, opts.Namespace)
+
+	// One caller at a time looks for a tunnel and starts it when there is none.
+	// Otherwise callers that start together would each start a port-forward, and
+	// all but the one recorded last would keep running unknown to everyone.
+	unlock, err := lockTunnel(ctx, filepath.Join(dir, key+".lock"))
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+
 	// Check for existing active tunnel
 	if existing, err := GetTunnel(ctxName, opts.Namespace); err == nil && existing != nil {
 		// Empty Namespace/Service means the tunnel was recorded before these fields
 		// existed; treat it as matching for backward compatibility.
 		sameTarget := (existing.Namespace == "" || existing.Namespace == opts.Namespace) &&
 			(existing.Service == "" || existing.Service == opts.Service)
-		if sameTarget && IsTunnelHealthy(existing.Port) {
+		if sameTarget && stillWorks(existing.Port) {
 			return fmt.Sprintf("http://127.0.0.1:%d", existing.Port), nil
 		}
 		// Existing tunnel is unhealthy or stale, clean it up
@@ -267,11 +334,7 @@ func EnsureServerURL(ctx context.Context, opts Options) (string, error) {
 	}
 
 	// Start new background port-forward for this context
-	dir, err := TunnelDir()
-	if err != nil {
-		return "", fmt.Errorf("creating tunnel directory: %w", err)
-	}
-	logPath := filepath.Join(dir, tunnelKey(ctxName, opts.Namespace)+".log")
+	logPath := filepath.Join(dir, key+".log")
 
 	var kArgs []string
 	if ctxName != "" {
@@ -350,13 +413,13 @@ func EnsureServerURL(ctx context.Context, opts Options) (string, error) {
 		}
 
 		if err := ctx.Err(); err != nil {
-			_ = cmd.Process.Kill()
+			killGroup(cmd)
 			<-exited
 			return "", err
 		}
 
 		if localPort == 0 && !earlyExit {
-			_ = cmd.Process.Kill()
+			killGroup(cmd)
 			<-exited
 			logData, _ := os.ReadFile(logPath)
 			lastErr = fmt.Errorf("timeout waiting for kubectl port-forward on context %q: %s", ctxName, strings.TrimSpace(string(logData)))
@@ -376,7 +439,7 @@ func EnsureServerURL(ctx context.Context, opts Options) (string, error) {
 				lastErr = nil
 				break
 			}
-			_ = cmd.Process.Kill()
+			killGroup(cmd)
 			<-exited
 			lastErr = fmt.Errorf("tunnel started on port %d but health check failed for context %q", localPort, ctxName)
 		}
