@@ -32,4 +32,5 @@ spec:
   env:
     - name: ENVIRONMENT
       value: "test"
-  debug: true # serve guest services so `ax ssh` works; off by default
+  remoteAccess:
+    enabled: true # serve guest services so `ax ssh` works; off by default

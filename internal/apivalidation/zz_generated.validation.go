@@ -1821,8 +1821,6 @@ func Validate_TaskSpec(
 		errs = append(errs, fn(fldPath.Child("workspace"), obj.Workspace, oldVal, oldObj != nil)...)
 	}
 
-	// field v1alpha1.TaskSpec.Debug has no validation
-
 	{ // field v1alpha1.TaskSpec.Config
 		fn := func(
 			fldPath *field.Path,
@@ -1888,6 +1886,35 @@ func Validate_TaskSpec(
 	}
 
 	// field v1alpha1.TaskSpec.SessionId has no validation
+
+	{ // field v1alpha1.TaskSpec.RemoteAccess
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.RemoteAccess,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.TaskSpec) *v1alpha1.RemoteAccess {
+				return oldObj.RemoteAccess
+			})
+		errs = append(errs, fn(fldPath.Child("remote_access"), obj.RemoteAccess, oldVal, oldObj != nil)...)
+	}
+
 	return errs
 }
 

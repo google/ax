@@ -22,7 +22,8 @@ spec:
     name: wordcount-verifier
   config:
     patchB64: "{{PATCH_B64}}"
-  debug: true
+  remoteAccess:
+    enabled: true
   commands:
     - python3
     - -c

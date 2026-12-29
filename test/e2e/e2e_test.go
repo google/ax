@@ -189,7 +189,7 @@ func TestE2E_ModelCRUD(t *testing.T) {
 	}
 }
 
-const debugTaskManifest = `apiVersion: ax.io/v1alpha1
+const taskManifestTemplate = `apiVersion: ax.io/v1alpha1
 kind: Task
 metadata:
   name: {{.Name}}
@@ -197,12 +197,13 @@ metadata:
 spec:
   profile:
     image: {{taskImage}}
-  debug: {{.Debug}}
+  remoteAccess:
+    enabled: {{.RemoteAccess}}
 `
 
 // taskManifest renders a minimal Task with no workspaces.
-func taskManifest(t *testing.T, atespace, name string, debug bool) string {
-	return renderYAML(t, debugTaskManifest, map[string]any{"Name": name, "Atespace": atespace, "Debug": debug})
+func taskManifest(t *testing.T, atespace, name string, remoteAccess bool) string {
+	return renderYAML(t, taskManifestTemplate, map[string]any{"Name": name, "Atespace": atespace, "RemoteAccess": remoteAccess})
 }
 
 const gatewayCRUDManifest = `apiVersion: ax.io/v1alpha1
@@ -355,7 +356,8 @@ metadata:
 spec:
   profile:
     image: {{taskImage}}
-  debug: true
+  remoteAccess:
+    enabled: true
   workspace:
     name: {{.Workspace}}
     path: /workspace
@@ -372,7 +374,7 @@ spec:
 // running task: `ax ssh` sees spec.env, AX_METADATA_URL, and workspace files;
 // spec.command runs; the in-sandbox metadata server serves health and
 // task/workspace metadata; guest exit codes propagate; and `ax ssh` is
-// rejected when spec.debug is false.
+// rejected when spec.remoteAccess.enabled is false.
 func TestE2E_MetadataServerAndGuestExec(t *testing.T) {
 	ns := defaultAtespace
 	ws := uniqueName("ws-meta")
@@ -422,17 +424,17 @@ func TestE2E_MetadataServerAndGuestExec(t *testing.T) {
 		t.Fatal("expected 'ax ssh' to fail when the guest command exits 17")
 	}
 
-	// 4. `ax ssh` is rejected for tasks without spec.debug.
-	noDebug := uniqueName("task-nodebug")
-	env.deleteOnCleanup(t, ns, "task", noDebug)
-	env.create(t, ns, taskManifest(t, ns, noDebug, false))
-	env.mustRunAX(t, ns, "resume", "task", noDebug)
-	out, err = env.runAX(ns, "ssh", noDebug, "--", "echo", "should-fail")
+	// 4. `ax ssh` is rejected for tasks without spec.remoteAccess.enabled.
+	noRemote := uniqueName("task-noremote")
+	env.deleteOnCleanup(t, ns, "task", noRemote)
+	env.create(t, ns, taskManifest(t, ns, noRemote, false))
+	env.mustRunAX(t, ns, "resume", "task", noRemote)
+	out, err = env.runAX(ns, "ssh", noRemote, "--", "echo", "should-fail")
 	if err == nil {
-		t.Fatalf("expected 'ax ssh' to fail when debug=false, got:\n%s", out)
+		t.Fatalf("expected 'ax ssh' to fail when remoteAccess.enabled=false, got:\n%s", out)
 	}
-	if !strings.Contains(out, "spec.debug: true") && !strings.Contains(out, "debugging is not enabled") {
-		t.Fatalf("expected debug-disabled error, got:\n%s", out)
+	if !strings.Contains(out, "spec.remoteAccess.enabled: true") {
+		t.Fatalf("expected remoteAccess-disabled error, got:\n%s", out)
 	}
 }
 
@@ -466,7 +468,8 @@ metadata:
 spec:
   profile:
     image: {{taskImage}}
-  debug: true
+  remoteAccess:
+    enabled: true
   workspace:
     name: {{.GitWorkspace}}
     path: /workspace/primary
@@ -531,7 +534,8 @@ metadata:
 spec:
   profile:
     image: {{taskImage}}
-  debug: true
+  remoteAccess:
+    enabled: true
   workspace:
     name: {{.Workspace}}
     path: /workspace
@@ -634,7 +638,8 @@ metadata:
 spec:
   profile:
     image: {{taskImage}}
-  debug: true
+  remoteAccess:
+    enabled: true
   gateway:
     name: {{.Gateway}}
 `
@@ -805,7 +810,8 @@ metadata:
 spec:
   profile:
     image: {{taskImage}}
-  debug: true
+  remoteAccess:
+    enabled: true
   workspace:
     name: {{.Workspace}}
     path: {{.WorkspacePath}}
@@ -928,7 +934,8 @@ metadata:
 spec:
   profile:
     image: {{taskImage}}
-  debug: true
+  remoteAccess:
+    enabled: true
   workspace:
     name: {{.Workspace}}
     path: /workspace/slow

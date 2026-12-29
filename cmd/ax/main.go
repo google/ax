@@ -1059,7 +1059,7 @@ const sshUsage = `Usage:
   ax ssh <task-name> [-- command...]
 
 Run a command inside a running task's container, or /bin/sh when no command is
-given. The task must be Running and have spec.debug: true.
+given. The task must be Running and have spec.remoteAccess.enabled: true.
 
 Examples:
   ax ssh task123
@@ -1126,8 +1126,8 @@ func runSSH(serverURL, atespace, kubeContext, axNamespace string, args []string)
 		return fmt.Errorf("task %q is in state %q (must be Running to ssh)", taskName, v1alpha1.FormatTaskState(task))
 	}
 
-	if !task.GetSpec().GetDebug() {
-		return fmt.Errorf("task %q does not expose guest services; delete the task and create it again with spec.debug: true to enable ax ssh", taskName)
+	if !task.GetSpec().GetRemoteAccess().GetEnabled() {
+		return fmt.Errorf("task %q does not expose guest services; delete the task and create it again with spec.remoteAccess.enabled: true to enable ax ssh", taskName)
 	}
 
 	actor := task.Status.GetActor()

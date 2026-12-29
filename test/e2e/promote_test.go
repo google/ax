@@ -43,7 +43,8 @@ metadata:
 spec:
   profile:
     image: {{taskImage}}
-  debug: true
+  remoteAccess:
+    enabled: true
   gateway:
     name: {{.Gateway}}
   workspace:

@@ -45,7 +45,8 @@ spec:
     text: "Fix the failing unit tests."
 
   sessionId: "session-42"   # optional; defaults to metadata.uid on creation
-  debug: true               # serve guest services inside the sandbox so `ax ssh` works; off by default
+  remoteAccess:
+    enabled: true           # serve guest services inside the sandbox so `ax ssh` works; off by default
 ```
 
 ### Task lifecycle (initial `Suspended` phase)

@@ -207,7 +207,8 @@ spec:
   env:
     - name: GEMINI_API_KEY
       value: placeholder # the Gateway puts the real key on the request
-  debug: true # local development only: lets `ax ssh` read the result files below
+  remoteAccess:
+    enabled: true # local development only: lets `ax ssh` read the result files below
   # AX does not record how a command ends, so the tests write the result:
   # .ax/report.txt, then the exit status to .ax/result. A resume reprints it.
   commands:
@@ -241,7 +242,7 @@ spec:
 
 AX runs the task's commands but does not record how they ended, so the task records its own result. The commands run the tests after the agent and save two files: the report in `/workspace/.ax/report.txt`, and the exit status of the tests in `/workspace/.ax/result`. The result comes from the tests, not from the agent's reply.
 
-`debug: true` lets you read those files with `ax ssh`. It also serves process execution and file access inside the sandbox, so use it only for local development like this quickstart. In production, have the task report its result through its own API, for example to your CI system, and leave `debug` off.
+`remoteAccess.enabled: true` lets you read those files with `ax ssh`. It also serves process execution and file access inside the sandbox, so use it only for local development like this quickstart. In production, have the task report its result through its own API, for example to your CI system, and leave `remoteAccess` off.
 
 `GEMINI_API_KEY` holds only the word `placeholder`, and the Gateway swaps it for the real key. The Gateway replaces the header only when a request has one, which is why the task sends a placeholder. The task sets no model, so `agy` uses its default model.
 
@@ -319,7 +320,8 @@ spec:
   env:
     - name: GEMINI_API_KEY
       value: placeholder
-  debug: true # local development only: lets `ax ssh` read the output
+  remoteAccess:
+    enabled: true # local development only: lets `ax ssh` read the output
   # The output is written in full to $AX_OUTPUT_FILE (/workspace/.ax/output),
   # then the probe-done marker, so a reader knows the output is complete.
   commands:
@@ -400,7 +402,7 @@ Then revoke the API key in Google AI Studio if you created it for this quickstar
 
 ## What's next
 
-- Move the same task to a remote cluster with `ax promote`: see [Local Installer](local_installer.md). `ax install` needs a cluster admin on that cluster. Create the labeled Secret there first, because `ax promote` does not copy Secrets. The task keeps `debug: true`, so use a cluster that only you can reach. Give its workers more memory than the task: the [example WorkerPool](../examples/workerpool.yaml), with 2 CPU and 6 GiB per worker, runs these tasks.
+- Move the same task to a remote cluster with `ax promote`: see [Local Installer](local_installer.md). `ax install` needs a cluster admin on that cluster. Create the labeled Secret there first, because `ax promote` does not copy Secrets. The task keeps `remoteAccess.enabled: true`, so use a cluster that only you can reach. Give its workers more memory than the task: the [example WorkerPool](../examples/workerpool.yaml), with 2 CPU and 6 GiB per worker, runs these tasks.
 
 - Give the agent your own code: replace `setup.files` in the Workspace with a `setup.git` entry, as [Manifests](manifests.md) shows.
 - Read how the Antigravity image works, which `config` keys it takes, or build your own, in [agentexecutor/images](https://github.com/agentexecutor/images/tree/main/agy-cli).
