@@ -15,7 +15,10 @@
 package e2e_test
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"strconv"
@@ -362,4 +365,77 @@ func TestE2E_TaskLogsRecreatedTask(t *testing.T) {
 			return strings.HasPrefix(line, current+" ")
 		})
 	}
+}
+
+// TestE2E_LogsCommand follows a task with `ax logs -f`. The command refuses a
+// suspended task and leaves it suspended, prints the task's lines to stdout
+// as JSON and nothing else there, and exits without an error when the task is
+// suspended.
+func TestE2E_LogsCommand(t *testing.T) {
+	ns, name := defaultAtespace, uniqueName("task-logs-cli")
+	createLogTask(t, ns, name, tickScript("AX-CLI-LOG"))
+
+	if out, err := env.runAX(ns, "logs", name); err == nil || !strings.Contains(out, "add -f") {
+		t.Fatalf("ax logs without -f: err = %v, output %q; want the hint to add -f", err, out)
+	}
+	if out, err := env.runAX(ns, "logs", name, "-f"); err == nil || !strings.Contains(out, "is Suspended") {
+		t.Fatalf("ax logs -f for a suspended task: err = %v, output %q; want it refused", err, out)
+	}
+	env.getActor(t, ns, name, ateapipb.ActorState_ACTOR_STATE_SUSPENDED)
+
+	env.mustRunAX(t, ns, "resume", "task", name)
+	env.getActor(t, ns, name, ateapipb.ActorState_ACTOR_STATE_RUNNING)
+	cmd, cancel := env.axCommand(env.axHome, "--server", env.AXServerURL, "--context", env.KubeContext, "-a", ns, "logs", name, "-f", "--json")
+	defer cancel()
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Suspend the task once the command has printed three of its lines.
+	own, suspended := 0, false
+	lines := bufio.NewScanner(stdout)
+	lines.Buffer(nil, 2<<20)
+	for lines.Scan() {
+		var entry struct {
+			Timestamp time.Time `json:"timestamp"`
+			Container string    `json:"container"`
+			Line      string    `json:"line"`
+		}
+		if err := json.Unmarshal(lines.Bytes(), &entry); err != nil {
+			t.Fatalf("stdout line is not a JSON object: %v: %q", err, lines.Text())
+		}
+		if entry.Timestamp.IsZero() || entry.Container == "" {
+			t.Fatalf("stdout line has no timestamp or no container: %q", lines.Text())
+		}
+		if !strings.HasPrefix(entry.Line, "AX-CLI-LOG ") {
+			continue
+		}
+		if own++; own <= 3 {
+			t.Logf("stdout: %s", lines.Text())
+		}
+		if own == 3 && !suspended {
+			suspended = true
+			env.mustRunAX(t, ns, "suspend", "task", name)
+		}
+	}
+	if err := lines.Err(); err != nil {
+		t.Fatalf("reading the command's stdout: %v", err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("ax logs -f ended with %v after the suspend, want exit status 0; stderr: %s", err, stderr.String())
+	}
+	if !suspended {
+		t.Fatalf("ax logs -f ended after %d of the task's lines, before the suspend; stderr: %s", own, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "no longer running") {
+		t.Errorf("stderr = %q, want the notice that the task is no longer running", stderr.String())
+	}
+	t.Logf("stderr: %s", strings.TrimSpace(stderr.String()))
+	env.getActor(t, ns, name, ateapipb.ActorState_ACTOR_STATE_SUSPENDED)
 }
