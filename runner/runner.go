@@ -359,15 +359,31 @@ func taskWorkspacePath(task *v1alpha1.Task) string {
 }
 
 // setupWorkspace runs ws's maiden-run setup at wsPath, which does nothing when
-// it already ran there, and hands the tree to UID 1000 when drop is set.
+// it already ran there. When drop is set, it hands the tree to UID 1000 on the
+// maiden run or if wsPath is not yet owned by UID 1000, avoiding a redundant
+// recursive walk on warm snapshots and resumes.
 func setupWorkspace(ctx context.Context, ws *v1alpha1.Workspace, wsPath string, drop bool) error {
+	return setupWorkspaceForUser(ctx, ws, wsPath, drop, unprivilegedUID, unprivilegedGID)
+}
+
+func setupWorkspaceForUser(ctx context.Context, ws *v1alpha1.Workspace, wsPath string, drop bool, uid, gid int) error {
 	// Setup and ax ssh sessions get the runner's own environment.
 	_ = os.Setenv(WorkspaceEnv, wsPath)
-	if _, err := workspace.SetupWorkspace(ctx, ws, wsPath); err != nil {
+	res, err := workspace.SetupWorkspace(ctx, ws, wsPath)
+	if err != nil {
 		return err
 	}
-	if drop {
-		if err := chownTree(wsPath, unprivilegedUID, unprivilegedGID); err != nil {
+	if drop && (res.IsMaidenRun || !ownedBy(wsPath, uid, gid)) {
+		// If a maiden run started on a workspace directory already owned by
+		// uid:gid (for example, pre-created in the base image), reset root's
+		// ownership first so an interrupted or failed chownTree still leaves
+		// wsPath visibly incomplete for the next start.
+		if res.IsMaidenRun && ownedBy(wsPath, uid, gid) {
+			if euid, egid := os.Geteuid(), os.Getegid(); euid != uid || egid != gid {
+				_ = os.Lchown(wsPath, euid, egid)
+			}
+		}
+		if err := chownTreeFn(wsPath, uid, gid); err != nil {
 			slog.Warn("failed to chown workspace directory", "path", wsPath, "error", err)
 		}
 	}
@@ -431,8 +447,9 @@ const (
 	unprivilegedGID = 1000
 )
 
-// ensureWritableForUser hands the workspace directory itself and the files the
-// runner wrote under it after setup to uid.
+// ensureWritableForUser hands the files the runner wrote under wsPath/.ax after
+// setup to uid. It leaves wsPath itself untouched so a failed setupWorkspace
+// chown is not masked on subsequent starts.
 func ensureWritableForUser(wsPath string, uid, gid int) {
 	axDir := filepath.Join(wsPath, ".ax")
 	if _, err := os.Stat(axDir); err == nil {
@@ -440,23 +457,59 @@ func ensureWritableForUser(wsPath string, uid, gid int) {
 			slog.Warn("failed to chown .ax dir for unprivileged user", "path", axDir, "uid", uid, "error", err)
 		}
 	}
-	if err := os.Chown(wsPath, uid, gid); err != nil {
-		slog.Warn("failed to chown workspace dir for unprivileged user", "path", wsPath, "uid", uid, "error", err)
+}
+
+// chownTreeFn and chownFn are replaced in tests to observe chown calls without
+// requiring root privileges.
+var (
+	chownTreeFn = chownTree
+	chownFn     = os.Chown
+)
+
+// ownedBy reports whether path is a real directory owned by uid and gid.
+func ownedBy(path string, uid, gid int) bool {
+	if uid < 0 || gid < 0 {
+		return false
 	}
+	info, err := os.Lstat(path)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return false
+	}
+	return st.Uid == uint32(uid) && st.Gid == uint32(gid)
 }
 
 // chownTree changes the owner of root and everything below it, not following
-// symbolic links.
+// symbolic links. Directories are chowned bottom-up after the walk succeeds so
+// root's ownership only flips once the entire tree is chowned and 0700
+// directories remain traversable while walking without CAP_DAC_OVERRIDE.
 func chownTree(root string, uid, gid int) error {
-	return filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
+	var dirs []string
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
 		if d.Type()&os.ModeSymlink != 0 {
 			return nil
 		}
-		return os.Chown(p, uid, gid)
+		if d.IsDir() {
+			dirs = append(dirs, p)
+			return nil
+		}
+		return chownFn(p, uid, gid)
 	})
+	if err != nil {
+		return err
+	}
+	for i := len(dirs) - 1; i >= 0; i-- {
+		if err := chownFn(dirs[i], uid, gid); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func hasTaskEnv(task *v1alpha1.Task, key string) bool {
