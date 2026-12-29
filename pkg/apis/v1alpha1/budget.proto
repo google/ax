@@ -1,0 +1,160 @@
+// Copyright 2026 Google LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package ax.v1alpha1;
+
+import "pkg/apis/v1alpha1/common.proto";
+
+option go_package = "github.com/google/ax/pkg/apis/v1alpha1";
+
+// Budget is an immutable set of usage limits that many Tasks and sessions can
+// reference. Each Task that binds it gets a cap of its own; a session bound to
+// it has one cap for all of its Tasks. Budget has no status: TaskStatus.budget
+// and SessionBudget report how each cap stands.
+message Budget {
+  string api_version = 1;
+  string kind = 2;
+  // +k8s:required
+  ObjectMeta metadata = 3;
+  // +k8s:required
+  BudgetSpec spec = 4;
+}
+
+message BudgetSpec {
+  // Maximum cumulative usage of each budget unit, such as "tokens" or
+  // "acme.io/eval_runs". CreateBudget rejects a unit that the operator has not
+  // configured; ListBudgetUnits returns the ones that are.
+  //
+  // +k8s:required
+  // +k8s:eachKey=+k8s:minLength=1
+  // +k8s:eachKey=+k8s:maxLength=253
+  // +k8s:eachKey=+k8s:format=ax-budget-unit
+  // +k8s:eachVal=+k8s:minimum=0
+  map<string, int64> limits = 1;
+}
+
+// BudgetRef names a Budget in the same atespace.
+message BudgetRef {
+  // +k8s:required
+  // +k8s:format=k8s-short-name
+  string name = 1;
+}
+
+enum BudgetState {
+  BUDGET_STATE_UNSPECIFIED = 0;
+  // No limit has been reached.
+  BUDGET_STATE_ACTIVE = 1;
+  // A limit was reached. This state is final: the Tasks under the cap are
+  // suspended and cannot be resumed.
+  BUDGET_STATE_EXHAUSTED = 2;
+}
+
+// BudgetStatus reports how a Task's or a session's cap stands.
+message BudgetStatus {
+  // On a Task, also EXHAUSTED when its session's cap is.
+  BudgetState state = 1;
+  // Set on EXHAUSTED; names the Budget, its scope (task or session), the unit,
+  // and the counts.
+  string message = 2;
+  // Cumulative usage of the units that the bound Budget limits. On a Task it is
+  // the Task's own usage, set by GetTask and omitted by ListTasks. On a
+  // SessionBudget it is the usage of all Tasks in the session.
+  map<string, int64> usage = 3;
+}
+
+// SessionBudget binds a session to a Budget, whose limits all Tasks with that
+// session ID share.
+message SessionBudget {
+  string atespace = 1;
+  // Matches TaskSpec.session_id.
+  string session_id = 2;
+  // Immutable once bound.
+  BudgetRef budget = 3;
+  // Set by the server.
+  BudgetStatus status = 4;
+  // Set by the server; includes MeteringHealthy.
+  repeated Condition conditions = 5;
+}
+
+// BudgetUnitInfo describes a budget unit that the operator has configured.
+message BudgetUnitInfo {
+  // Key to use in BudgetSpec.limits.
+  string name = 1;
+  // Optional hint from the operator, without endpoints or credentials.
+  string description = 2;
+}
+
+// --- RPC Request & Response Messages ---
+
+message CreateBudgetRequest {
+  // +k8s:required
+  Budget budget = 1;
+}
+
+message GetBudgetRequest {
+  string atespace = 1;
+  string name = 2;
+}
+
+message ListBudgetsRequest {
+  string atespace = 1;
+  // Maximum number of budgets to return; the server may return fewer. If unset,
+  // at most 50 are returned. Values above 1000 are coerced to 1000.
+  //
+  // +k8s:optional
+  // +k8s:minimum=1
+  int32 page_size = 2;
+  // Page token from a previous ListBudgets response. Leave empty for the first
+  // page.
+  string page_token = 3;
+}
+
+message ListBudgetsResponse {
+  repeated Budget budgets = 1;
+  // Token for the next page. Empty if this is the last page.
+  string next_page_token = 2;
+}
+
+message DeleteBudgetRequest {
+  string atespace = 1;
+  string name = 2;
+}
+
+message BindSessionBudgetRequest {
+  string atespace = 1;
+  // Matches TaskSpec.session_id.
+  //
+  // +k8s:required
+  string session_id = 2;
+  // Immutable once bound.
+  //
+  // +k8s:required
+  BudgetRef budget = 3;
+}
+
+message GetSessionBudgetRequest {
+  string atespace = 1;
+  // +k8s:required
+  string session_id = 2;
+}
+
+message ListBudgetUnitsRequest {
+  string atespace = 1;
+}
+
+message ListBudgetUnitsResponse {
+  repeated BudgetUnitInfo units = 1;
+}

@@ -103,6 +103,256 @@ func Validate_AnswerPermissionRequest(
 	return errs
 }
 
+// Validate_BindSessionBudgetRequest validates an instance of BindSessionBudgetRequest according
+// to declarative validation rules in the API schema.
+func Validate_BindSessionBudgetRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.BindSessionBudgetRequest) (errs field.ErrorList) {
+
+	// field v1alpha1.BindSessionBudgetRequest.Atespace has no validation
+
+	{ // field v1alpha1.BindSessionBudgetRequest.SessionId
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.BindSessionBudgetRequest) *string {
+				return &oldObj.SessionId
+			})
+		errs = append(errs, fn(fldPath.Child("session_id"), &obj.SessionId, oldVal, oldObj != nil)...)
+	}
+
+	{ // field v1alpha1.BindSessionBudgetRequest.Budget
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.BudgetRef,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_BudgetRef(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.BindSessionBudgetRequest) *v1alpha1.BudgetRef {
+				return oldObj.Budget
+			})
+		errs = append(errs, fn(fldPath.Child("budget"), obj.Budget, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
+// Validate_Budget validates an instance of Budget according
+// to declarative validation rules in the API schema.
+func Validate_Budget(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.Budget) (errs field.ErrorList) {
+
+	// field v1alpha1.Budget.ApiVersion has no validation
+	// field v1alpha1.Budget.Kind has no validation
+
+	{ // field v1alpha1.Budget.Metadata
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.ObjectMeta,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_ObjectMeta(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.Budget) *v1alpha1.ObjectMeta {
+				return oldObj.Metadata
+			})
+		errs = append(errs, fn(fldPath.Child("metadata"), obj.Metadata, oldVal, oldObj != nil)...)
+	}
+
+	{ // field v1alpha1.Budget.Spec
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.BudgetSpec,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_BudgetSpec(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.Budget) *v1alpha1.BudgetSpec {
+				return oldObj.Spec
+			})
+		errs = append(errs, fn(fldPath.Child("spec"), obj.Spec, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
+// Validate_BudgetRef validates an instance of BudgetRef according
+// to declarative validation rules in the API schema.
+func Validate_BudgetRef(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.BudgetRef) (errs field.ErrorList) {
+
+	{ // field v1alpha1.BudgetRef.Name
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			if e := validate.ShortName(ctx, op, fldPath, obj, oldObj); len(e) != 0 {
+				errs = append(errs, e...)
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.BudgetRef) *string {
+				return &oldObj.Name
+			})
+		errs = append(errs, fn(fldPath.Child("name"), &obj.Name, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
+var formatPattern_ax_budget_unit = regexp.MustCompile("(^$|^([a-z0-9]([a-z0-9.-]*[a-z0-9])?/)?[a-z0-9]([a-z0-9._-]*[a-z0-9])?$)")
+
+// Validate_BudgetSpec validates an instance of BudgetSpec according
+// to declarative validation rules in the API schema.
+func Validate_BudgetSpec(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.BudgetSpec) (errs field.ErrorList) {
+
+	{ // field v1alpha1.BudgetSpec.Limits
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj map[string]int64,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredMap(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			if e := validate.EachMapKey(ctx, op, fldPath, obj, oldObj,
+				func(ctx context.Context, op operation.Operation, fldPath *field.Path, obj, oldObj *string) field.ErrorList {
+					return validate.MinLength(ctx, op, fldPath, obj, oldObj, 1)
+				}); len(e) != 0 {
+				errs = append(errs, e...)
+			}
+			if e := validate.EachMapKey(ctx, op, fldPath, obj, oldObj,
+				func(ctx context.Context, op operation.Operation, fldPath *field.Path, obj, oldObj *string) field.ErrorList {
+					return validate.MaxLength(ctx, op, fldPath, obj, oldObj, 253)
+				}); len(e) != 0 {
+				errs = append(errs, e...)
+			}
+			if e := validate.EachMapKey(ctx, op, fldPath, obj, oldObj,
+				func(ctx context.Context, op operation.Operation, fldPath *field.Path, obj, oldObj *string) field.ErrorList {
+					return validate.Matches(ctx, op, fldPath, obj, oldObj, formatPattern_ax_budget_unit, "must be lowercase letters, digits, \"-\", \"_\" or \".\", start and end with a letter or digit, and may have a domain prefix, as in \"acme.io/eval_runs\"", "format=ax-budget-unit")
+				}); len(e) != 0 {
+				errs = append(errs, e...)
+			}
+			if e := validate.EachMapVal(ctx, op, fldPath, obj, oldObj, validate.DirectEqual,
+				func(ctx context.Context, op operation.Operation, fldPath *field.Path, obj, oldObj *int64) field.ErrorList {
+					return validate.Minimum(ctx, op, fldPath, obj, oldObj, 0)
+				}); len(e) != 0 {
+				errs = append(errs, e...)
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.BudgetSpec) map[string]int64 {
+				return oldObj.Limits
+			})
+		errs = append(errs, fn(fldPath.Child("limits"), obj.Limits, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
 // Validate_CancelSessionRequest validates an instance of CancelSessionRequest according
 // to declarative validation rules in the API schema.
 func Validate_CancelSessionRequest(
@@ -178,6 +428,46 @@ func Validate_CompactSessionRequest(
 				return &oldObj.SessionId
 			})
 		errs = append(errs, fn(fldPath.Child("session_id"), &obj.SessionId, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
+// Validate_CreateBudgetRequest validates an instance of CreateBudgetRequest according
+// to declarative validation rules in the API schema.
+func Validate_CreateBudgetRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.CreateBudgetRequest) (errs field.ErrorList) {
+
+	{ // field v1alpha1.CreateBudgetRequest.Budget
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.Budget,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_Budget(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.CreateBudgetRequest) *v1alpha1.Budget {
+				return oldObj.Budget
+			})
+		errs = append(errs, fn(fldPath.Child("budget"), obj.Budget, oldVal, oldObj != nil)...)
 	}
 
 	return errs
@@ -697,6 +987,46 @@ func Validate_GatewaySpec(
 	return errs
 }
 
+// Validate_GetSessionBudgetRequest validates an instance of GetSessionBudgetRequest according
+// to declarative validation rules in the API schema.
+func Validate_GetSessionBudgetRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.GetSessionBudgetRequest) (errs field.ErrorList) {
+
+	// field v1alpha1.GetSessionBudgetRequest.Atespace has no validation
+
+	{ // field v1alpha1.GetSessionBudgetRequest.SessionId
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.RequiredValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				errs = append(errs, e...)
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.GetSessionBudgetRequest) *string {
+				return &oldObj.SessionId
+			})
+		errs = append(errs, fn(fldPath.Child("session_id"), &obj.SessionId, oldVal, oldObj != nil)...)
+	}
+
+	return errs
+}
+
 // Validate_GetSessionRequest validates an instance of GetSessionRequest according
 // to declarative validation rules in the API schema.
 func Validate_GetSessionRequest(
@@ -907,6 +1237,49 @@ func Validate_GitRepo(
 		errs = append(errs, fn(fldPath.Child("ref"), &obj.Ref, oldVal, oldObj != nil)...)
 	}
 
+	return errs
+}
+
+// Validate_ListBudgetsRequest validates an instance of ListBudgetsRequest according
+// to declarative validation rules in the API schema.
+func Validate_ListBudgetsRequest(
+	ctx context.Context, op operation.Operation, fldPath *field.Path,
+	obj, oldObj *v1alpha1.ListBudgetsRequest) (errs field.ErrorList) {
+
+	// field v1alpha1.ListBudgetsRequest.Atespace has no validation
+
+	{ // field v1alpha1.ListBudgetsRequest.PageSize
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *int32,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			if e := validate.Minimum(ctx, op, fldPath, obj, oldObj, 1); len(e) != 0 {
+				errs = append(errs, e...)
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.ListBudgetsRequest) *int32 {
+				return &oldObj.PageSize
+			})
+		errs = append(errs, fn(fldPath.Child("page_size"), &obj.PageSize, oldVal, oldObj != nil)...)
+	}
+
+	// field v1alpha1.ListBudgetsRequest.PageToken has no validation
 	return errs
 }
 
@@ -1888,6 +2261,37 @@ func Validate_TaskSpec(
 	}
 
 	// field v1alpha1.TaskSpec.SessionId has no validation
+
+	{ // field v1alpha1.TaskSpec.Budget
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.BudgetRef,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			// call the type's validation function
+			errs = append(errs, Validate_BudgetRef(ctx, op, fldPath, obj, oldObj)...)
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.TaskSpec) *v1alpha1.BudgetRef {
+				return oldObj.Budget
+			})
+		errs = append(errs, fn(fldPath.Child("budget"), obj.Budget, oldVal, oldObj != nil)...)
+	}
+
 	return errs
 }
 
@@ -1933,6 +2337,35 @@ func Validate_TaskStatus(
 	// field v1alpha1.TaskStatus.Conditions has no validation
 	// field v1alpha1.TaskStatus.State has no validation
 	// field v1alpha1.TaskStatus.ResolvedArgv has no validation
+
+	{ // field v1alpha1.TaskStatus.Budget
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *v1alpha1.BudgetStatus,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if axDeepEqual(obj, oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalPointer(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *v1alpha1.TaskStatus) *v1alpha1.BudgetStatus {
+				return oldObj.Budget
+			})
+		errs = append(errs, fn(fldPath.Child("budget"), obj.Budget, oldVal, oldObj != nil)...)
+	}
+
 	return errs
 }
 

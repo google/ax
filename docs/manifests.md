@@ -1,6 +1,6 @@
 # Writing manifests
 
-All four kinds can live in one multi-document YAML file. The examples below show every kind; [`examples/simple.yaml`](../examples/simple.yaml) is the smallest working Task.
+`Task`, `Workspace`, `Gateway`, and `Model` manifests can live in one multi-document YAML file. The examples below show every kind; [`examples/simple.yaml`](../examples/simple.yaml) is the smallest working Task.
 
 Resources are immutable once created: `ax create` fails for a resource that already exists. To change one, create it under a new name, or delete it and create it again.
 
@@ -93,6 +93,12 @@ A task binds at most one `Gateway` through `spec.gateway`, for example `gateway:
 A task gets a copy of the gateway's rules when it is created. A `Gateway` is immutable, so those stay the rules of the `Gateway` the task names. The bound `Gateway` must already exist in the task's atespace, so list it before the `Task` that binds it, and it cannot be deleted while a task binds it.
 
 If Agent Substrate refuses one of the rules, `ax create` fails and the task is not created.
+
+### Binding a budget
+
+Not available yet: ax-server rejects a task that sets `spec.budget` until [Budgets](#budget) are enforced.
+
+A task binds at most one `Budget` through `spec.budget`, for example `budget: {name: standard-cap}`. The Budget's limits cap what this task alone uses: tasks that bind the same Budget do not share usage. When the task reaches a limit, AX suspends it with its workspace intact and refuses to resume it.
 
 ### Sizing the sandbox
 
@@ -266,6 +272,28 @@ Instead of `credentialUri`, a header can take `actorJwt`: the egress gateway the
 A hostname can name a service inside the cluster, such as `git-mcp.default.svc.cluster.local`: the egress gateway resolves it and connects from inside the cluster. Name only the hosts the task should reach.
 
 Substrate checks the rest of a rule's syntax when a task that binds the gateway is created.
+
+## Budget
+
+Not available yet: `ax create` does not accept `kind: Budget`. This section describes the manifest.
+
+A `Budget` sets the most that may be used of each unit, such as tokens. It holds only limits, so many tasks and sessions can use the same one: each task that [binds it](#binding-a-budget) gets a cap of its own, and a session gets one cap for all of its tasks.
+
+```yaml
+apiVersion: ax.io/v1alpha1
+kind: Budget
+metadata:
+  name: standard-cap
+  atespace: default
+spec:
+  limits:
+    tokens: 5000000
+    acme.io/eval_runs: 25
+```
+
+`spec.limits` maps each unit to its maximum cumulative usage. It needs at least one entry, and a limit is a whole number that is not negative. The cluster's operator configures which units exist, and a Budget that limits any other unit is rejected.
+
+A unit is a name such as `tokens`, optionally with a domain prefix, as in `acme.io/eval_runs`. It is at most 253 characters long, prefix included, uses lowercase letters, digits, `-`, `_`, and `.`, and starts and ends with a letter or digit.
 
 ## Model
 

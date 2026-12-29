@@ -31,15 +31,21 @@ type Child struct {
 	// +k8s:optional
 	// +k8s:format=ax-git-argument
 	GitArgument string `json:"gitArgument"`
+
+	// +k8s:optional
+	// +k8s:format=ax-budget-unit
+	BudgetUnit string `json:"budgetUnit"`
 }
 
 type ChildWithoutTags struct {
 	AbsolutePath string `json:"absolutePath"`
 	GitArgument  string `json:"gitArgument"`
+	BudgetUnit   string `json:"budgetUnit"`
 }
 
 type Parent struct {
 	// +k8s:subfield(absolutePath)=+k8s:format=ax-absolute-path
 	// +k8s:subfield(gitArgument)=+k8s:format=ax-git-argument
+	// +k8s:subfield(budgetUnit)=+k8s:format=ax-budget-unit
 	Child ChildWithoutTags `json:"child"`
 }

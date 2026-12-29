@@ -336,10 +336,14 @@ func (m *Model) UnmarshalYAML(n *yaml.Node) error { return unmarshalYAML(n, m, n
 func (g *Gateway) MarshalYAML() (any, error)        { return marshalYAML(g) }
 func (g *Gateway) UnmarshalYAML(n *yaml.Node) error { return unmarshalYAML(n, g, nil) }
 
+func (b *Budget) MarshalYAML() (any, error)        { return marshalYAML(b) }
+func (b *Budget) UnmarshalYAML(n *yaml.Node) error { return unmarshalYAML(n, b, nil) }
+
 func (r *ListTasksResponse) MarshalYAML() (any, error)      { return marshalYAML(r) }
 func (r *ListWorkspacesResponse) MarshalYAML() (any, error) { return marshalYAML(r) }
 func (r *ListGatewaysResponse) MarshalYAML() (any, error)   { return marshalYAML(r) }
 func (r *ListModelsResponse) MarshalYAML() (any, error)     { return marshalYAML(r) }
+func (r *ListBudgetsResponse) MarshalYAML() (any, error)    { return marshalYAML(r) }
 
 // Workspace binding.
 //

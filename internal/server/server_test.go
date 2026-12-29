@@ -717,6 +717,28 @@ func TestCreateTask_RequiresBoundGateway(t *testing.T) {
 	}
 }
 
+// Budgets are not enforced yet. A task is immutable, so one that binds a Budget
+// is rejected instead of being saved with a cap that nothing enforces.
+func TestCreateTask_RejectsBudgetBinding(t *testing.T) {
+	st := memory.NewStore()
+	srv := server.NewServer(st, newTestTaskManager(substratetest.NewServer(t)))
+	ctx := context.Background()
+
+	_, err := srv.CreateTask(ctx, &v1alpha1.CreateTaskRequest{Task: &v1alpha1.Task{
+		Metadata: &v1alpha1.ObjectMeta{Name: "capped"},
+		Spec: &v1alpha1.TaskSpec{
+			Profile: &v1alpha1.Profile{Image: "alpine"},
+			Budget:  &v1alpha1.BudgetRef{Name: "cap"},
+		},
+	}})
+	if status.Code(err) != codes.Unimplemented {
+		t.Fatalf("expected Unimplemented for a budget binding, got %v", err)
+	}
+	if _, err := st.GetTask(ctx, "default", "capped"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("expected the task not to be saved, got %v", err)
+	}
+}
+
 // A task gets its gateway's rules before it can run. If Substrate refuses
 // them, the task is not created. Once the task has them, later changes to the
 // gateway do not affect it.
