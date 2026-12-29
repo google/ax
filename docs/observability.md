@@ -173,3 +173,86 @@ Spans, events, and log attributes use the names in
 actor reuse Agent Substrate's names, `ate.atespace` and `ate.actor.uid`, so
 ax-server and Substrate records join on them. Identity attributes such as
 `ax.task.id`, `ate.atespace`, and `ate.actor.uid` never appear on metrics.
+
+## Live task logs
+
+`AX/StreamTaskLogs` follows the output of a running task: what its containers
+write to stdout and stderr. It is experimental and off by default, and the RPC
+then returns `Unimplemented`. Read
+[SECURITY.md](../SECURITY.md#opt-in-task-log-streaming) before you turn it on.
+
+To turn it on:
+
+1. Grant `ax-server` the worker pod logs, once for each namespace that holds a
+   worker pool: `kubectl apply -n <worker-pool-namespace> -f deploy/task-logs-rbac.yaml`.
+   If `ax-server` does not run in `ax-system`, first change the RoleBinding's
+   subject namespace in that file.
+2. Start `ax-server` with `--enable-task-logs`.
+
+| Flag | Default | Meaning |
+|------|---------|---------|
+| `--enable-task-logs` | `false` | Serve `StreamTaskLogs`. |
+| `--max-task-log-streams` | `64` | Streams that one `ax-server` serves at a time. |
+| `--task-logs-namespaces` | empty | Worker-pool namespaces whose pod logs may be read. Empty allows each namespace that RBAC allows. |
+
+Outside a Kubernetes cluster there are no worker pod logs, so the RPC stays
+`Unimplemented` there even with the flag.
+
+### What a stream returns
+
+The request names a task and its atespace (`default` if empty). Each response
+is one line:
+
+- `timestamp` is when the worker's node received the line. The host sets it.
+- `container` is the task's container that wrote the line. The worker sets it
+  outside the sandbox.
+- `line` is the text that the task wrote. A line that was a JSON object stays
+  one. The worker's own fields, such as the `ate.*` labels, are removed.
+  Treat it as untrusted text.
+
+On a gVisor worker, Substrate v1.1.0 gives the sandbox runtime's start-up
+messages for a container that container's name. A stream that is open when
+the task starts shows them before the task's own output.
+
+A stream is live only. It starts at about the present and returns no history.
+It is best effort: lines can be missed when the task moves to another worker.
+The worker splits a line longer than 32 KiB into several, and a worker log
+line longer than 1 MiB is dropped.
+
+### How a stream ends
+
+| Status | When |
+|--------|------|
+| `OK` | The task stopped running: it was suspended, crashed, or deleted. Lines that were already read are sent first. |
+| `Unimplemented` | Task logs are off. |
+| `NotFound` | The task does not exist. |
+| `FailedPrecondition` | The task is not running, or `ax-server` may not read the logs of its worker pool: the namespace is not in `--task-logs-namespaces`, or the Role is missing there. |
+| `ResourceExhausted` | `--max-task-log-streams` streams are open. |
+| `Aborted` | The task's actor was replaced by another with the same name. |
+| `Unavailable` | Substrate could not be reached, or 10 connections to the worker's log failed in a row. |
+
+`PermissionDenied` is not used. It is kept for the authorization of callers
+([#376](https://github.com/google/ax/issues/376)).
+
+A stream never resumes a task. `ax-server` reads the task's actor from
+Substrate with `GetActor` and sends nothing to the actor, so a request for a
+suspended task returns `FailedPrecondition` and leaves it suspended. A stream
+does not wait for a suspended task to resume; start a new stream after the
+resume.
+
+While a stream is open, `ax-server` reads the actor once per second. It
+follows the actor to another worker, and it reconnects to the same worker
+after a dropped connection, continuing after the last line it read.
+
+### Telemetry
+
+- **Metrics:** `ax.task.logs.active_streams` is the number of open streams.
+  `ax.task.logs.dropped_lines` counts the worker log lines that open streams
+  dropped for being longer than 1 MiB. Neither has labels.
+- **Traces:** the RPC's server span has `ate.atespace`, `ax.task.name`, and
+  `ate.actor.uid`. The first `GetActor` call is a child span. The calls that
+  follow, one per second, are not recorded, so a long stream does not fill
+  its trace.
+- **Latency:** `rpc.server.call.duration` records a `StreamTaskLogs` call
+  when the stream ends, so its value is how long the stream was open. Leave
+  `rpc.method="StreamTaskLogs"` out of latency SLOs.

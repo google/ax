@@ -162,6 +162,12 @@ instead. No mocking library is in `go.mod`.
   record format follows Substrate's `internal/actorlog`; check it on each
   Substrate bump. `deploy/task-logs-rbac.yaml` is optional and namespace-less:
   `kubectl apply -n <worker-pool-namespace> -f deploy/task-logs-rbac.yaml`.
+- `AX/StreamTaskLogs` (`internal/server/task_logs.go`) reads the actor with
+  `GetActor` only, at admission and then once per second. It never calls
+  `ResumeActor` and never goes through atenet-router, so it cannot wake a
+  suspended actor. It keeps the actor's UID for the whole stream: a different
+  UID ends the stream with `Aborted`, and any state but `RUNNING` ends it
+  cleanly.
 - Guest services (process + fs) are mounted by `internal/metadata/server.go`
   only when `task.Spec.Debug` is true; `ax ssh` (`cmd/ax/main.go`) refuses to
   connect otherwise.

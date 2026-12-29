@@ -63,6 +63,8 @@ type Server struct {
 	onDeleteActor    func()
 	deleteActorCalls int
 	deleteTagCalls   int
+	getActorCalls    int
+	resumeActorCalls int
 }
 
 // NewServer starts a Server with nothing in it. It stops when the test ends.
@@ -157,6 +159,28 @@ func (s *Server) DeleteActorCalls() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.deleteActorCalls
+}
+
+// GetActorCalls returns how many times GetActor was called.
+func (s *Server) GetActorCalls() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.getActorCalls
+}
+
+// ResumeActorCalls returns how many times ResumeActor was called.
+func (s *Server) ResumeActorCalls() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.resumeActorCalls
+}
+
+// RemoveActor deletes the named actor at once, as if Substrate had finished
+// deleting it.
+func (s *Server) RemoveActor(atespace, name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.actors, key(atespace, name))
 }
 
 // SetTag stores a copy of tag, replacing any tag of the same name.
@@ -326,6 +350,7 @@ func (s *Server) SuspendActor(_ context.Context, req *ateapipb.SuspendActorReque
 func (s *Server) ResumeActor(_ context.Context, req *ateapipb.ResumeActorRequest) (*ateapipb.ResumeActorResponse, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.resumeActorCalls++
 	if s.errs.ResumeActor != nil {
 		return nil, s.errs.ResumeActor
 	}
@@ -413,6 +438,7 @@ func (s *Server) CreateActorEgressPolicy(_ context.Context, req *ateapipb.Create
 func (s *Server) GetActor(_ context.Context, req *ateapipb.GetActorRequest) (*ateapipb.Actor, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.getActorCalls++
 	actor, err := s.lookupActor(req.GetActor())
 	if err != nil {
 		return nil, err

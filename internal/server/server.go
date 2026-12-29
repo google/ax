@@ -30,6 +30,7 @@ import (
 	"github.com/google/ax/internal/lock"
 	"github.com/google/ax/internal/store"
 	"github.com/google/ax/internal/substrate"
+	"github.com/google/ax/internal/tasklogs"
 	"github.com/google/ax/internal/telemetry"
 	"github.com/google/ax/pkg/apis/v1alpha1"
 	"github.com/google/uuid"
@@ -51,6 +52,16 @@ type Options struct {
 	// When omitted, NewServer constructs one backed by taskManager's Substrate
 	// client and Locker; it has no SetupRunner, so it does not pre-warm.
 	WorkspaceManager *controller.WorkspaceManager
+	// TaskLogs is where StreamTaskLogs reads task output. When it is nil,
+	// which is the default, the RPC returns Unimplemented.
+	TaskLogs tasklogs.Source
+	// MaxTaskLogStreams is the number of StreamTaskLogs calls served at a
+	// time. Further calls get ResourceExhausted. It defaults to
+	// DefaultMaxTaskLogStreams.
+	MaxTaskLogStreams int
+	// TaskLogPollInterval is how often an open StreamTaskLogs call reads its
+	// actor from Substrate. It defaults to one second; tests shorten it.
+	TaskLogPollInterval time.Duration
 }
 
 // Server provides the gRPC API for AX.
@@ -64,6 +75,7 @@ type Server struct {
 	// task's status owned by its actor, which the store never holds.
 	substrate  *substrate.Client
 	grpcServer *grpc.Server
+	taskLogs   *taskLogs
 }
 
 // NewServer creates a new AX API server.
@@ -93,6 +105,7 @@ func NewServer(s store.Store, taskManager *controller.TaskManager, opts ...Optio
 		taskManager: taskManager,
 		workspaces:  workspaces,
 		substrate:   taskManager.Client(),
+		taskLogs:    newTaskLogs(opt.TaskLogs, opt.MaxTaskLogStreams, opt.TaskLogPollInterval),
 	}
 	srv.grpcServer = grpc.NewServer(grpc.StatsHandler(telemetry.ServerStatsHandler(func() map[string]grpc.ServiceInfo {
 		return srv.grpcServer.GetServiceInfo()

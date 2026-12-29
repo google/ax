@@ -90,3 +90,26 @@ resolved values the tests need to `.tmp/e2e.env`.
 | `CLEANUP_KIND` | `false` | `hack/run-e2e-kind.sh` only: delete the cluster on exit |
 | `SKIP_SETUP` | `false` | `hack/run-e2e-kind.sh` only: skip provisioning |
 | `E2E_TIMEOUT` | `30m` | `go test` timeout |
+
+## Live task logs
+
+E2E runs ax-server with `--enable-task-logs` and applies
+`deploy/task-logs-rbac.yaml` in the WorkerPool's namespace. After setup:
+
+```bash
+make e2e-run E2E_ARGS='-test.run TestE2E_TaskLogs'
+```
+
+| Test | Checks |
+|------|--------|
+| `TestE2E_TaskLogs` | A suspended task is refused and stays suspended. A running task streams its own lines. A suspend ends the stream cleanly. A new stream follows the task after a resume, on another worker if Substrate moves it. |
+| `TestE2E_TaskLogsQuietWorker` | A stream stays open while the task writes nothing for more than 10 seconds. |
+| `TestE2E_TaskLogsLongLine` | A 2 MiB line of the task does not end its stream. |
+| `TestE2E_TaskLogsOtherActor` | While another actor on the same worker writes 2 MiB lines, a stream stays open and shows only its own task's lines. The test starts tasks until two share a worker, and skips if Substrate never places them so. |
+| `TestE2E_TaskLogsRecreatedTask` | A task is deleted and created again between two of the server's reads of its actor. The stream on the old actor ends with `Aborted`, and a new stream shows only the new actor's output. |
+
+Two cases need conditions that this cluster does not give, so unit tests
+cover them: a worker log line over 1 MiB (`internal/tasklogs`; a v1.1.0
+worker splits lines at 32 KiB), and an actor that moves to another worker
+while its stream is open (`internal/server/task_logs_test.go`; here a move
+goes through a suspend, which ends the stream).
