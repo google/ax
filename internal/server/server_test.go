@@ -589,6 +589,10 @@ func (f *failListTasksStore) ListTaskNamesByGateway(context.Context, string, str
 	return nil, f.err
 }
 
+func (f *failListTasksStore) ListTaskNamesBySourceTag(context.Context, string, string, int64) ([]string, error) {
+	return nil, f.err
+}
+
 type failGetModelStore struct {
 	store.Store
 	err error
@@ -1808,6 +1812,11 @@ func (s *spyIndexStore) ListTaskNamesByWorkspace(ctx context.Context, atespace, 
 func (s *spyIndexStore) ListTaskNamesByGateway(ctx context.Context, atespace, gateway string, limit int64) ([]string, error) {
 	s.indexLimits = append(s.indexLimits, limit)
 	return s.Store.ListTaskNamesByGateway(ctx, atespace, gateway, limit)
+}
+
+func (s *spyIndexStore) ListTaskNamesBySourceTag(ctx context.Context, atespace, sourceTag string, limit int64) ([]string, error) {
+	s.indexLimits = append(s.indexLimits, limit)
+	return s.Store.ListTaskNamesBySourceTag(ctx, atespace, sourceTag, limit)
 }
 
 // TestDeleteWorkspaceAndGateway_UseIndexWithoutFullScan verifies that
