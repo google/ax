@@ -94,13 +94,16 @@ func SetupWorkspace(ctx context.Context, ws *v1alpha1.Workspace, targetPath stri
 		slog.Warn("creating ax state directory", "dir", AXDir, "error", err)
 	}
 
-	markerPath := workspaceMarkerPath(targetPath)
-	if markerLinked(markerPath) {
-		return nil, fmt.Errorf("marker path %s is a symbolic link; refusing to trust or write it", markerPath)
-	}
-	if _, err := os.Stat(markerPath); err == nil {
-		slog.Info("workspace already initialized; skipping maiden run setup", "path", targetPath)
-		return res, nil
+	// If .git appeared after setup, the marker is still in .ax.
+	axMarker := filepath.Join(targetPath, markerDirName, InitializedMarkerFilename)
+	for _, markerPath := range []string{workspaceMarkerPath(targetPath), axMarker} {
+		if markerLinked(markerPath) {
+			return nil, fmt.Errorf("marker path %s is a symbolic link; refusing to trust or write it", markerPath)
+		}
+		if _, err := os.Stat(markerPath); err == nil {
+			slog.Info("workspace already initialized; skipping maiden run setup", "path", targetPath)
+			return res, nil
+		}
 	}
 	// A marker from before the workspace-volume change lives under AXDir. Migrate it, so a
 	// container that still has AXDir does not rerun setup over the agent's edits.
