@@ -25,6 +25,8 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -173,11 +175,13 @@ func TestEnsureServerURLWithoutKubectl(t *testing.T) {
 
 func TestEnsureServerURLCancel(t *testing.T) {
 	// kubectl never reports a forwarded port. Cancelling the context returns
-	// before the 5 s wait for the port ends, and records no tunnel.
+	// before the 5 s wait for the port ends, records no tunnel, and also kills
+	// what kubectl started, as it may be a wrapper that runs the real one.
 	t.Setenv("AX_HOME", t.TempDir())
 	bin := t.TempDir()
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	if err := os.WriteFile(filepath.Join(bin, "kubectl"), []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
+	alive := filepath.Join(bin, "alive")
+	if err := os.WriteFile(filepath.Join(bin, "kubectl"), []byte("#!/bin/sh\n(sleep 1; touch "+alive+") &\nexec sleep 30\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
@@ -192,6 +196,10 @@ func TestEnsureServerURLCancel(t *testing.T) {
 	}
 	if tunnels, err := ListTunnels(); err != nil || len(tunnels) != 0 {
 		t.Errorf("ListTunnels() = %v, %v; want no tunnel recorded", tunnels, err)
+	}
+	time.Sleep(1200 * time.Millisecond)
+	if _, err := os.Stat(alive); !os.IsNotExist(err) {
+		t.Errorf("what kubectl started still runs: stat error %v", err)
 	}
 }
 
@@ -210,5 +218,40 @@ func TestEnsureServerURLUsesKubectlResolver(t *testing.T) {
 	})
 	if !called || !errors.Is(err, want) {
 		t.Fatalf("EnsureServerURL() called resolver = %v, error = %v; want the resolver's error", called, err)
+	}
+}
+
+func TestEnsureServerURLStartsOneTunnel(t *testing.T) {
+	// Callers that start together share one port-forward, and do not wait for each
+	// other to check it. The check is slow, as on a distant cluster.
+	t.Setenv("AX_HOME", t.TempDir())
+	healthz := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		time.Sleep(500 * time.Millisecond)
+	}))
+	defer healthz.Close()
+	kubectl := filepath.Join(t.TempDir(), "kubectl")
+	script := fmt.Sprintf("#!/bin/sh\necho 'Forwarding from %s -> 8080'\nexec sleep 1\n", healthz.Listener.Addr())
+	if err := os.WriteFile(kubectl, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var started atomic.Int32
+	opts := Options{Context: "kind-local", Kubectl: func(context.Context) (string, error) {
+		started.Add(1)
+		return kubectl, nil
+	}}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if got, err := EnsureServerURL(ctx, opts); err != nil || got != healthz.URL {
+				t.Errorf("EnsureServerURL() = %q, %v; want %q", got, err, healthz.URL)
+			}
+		})
+	}
+	wg.Wait()
+	if n := started.Load(); n != 1 {
+		t.Errorf("%d port-forwards were started for 8 calls at once, want 1", n)
 	}
 }

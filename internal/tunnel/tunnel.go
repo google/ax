@@ -203,13 +203,21 @@ func IsTunnelHealthy(port int) bool {
 	if port <= 0 {
 		return false
 	}
-	client := http.Client{Timeout: 400 * time.Millisecond}
+	// A check takes about three round trips, up to about 1s for a cluster on
+	// another continent. When the tunnel is gone, the connection is refused at once.
+	client := http.Client{Timeout: 2 * time.Second}
 	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/healthz", port))
 	if err != nil {
 		return false
 	}
 	_ = resp.Body.Close()
 	return resp.StatusCode == http.StatusOK
+}
+
+// killGroup kills a port-forward that leads its own process group, with the
+// processes it started: kubectl on PATH may be a wrapper that runs the real one.
+func killGroup(cmd *exec.Cmd) {
+	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 }
 
 // EnsureServerURL resolves the AX server URL.
@@ -253,25 +261,48 @@ func EnsureServerURL(ctx context.Context, opts Options) (string, error) {
 		opts.Port = 8080
 	}
 
-	// Check for existing active tunnel
-	if existing, err := GetTunnel(ctxName, opts.Namespace); err == nil && existing != nil {
-		// Empty Namespace/Service means the tunnel was recorded before these fields
-		// existed; treat it as matching for backward compatibility.
-		sameTarget := (existing.Namespace == "" || existing.Namespace == opts.Namespace) &&
-			(existing.Service == "" || existing.Service == opts.Service)
-		if sameTarget && IsTunnelHealthy(existing.Port) {
-			return fmt.Sprintf("http://127.0.0.1:%d", existing.Port), nil
-		}
-		// Existing tunnel is unhealthy or stale, clean it up
-		_ = StopTunnel(existing)
-	}
-
-	// Start new background port-forward for this context
 	dir, err := TunnelDir()
 	if err != nil {
 		return "", fmt.Errorf("creating tunnel directory: %w", err)
 	}
-	logPath := filepath.Join(dir, tunnelKey(ctxName, opts.Namespace)+".log")
+	key := tunnelKey(ctxName, opts.Namespace)
+
+	// Of the callers that find no working tunnel, the one that gets the lock starts
+	// it and the others wait for it. Closing the file releases the lock.
+	lock, err := os.OpenFile(filepath.Join(dir, key+".lock"), os.O_CREATE|os.O_RDWR, 0644)
+	if err != nil {
+		return "", fmt.Errorf("opening tunnel lock: %w", err)
+	}
+	defer lock.Close()
+	for {
+		busy := errors.Is(syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB), syscall.EWOULDBLOCK)
+
+		// Check for existing active tunnel
+		if existing, err := GetTunnel(ctxName, opts.Namespace); err == nil && existing != nil {
+			// Empty Namespace/Service means the tunnel was recorded before these fields
+			// existed; treat it as matching for backward compatibility.
+			sameTarget := (existing.Namespace == "" || existing.Namespace == opts.Namespace) &&
+				(existing.Service == "" || existing.Service == opts.Service)
+			if sameTarget && IsTunnelHealthy(existing.Port) {
+				return fmt.Sprintf("http://127.0.0.1:%d", existing.Port), nil
+			}
+			// Existing tunnel is unhealthy or stale, clean it up
+			if !busy {
+				_ = StopTunnel(existing)
+			}
+		}
+		if !busy {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+
+	// Start new background port-forward for this context
+	logPath := filepath.Join(dir, key+".log")
 
 	var kArgs []string
 	if ctxName != "" {
@@ -350,13 +381,13 @@ func EnsureServerURL(ctx context.Context, opts Options) (string, error) {
 		}
 
 		if err := ctx.Err(); err != nil {
-			_ = cmd.Process.Kill()
+			killGroup(cmd)
 			<-exited
 			return "", err
 		}
 
 		if localPort == 0 && !earlyExit {
-			_ = cmd.Process.Kill()
+			killGroup(cmd)
 			<-exited
 			logData, _ := os.ReadFile(logPath)
 			lastErr = fmt.Errorf("timeout waiting for kubectl port-forward on context %q: %s", ctxName, strings.TrimSpace(string(logData)))
@@ -376,7 +407,7 @@ func EnsureServerURL(ctx context.Context, opts Options) (string, error) {
 				lastErr = nil
 				break
 			}
-			_ = cmd.Process.Kill()
+			killGroup(cmd)
 			<-exited
 			lastErr = fmt.Errorf("tunnel started on port %d but health check failed for context %q", localPort, ctxName)
 		}
