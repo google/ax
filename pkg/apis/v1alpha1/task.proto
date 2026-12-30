@@ -78,8 +78,8 @@ message TaskSpec {
   // hands it to the runner as-is, as part of the Task in AX_TASK_YAML and
   // the task metadata endpoint. The control plane only checks that it is an
   // object within 16 KiB; it does not validate or interpret it.
-  // It is stored in plain text and shown by `ax get task`, so it must not
-  // hold secrets.
+  // It is stored in plain text and shown by `ax get task -o yaml`, so it must
+  // not hold secrets.
   //
   // +k8s:optional
   // +k8s:customValidation # at most 16 KiB as JSON

@@ -463,7 +463,7 @@ func TestWorkspacePrewarm_IgnoresClientSuppliedUID(t *testing.T) {
 		t.Fatalf("setup calls after ws-a = %d, want 1", coord.calls.Load())
 	}
 
-	// Simulate copying `ax get workspace ws-a` (which includes metadata.uid),
+	// Simulate copying `ax get workspace ws-a -o yaml` (with metadata.uid),
 	// renaming metadata.name to ws-b, and creating it. The server must ignore
 	// the client-supplied UID so ws-b runs its own setup and gets its own Tag.
 	wsB, err := srv.CreateWorkspace(ctx, &v1alpha1.CreateWorkspaceRequest{

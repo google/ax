@@ -161,7 +161,8 @@ ax create -f examples/simple.yaml
 # Tasks
 ax get tasks                          # list
 ax get tasks -a my-atespace           # list in another atespace
-ax get task task123                   # full spec + live status as YAML
+ax get tasks -o json                  # full tasks as {"tasks": [...]}, for scripts (or -o yaml)
+ax get task task123 -o yaml           # full spec + live status as YAML
 ax describe task task123              # human-readable detail
 ax suspend task task123               # checkpoint actor state and pause
 ax resume task task123                # resume a suspended task

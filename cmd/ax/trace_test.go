@@ -199,7 +199,7 @@ func TestTraceFlagSamplesCommandAndPrintsTraceID(t *testing.T) {
 	useTrace(t, ct)
 	defer ct.end(nil)
 
-	if err := runGet(addr, "default", []string{"tasks"}); err != nil {
+	if err := runGet(addr, "default", getFlags{args: []string{"tasks"}, output: "table"}); err != nil {
 		t.Fatal(err)
 	}
 	md := <-headers
@@ -235,7 +235,7 @@ func TestNoTraceparentWithoutCommandTrace(t *testing.T) {
 	addr, headers := startTraceCaptureServer(t)
 	useTrace(t, nil)
 
-	if err := runGet(addr, "default", []string{"tasks"}); err != nil {
+	if err := runGet(addr, "default", getFlags{args: []string{"tasks"}, output: "table"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := (<-headers).Get("traceparent"); len(got) != 0 {
@@ -253,7 +253,7 @@ func TestCommandTraceExportsSpans(t *testing.T) {
 	useTrace(t, ct)
 
 	ct.startStep("resolve ax-server address")(nil)
-	if err := runGet(addr, "default", []string{"tasks"}); err != nil {
+	if err := runGet(addr, "default", getFlags{args: []string{"tasks"}, output: "table"}); err != nil {
 		t.Fatal(err)
 	}
 	_, sentSpanID, _ := traceparent(t, <-headers)

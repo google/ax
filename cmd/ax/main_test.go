@@ -352,6 +352,37 @@ func TestRunCreateURL(t *testing.T) {
 	}
 }
 
+func TestParseGetArgs(t *testing.T) {
+	for _, tc := range []struct {
+		args    []string
+		want    getFlags
+		wantErr string
+	}{
+		{args: []string{"--output=yaml", "tasks"}, want: getFlags{args: []string{"tasks"}, output: "yaml"}},
+		{args: []string{"task", "demo", "-o=table"}, want: getFlags{args: []string{"task", "demo"}, output: "table"}},
+		{args: []string{"tasks", "-o"}, wantErr: "requires a value"},
+		{args: []string{"tasks", "-o", "wide"}, wantErr: `unsupported output format "wide"`},
+		{args: []string{"tasks", "-A"}, wantErr: `unknown flag "-A"`},
+		{args: []string{"-o", "json"}, wantErr: "specify resource to get"},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			got, err := parseGetArgs(tc.args)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("parseGetArgs(%q) error = %v, want one with %q", tc.args, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("parseGetArgs(%q) error = %v", tc.args, err)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("parseGetArgs(%q) = %+v, want %+v", tc.args, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestRunGetResourceAliases(t *testing.T) {
 	const atespace = "test-space"
 	s := memory.NewStore()
@@ -384,9 +415,14 @@ func TestRunGetResourceAliases(t *testing.T) {
 			for _, tc := range []struct {
 				name         string
 				resourceName string
+				output       string
 			}{
 				{name: "list"},
+				{name: "list json", output: "json"},
+				{name: "list yaml", output: "yaml"},
 				{name: "get", resourceName: "target"},
+				{name: "get json", resourceName: "target", output: "json"},
+				{name: "get yaml", resourceName: "target", output: "yaml"},
 				{name: "missing", resourceName: "missing"},
 			} {
 				t.Run(alias+"/"+tc.name, func(t *testing.T) {
@@ -406,7 +442,14 @@ func TestRunGetResourceAliases(t *testing.T) {
 					if tc.resourceName != "" {
 						args = append(args, tc.resourceName)
 					}
-					runErr := runGet(listener.Addr().String(), atespace, args)
+					if tc.output != "" {
+						args = append(args, "-o", tc.output)
+					}
+					flags, err := parseGetArgs(args)
+					if err != nil {
+						t.Fatal(err)
+					}
+					runErr := runGet(listener.Addr().String(), atespace, flags)
 					data, err := os.ReadFile(output.Name())
 					if err != nil {
 						t.Fatal(err)
@@ -423,13 +466,28 @@ func TestRunGetResourceAliases(t *testing.T) {
 					if runErr != nil {
 						t.Fatal(runErr)
 					}
-					if tc.name == "get" {
-						var got struct {
-							Metadata struct {
-								Name     string `yaml:"name"`
-								Atespace string `yaml:"atespace"`
-							} `yaml:"metadata"`
+					if isJSON := strings.HasPrefix(string(data), "{\n  \""); isJSON != (tc.output == "json") {
+						t.Fatalf("unexpected output format: %s", data)
+					}
+					type resourceMeta struct {
+						Metadata struct {
+							Name     string `yaml:"name"`
+							Atespace string `yaml:"atespace"`
+						} `yaml:"metadata"`
+					}
+					if tc.name == "list json" || tc.name == "list yaml" {
+						// JSON is YAML too.
+						var got map[string][]resourceMeta
+						if err := yaml.Unmarshal(data, &got); err != nil {
+							t.Fatalf("expected a list response, got %q: %v", data, err)
 						}
+						if len(got) != 1 || len(got[resource+"s"]) != 2 {
+							t.Fatalf("expected two resources under %q, got %s", resource+"s", data)
+						}
+						return
+					}
+					if tc.name == "get json" || tc.name == "get yaml" {
+						var got resourceMeta
 						if err := yaml.Unmarshal(data, &got); err != nil {
 							t.Fatalf("expected resource YAML, got %q: %v", data, err)
 						}
@@ -439,6 +497,12 @@ func TestRunGetResourceAliases(t *testing.T) {
 						return
 					}
 					rows := strings.Split(strings.TrimSpace(string(data)), "\n")
+					if tc.name == "get" {
+						if len(rows) != 2 || strings.Fields(rows[1])[0] != tc.resourceName {
+							t.Fatalf("expected header and one resource, got %q", data)
+						}
+						return
+					}
 					if len(rows) != 3 {
 						t.Fatalf("expected header and two resources, got %q", data)
 					}
@@ -503,7 +567,7 @@ func TestRunGetListsEveryPage(t *testing.T) {
 				_ = output.Close()
 			})
 
-			if err := runGet(listener.Addr().String(), atespace, []string{resource}); err != nil {
+			if err := runGet(listener.Addr().String(), atespace, getFlags{args: []string{resource}, output: "table"}); err != nil {
 				t.Fatal(err)
 			}
 			data, err := os.ReadFile(output.Name())

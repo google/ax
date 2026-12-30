@@ -108,8 +108,8 @@ spec:
 
 // TestE2E_WorkspaceCRUD verifies the Workspace lifecycle through the CLI:
 // `ax create` creates the Workspace, rejects creating it again, rejects spec
-// mutations as immutable, surfaces the spec in `ax get` and `ax describe`, and
-// removes it via `ax delete`.
+// mutations as immutable, surfaces the spec in `ax get -o yaml` and
+// `ax describe`, and removes it via `ax delete`.
 func TestE2E_WorkspaceCRUD(t *testing.T) {
 	ns := defaultAtespace
 	name := uniqueName("ws-crud")
@@ -137,7 +137,7 @@ func TestE2E_WorkspaceCRUD(t *testing.T) {
 	assertContains(t, "modified create", out, "already exists and is immutable")
 
 	assertContains(t, "'ax get workspaces'", env.mustRunAX(t, ns, "get", "workspaces"), name)
-	assertContains(t, "'ax get workspace'", env.mustRunAX(t, ns, "get", "workspace", name),
+	assertContains(t, "'ax get workspace -o yaml'", env.mustRunAX(t, ns, "get", "workspace", name, "-o", "yaml"),
 		"e2e-v1", "local-mcp", "config/settings.json")
 	assertContains(t, "'ax describe workspace'", env.mustRunAX(t, ns, "describe", "workspace", name),
 		"local-mcp", ".agents/skills", "v1.0.0")
@@ -234,7 +234,7 @@ func TestE2E_GatewayCRUD(t *testing.T) {
 	assertContains(t, "duplicate 'ax create'", out, "already exists")
 
 	assertContains(t, "'ax get gateways'", env.mustRunAX(t, ns, "get", "gateways"), name)
-	assertContains(t, "'ax get gateway'", env.mustRunAX(t, ns, "get", "gateway", name), "a.example.com")
+	assertContains(t, "'ax get gateway -o yaml'", env.mustRunAX(t, ns, "get", "gateway", name, "-o", "yaml"), "a.example.com")
 	assertContains(t, "'ax describe gateway'", env.mustRunAX(t, ns, "describe", "gateway", name), "https: a.example.com")
 
 	env.mustRunAX(t, ns, "delete", "gateway", name)

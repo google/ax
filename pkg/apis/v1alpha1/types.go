@@ -321,8 +321,8 @@ func normalizeModel(doc map[string]any) {
 	}
 }
 
-// Per-kind YAML methods. Nested messages are handled by protojson as part of
-// their parent, so only the kinds that are encoded on their own need these.
+// YAML methods. Nested messages are handled by protojson as part of their
+// parent, so only the messages that are encoded on their own need these.
 
 func (t *Task) MarshalYAML() (any, error)        { return marshalYAML(t) }
 func (t *Task) UnmarshalYAML(n *yaml.Node) error { return unmarshalYAML(n, t, nil) }
@@ -335,6 +335,11 @@ func (m *Model) UnmarshalYAML(n *yaml.Node) error { return unmarshalYAML(n, m, n
 
 func (g *Gateway) MarshalYAML() (any, error)        { return marshalYAML(g) }
 func (g *Gateway) UnmarshalYAML(n *yaml.Node) error { return unmarshalYAML(n, g, nil) }
+
+func (r *ListTasksResponse) MarshalYAML() (any, error)      { return marshalYAML(r) }
+func (r *ListWorkspacesResponse) MarshalYAML() (any, error) { return marshalYAML(r) }
+func (r *ListGatewaysResponse) MarshalYAML() (any, error)   { return marshalYAML(r) }
+func (r *ListModelsResponse) MarshalYAML() (any, error)     { return marshalYAML(r) }
 
 // Workspace binding.
 //

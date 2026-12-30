@@ -8,7 +8,7 @@ Resources are immutable once created: `ax create` fails for a resource that alre
 
 When `metadata.atespace` is omitted, `ax create -a team-a -f manifest.yaml` uses `team-a`. Without `-a` or `--atespace`, the manifest's atespace is preserved, or defaults to `default` if omitted. If an explicit flag disagrees with `metadata.atespace`, that resource is rejected before it is submitted.
 
-`metadata.uid`, `metadata.createTime`, `metadata.updateTime`, `metadata.deleteTime`, and `status` are assigned by the server and ignored in a manifest, so the output of `ax get` can be used as a manifest as it is.
+`metadata.uid`, `metadata.createTime`, `metadata.updateTime`, `metadata.deleteTime`, and `status` are assigned by the server and ignored in a manifest, so the output of `ax get <kind> <name> -o yaml` can be used as a manifest as it is.
 
 ## Task
 
@@ -111,7 +111,7 @@ Substrate sizes sandboxes by limits alone, so `spec.profile.resources.requests` 
 
 The control plane does not interpret `spec.config`; its schema belongs to the runner. `ax create` only rejects a config that is not an object or whose JSON encoding exceeds 16 KiB. The whole task, config included, must also stay under 31 KiB once encoded as YAML, because it reaches the runner in a single environment variable and Substrate caps each value at 32 KiB. Numbers are stored as JSON numbers (double precision), so quote large integers or IDs that must survive exactly. Like the rest of the spec, the config is immutable once the task is created: changing it means creating a new task.
 
-`spec.config` is stored in plain text and shown by `ax get task` and `ax describe task`, so don't put credentials in it. Use secrets instead, for example `Model.spec.secretKey`.
+`spec.config` is stored in plain text and shown by `ax get task -o yaml` and `ax describe task`, so don't put credentials in it. Use secrets instead, for example `Model.spec.secretKey`.
 
 Inside the task, the command can read its config through the metadata server:
 
