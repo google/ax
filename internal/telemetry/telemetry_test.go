@@ -468,21 +468,6 @@ func TestMetricsHandlerServesInstrumentsAndRuntimeMetrics(t *testing.T) {
 	}
 }
 
-func TestCardinalityLimitFollowsEnvironment(t *testing.T) {
-	noExport(t)
-	t.Setenv("OTEL_GO_X_CARDINALITY_LIMIT", "100")
-	p := initForTest(t)
-
-	// The limit counts the overflow series, so the 300 sets become 100 series.
-	series, body := countSeries(t, p, 300)
-	if series != 100 {
-		t.Errorf("ax_test_requests_total has %d series, want 100", series)
-	}
-	if !strings.Contains(body, `otel_metric_overflow="true"`) {
-		t.Error("/metrics has no overflow series")
-	}
-}
-
 func TestAttrValueMatchesJSONKinds(t *testing.T) {
 	ts := time.Date(2026, 11, 6, 21, 0, 0, 123, time.UTC)
 	tests := []struct {

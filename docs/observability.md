@@ -62,7 +62,6 @@ recognize and ignores it, which keeps the default in the table below.
 | `OTEL_METRIC_EXPORT_INTERVAL` | Milliseconds between metric pushes; the SDK default is 60000. |
 | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | Replace the default sampler, `parentbased_traceidratio` at `0.1`. With a `parentbased_*` sampler, ax-server always follows the sampling decision of the caller. An unknown sampler, or a ratio sampler whose argument is missing or outside [0, 1], keeps the default. |
 | `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | Override the resource. The code defaults are `service.name=ax-server` and `service.instance.id` set to the hostname. |
-| `OTEL_GO_X_CARDINALITY_LIMIT` | Attribute sets each metric instrument keeps per collection; the SDK default is 2000. |
 
 The OTLP metric push runs every interval whether or not anything recorded a
 metric, so with the push on and no reachable collector the SDK logs an export
@@ -92,10 +91,10 @@ ungracefully are lost, unless `console` also wrote them to stdout.
 ## Metrics
 
 Each instrument keeps at most 2000 attribute sets per collection (the SDK
-default, which `OTEL_GO_X_CARDINALITY_LIMIT` overrides). Further sets are
-folded into one series labelled `otel_metric_overflow="true"`, so an
-unbounded label cannot exhaust memory. `/metrics` also serves the Go runtime
-and process metrics (`go_*`, `process_*`); they are not pushed over OTLP.
+default). Further sets are folded into one series labelled
+`otel_metric_overflow="true"`, so an unbounded label cannot exhaust memory.
+`/metrics` also serves the Go runtime and process metrics (`go_*`,
+`process_*`); they are not pushed over OTLP.
 
 ax-server records `rpc.server.call.duration` for the AX RPCs that it serves.
 It records `rpc.client.call.duration` for its calls to Substrate. Both
