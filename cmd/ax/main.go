@@ -17,6 +17,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -37,6 +38,8 @@ import (
 	"github.com/google/ax/pkg/apis/v1alpha1"
 	"go.yaml.in/yaml/v4"
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 func main() {
@@ -53,6 +56,7 @@ func main() {
 		explicitServer = opts.server
 		kubeContext    = opts.kubeContext
 		axNamespace    = opts.namespace
+		getOpts        getFlags
 		logOpts        logsFlags
 	)
 
@@ -110,6 +114,13 @@ func main() {
 			}
 			return
 		}
+	case "get":
+		// As for ssh, answer usage errors before resolving a server.
+		var err error
+		if getOpts, err = parseGetArgs(cleanArgs); err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
 	case "logs":
 		// As for ssh, answer help and usage errors before resolving a server.
 		var err error
@@ -159,7 +170,7 @@ func main() {
 		}
 		err = runCreate(serverURL, atespaceFlag, cleanArgs)
 	case "get":
-		err = runGet(serverURL, atespace, cleanArgs)
+		err = runGet(serverURL, atespace, getOpts)
 	case "describe":
 		err = runDescribe(serverURL, atespace, cleanArgs)
 	case "suspend":
@@ -270,6 +281,7 @@ Available Commands:
   get gateway <name>      Get a specific gateway
   get models              List models
   get model <name>        Get a specific model
+                          (get prints a table; -o json or -o yaml prints every field)
   describe task <name>    Show detailed information about a task
   describe workspace <name> Show detailed information about a workspace
   describe gateway <name> Show detailed information about a gateway
@@ -459,11 +471,63 @@ func listAll[T any](list func(pageToken string) (page []T, nextPageToken string,
 	}
 }
 
-func runGet(serverURL, atespace string, args []string) error {
-	if len(args) == 0 {
-		return fmt.Errorf("specify resource to get (e.g. 'ax get tasks' or 'ax get task <name>')")
-	}
+// getFlags are the arguments of `ax get`.
+type getFlags struct {
+	args   []string // the resource, then an optional name
+	output string   // table, json, or yaml
+}
 
+// parseGetArgs reads the arguments of `ax get`.
+func parseGetArgs(args []string) (getFlags, error) {
+	flags := getFlags{output: "table"}
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		key, value, hasValue := strings.Cut(arg, "=")
+		switch {
+		case key == "-o" || key == "--output":
+			if !hasValue {
+				i++
+				if i == len(args) {
+					return flags, fmt.Errorf("%s requires a value", key)
+				}
+				value = args[i]
+			}
+			if value != "table" && value != "json" && value != "yaml" {
+				return flags, fmt.Errorf("unsupported output format %q (expected: table, json, yaml)", value)
+			}
+			flags.output = value
+		case strings.HasPrefix(arg, "-"):
+			return flags, fmt.Errorf("unknown flag %q", arg)
+		default:
+			flags.args = append(flags.args, arg)
+		}
+	}
+	if len(flags.args) == 0 {
+		return flags, errors.New("specify resource to get (e.g. 'ax get tasks' or 'ax get task <name>')")
+	}
+	return flags, nil
+}
+
+// printProto prints msg as JSON or YAML.
+func printProto(msg proto.Message, format string) error {
+	if format == "yaml" {
+		return yaml.NewEncoder(os.Stdout).Encode(msg)
+	}
+	data, err := protojson.Marshal(msg)
+	if err != nil {
+		return err
+	}
+	// protojson's own spacing differs between builds.
+	var out bytes.Buffer
+	if err := json.Indent(&out, data, "", "  "); err != nil {
+		return err
+	}
+	_, err = fmt.Println(out.String())
+	return err
+}
+
+func runGet(serverURL, atespace string, flags getFlags) error {
+	args := flags.args
 	resource := strings.ToLower(args[0])
 
 	client, conn, err := getAXClient(serverURL)
@@ -483,13 +547,10 @@ func runGet(serverURL, atespace string, args []string) error {
 		if err != nil {
 			return fmt.Errorf("listing tasks: %w", err)
 		}
-
-		w := tabwriter.NewWriter(os.Stdout, 0, 8, 3, ' ', 0)
-		fmt.Fprintln(w, "NAME\tATESPACE\tSTATE\tACTOR\tAGE")
-		for _, t := range tasks {
-			printTaskRow(w, t)
+		if flags.output != "table" {
+			return printProto(&v1alpha1.ListTasksResponse{Tasks: tasks}, flags.output)
 		}
-		return w.Flush()
+		return printTaskTable(tasks...)
 	}
 
 	if (resource == "task" || resource == "tasks") && len(args) >= 2 {
@@ -498,8 +559,10 @@ func runGet(serverURL, atespace string, args []string) error {
 		if err != nil {
 			return fmt.Errorf("getting task %q: %w", name, err)
 		}
-
-		return yaml.NewEncoder(os.Stdout).Encode(task)
+		if flags.output != "table" {
+			return printProto(task, flags.output)
+		}
+		return printTaskTable(task)
 	}
 
 	if (resource == "workspaces" || resource == "workspace") && len(args) == 1 {
@@ -510,13 +573,10 @@ func runGet(serverURL, atespace string, args []string) error {
 		if err != nil {
 			return fmt.Errorf("listing workspaces: %w", err)
 		}
-
-		w := tabwriter.NewWriter(os.Stdout, 0, 8, 3, ' ', 0)
-		fmt.Fprintln(w, "NAME\tATESPACE\tPHASE\tGIT-REPOS\tMCP-SERVERS")
-		for _, ws := range workspaces {
-			printWorkspaceRow(w, ws)
+		if flags.output != "table" {
+			return printProto(&v1alpha1.ListWorkspacesResponse{Workspaces: workspaces}, flags.output)
 		}
-		return w.Flush()
+		return printWorkspaceTable(workspaces...)
 	}
 
 	if (resource == "workspace" || resource == "workspaces") && len(args) >= 2 {
@@ -525,8 +585,10 @@ func runGet(serverURL, atespace string, args []string) error {
 		if err != nil {
 			return fmt.Errorf("getting workspace %q: %w", name, err)
 		}
-
-		return yaml.NewEncoder(os.Stdout).Encode(ws)
+		if flags.output != "table" {
+			return printProto(ws, flags.output)
+		}
+		return printWorkspaceTable(ws)
 	}
 
 	if (resource == "gateways" || resource == "gateway") && len(args) == 1 {
@@ -537,27 +599,10 @@ func runGet(serverURL, atespace string, args []string) error {
 		if err != nil {
 			return fmt.Errorf("listing gateways: %w", err)
 		}
-
-		w := tabwriter.NewWriter(os.Stdout, 0, 8, 3, ' ', 0)
-		fmt.Fprintln(w, "NAME\tATESPACE\tEGRESS-RULES")
-		for _, gw := range gateways {
-			ruleCount := "0"
-			if gw.Spec != nil {
-				ruleCount = fmt.Sprintf("%d", len(gw.Spec.Egress))
-			}
-			name := ""
-			gwAtespace := ""
-			if gw.Metadata != nil {
-				name = gw.Metadata.Name
-				gwAtespace = gw.Metadata.Atespace
-			}
-			fmt.Fprintf(w, "%s\t%s\t%s\n",
-				name,
-				gwAtespace,
-				ruleCount,
-			)
+		if flags.output != "table" {
+			return printProto(&v1alpha1.ListGatewaysResponse{Gateways: gateways}, flags.output)
 		}
-		return w.Flush()
+		return printGatewayTable(gateways...)
 	}
 
 	if (resource == "gateway" || resource == "gateways") && len(args) >= 2 {
@@ -566,8 +611,10 @@ func runGet(serverURL, atespace string, args []string) error {
 		if err != nil {
 			return fmt.Errorf("getting gateway %q: %w", name, err)
 		}
-
-		return yaml.NewEncoder(os.Stdout).Encode(gw)
+		if flags.output != "table" {
+			return printProto(gw, flags.output)
+		}
+		return printGatewayTable(gw)
 	}
 
 	if (resource == "models" || resource == "model") && len(args) == 1 {
@@ -578,30 +625,10 @@ func runGet(serverURL, atespace string, args []string) error {
 		if err != nil {
 			return fmt.Errorf("listing models: %w", err)
 		}
-
-		w := tabwriter.NewWriter(os.Stdout, 0, 8, 3, ' ', 0)
-		fmt.Fprintln(w, "NAME\tATESPACE\tPROVIDER\tMODEL")
-		for _, m := range models {
-			name := ""
-			mAtespace := ""
-			if m.Metadata != nil {
-				name = m.Metadata.Name
-				mAtespace = m.Metadata.Atespace
-			}
-			provider := ""
-			modelName := ""
-			if m.Spec != nil {
-				provider = m.Spec.Provider
-				modelName = m.Spec.Model
-			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
-				name,
-				mAtespace,
-				provider,
-				modelName,
-			)
+		if flags.output != "table" {
+			return printProto(&v1alpha1.ListModelsResponse{Models: models}, flags.output)
 		}
-		return w.Flush()
+		return printModelTable(models...)
 	}
 
 	if (resource == "model" || resource == "models") && len(args) >= 2 {
@@ -610,11 +637,80 @@ func runGet(serverURL, atespace string, args []string) error {
 		if err != nil {
 			return fmt.Errorf("getting model %q: %w", name, err)
 		}
-
-		return yaml.NewEncoder(os.Stdout).Encode(m)
+		if flags.output != "table" {
+			return printProto(m, flags.output)
+		}
+		return printModelTable(m)
 	}
 
 	return fmt.Errorf("unknown resource %q", resource)
+}
+
+func printTaskTable(tasks ...*v1alpha1.Task) error {
+	w := tabwriter.NewWriter(os.Stdout, 0, 8, 3, ' ', 0)
+	fmt.Fprintln(w, "NAME\tATESPACE\tSTATE\tACTOR\tAGE")
+	for _, t := range tasks {
+		printTaskRow(w, t)
+	}
+	return w.Flush()
+}
+
+func printWorkspaceTable(workspaces ...*v1alpha1.Workspace) error {
+	w := tabwriter.NewWriter(os.Stdout, 0, 8, 3, ' ', 0)
+	fmt.Fprintln(w, "NAME\tATESPACE\tPHASE\tGIT-REPOS\tMCP-SERVERS")
+	for _, ws := range workspaces {
+		printWorkspaceRow(w, ws)
+	}
+	return w.Flush()
+}
+
+func printGatewayTable(gateways ...*v1alpha1.Gateway) error {
+	w := tabwriter.NewWriter(os.Stdout, 0, 8, 3, ' ', 0)
+	fmt.Fprintln(w, "NAME\tATESPACE\tEGRESS-RULES")
+	for _, gw := range gateways {
+		ruleCount := "0"
+		if gw.Spec != nil {
+			ruleCount = fmt.Sprintf("%d", len(gw.Spec.Egress))
+		}
+		name := ""
+		gwAtespace := ""
+		if gw.Metadata != nil {
+			name = gw.Metadata.Name
+			gwAtespace = gw.Metadata.Atespace
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\n",
+			name,
+			gwAtespace,
+			ruleCount,
+		)
+	}
+	return w.Flush()
+}
+
+func printModelTable(models ...*v1alpha1.Model) error {
+	w := tabwriter.NewWriter(os.Stdout, 0, 8, 3, ' ', 0)
+	fmt.Fprintln(w, "NAME\tATESPACE\tPROVIDER\tMODEL")
+	for _, m := range models {
+		name := ""
+		mAtespace := ""
+		if m.Metadata != nil {
+			name = m.Metadata.Name
+			mAtespace = m.Metadata.Atespace
+		}
+		provider := ""
+		modelName := ""
+		if m.Spec != nil {
+			provider = m.Spec.Provider
+			modelName = m.Spec.Model
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
+			name,
+			mAtespace,
+			provider,
+			modelName,
+		)
+	}
+	return w.Flush()
 }
 
 func runDescribe(serverURL, atespace string, args []string) error {

@@ -893,7 +893,7 @@ func TestServer_CreateGateway(t *testing.T) {
 	srv := server.NewServer(mem, newTestTaskManager(substratetest.NewServer(t)))
 	ctx := context.Background()
 	// Every request carries timestamps, as a manifest copied from
-	// `ax get gateway` does. The server keeps its own.
+	// `ax get gateway -o yaml` does. The server keeps its own.
 	copied := timestamppb.New(time.Unix(1, 0))
 	gateway := func(hostname string) *v1alpha1.Gateway {
 		return &v1alpha1.Gateway{
@@ -1516,8 +1516,8 @@ func TestCreateTask_CoordinatesWithDeleteWorkspaceAndGateway(t *testing.T) {
 }
 
 // TestCreateTask_IgnoresServerAssignedFields creates a task from a manifest
-// copied from `ax get task`, which carries metadata.uid, the timestamps, and
-// status. The server must assign its own.
+// copied from `ax get task -o yaml`, which carries metadata.uid, the
+// timestamps, and status. The server must assign its own.
 func TestCreateTask_IgnoresServerAssignedFields(t *testing.T) {
 	srv := server.NewServer(memory.NewStore(), newTestTaskManager(substratetest.NewServer(t)))
 	ctx := context.Background()
