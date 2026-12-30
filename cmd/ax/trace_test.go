@@ -478,11 +478,11 @@ func TestFinish(t *testing.T) {
 	})
 	t.Run("error", func(t *testing.T) {
 		var stderr bytes.Buffer
-		if code := finish(nil, errors.New("boom"), &stderr); code != 1 {
+		if code := finish(nil, errors.New("boom\x1b[2J\r"), &stderr); code != 1 {
 			t.Errorf("finish = %d, want 1", code)
 		}
-		if stderr.String() != "Error: boom\n" {
-			t.Errorf("stderr = %q, want %q", stderr.String(), "Error: boom\n")
+		if want := "Error: boom^[[2J\\r\n"; stderr.String() != want {
+			t.Errorf("stderr = %q, want %q", stderr.String(), want)
 		}
 	})
 	t.Run("success", func(t *testing.T) {

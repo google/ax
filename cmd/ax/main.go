@@ -646,6 +646,17 @@ func runGet(serverURL, atespace string, flags getFlags) error {
 	return fmt.Errorf("unknown resource %q", resource)
 }
 
+var terminalEscaper = strings.NewReplacer("\x1b", "^[", "\r", "\\r")
+
+// escapeWriter shows terminal escape codes as plain text, as kubectl does, so
+// that text from a resource or the server cannot control the terminal.
+type escapeWriter struct{ w io.Writer }
+
+func (e escapeWriter) Write(p []byte) (int, error) {
+	_, err := terminalEscaper.WriteString(e.w, string(p))
+	return len(p), err
+}
+
 func printTaskTable(tasks ...*v1alpha1.Task) error {
 	w := tabwriter.NewWriter(os.Stdout, 0, 8, 3, ' ', 0)
 	fmt.Fprintln(w, "NAME\tATESPACE\tSTATE\tACTOR\tAGE")
@@ -688,7 +699,8 @@ func printGatewayTable(gateways ...*v1alpha1.Gateway) error {
 }
 
 func printModelTable(models ...*v1alpha1.Model) error {
-	w := tabwriter.NewWriter(os.Stdout, 0, 8, 3, ' ', 0)
+	// The provider and model can be any text.
+	w := tabwriter.NewWriter(escapeWriter{os.Stdout}, 0, 8, 3, ' ', 0)
 	fmt.Fprintln(w, "NAME\tATESPACE\tPROVIDER\tMODEL")
 	for _, m := range models {
 		name := ""
@@ -729,6 +741,7 @@ func runDescribe(serverURL, atespace string, args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
+	out := escapeWriter{os.Stdout}
 	if kind == "model" || kind == "models" {
 		m, err := client.GetModel(ctx, &v1alpha1.GetModelRequest{Atespace: atespace, Name: name})
 		if err != nil {
@@ -741,29 +754,29 @@ func runDescribe(serverURL, atespace string, args []string) error {
 			mName = m.Metadata.Name
 			mAtespace = m.Metadata.Atespace
 		}
-		fmt.Printf("Name:               %s\n", mName)
-		fmt.Printf("Atespace:           %s\n", mAtespace)
+		fmt.Fprintf(out, "Name:               %s\n", mName)
+		fmt.Fprintf(out, "Atespace:           %s\n", mAtespace)
 		if m.Spec != nil {
-			fmt.Printf("Provider:           %s\n", m.Spec.Provider)
-			fmt.Printf("Model:              %s\n", m.Spec.Model)
+			fmt.Fprintf(out, "Provider:           %s\n", m.Spec.Provider)
+			fmt.Fprintf(out, "Model:              %s\n", m.Spec.Model)
 			if params := m.Spec.GetParameters().AsMap(); len(params) > 0 {
-				fmt.Println("Parameters:")
+				fmt.Fprintln(out, "Parameters:")
 				keys := make([]string, 0, len(params))
 				for k := range params {
 					keys = append(keys, k)
 				}
 				sort.Strings(keys)
 				for _, k := range keys {
-					fmt.Printf("  %s: %v\n", k, params[k])
+					fmt.Fprintf(out, "  %s: %v\n", k, params[k])
 				}
 			}
 			if m.Spec.SecretKey != nil {
 				if m.Spec.SecretKey.Name != "" && m.Spec.SecretKey.Key != "" && m.Spec.SecretKey.Name != m.Spec.SecretKey.Key {
-					fmt.Printf("Secret Key:         %s (key: %s)\n", m.Spec.SecretKey.Name, m.Spec.SecretKey.Key)
+					fmt.Fprintf(out, "Secret Key:         %s (key: %s)\n", m.Spec.SecretKey.Name, m.Spec.SecretKey.Key)
 				} else if m.Spec.SecretKey.Key != "" {
-					fmt.Printf("Secret Key:         %s\n", m.Spec.SecretKey.Key)
+					fmt.Fprintf(out, "Secret Key:         %s\n", m.Spec.SecretKey.Key)
 				} else if m.Spec.SecretKey.Name != "" {
-					fmt.Printf("Secret Key:         %s\n", m.Spec.SecretKey.Name)
+					fmt.Fprintf(out, "Secret Key:         %s\n", m.Spec.SecretKey.Name)
 				}
 			}
 		}
@@ -808,7 +821,7 @@ func runDescribe(serverURL, atespace string, args []string) error {
 		if err != nil {
 			return fmt.Errorf("getting workspace %q: %w", name, err)
 		}
-		describeWorkspace(os.Stdout, ws)
+		describeWorkspace(out, ws)
 		return nil
 	}
 
@@ -816,7 +829,7 @@ func runDescribe(serverURL, atespace string, args []string) error {
 	if err != nil {
 		return fmt.Errorf("getting task %q: %w", name, err)
 	}
-	describeTask(os.Stdout, task)
+	describeTask(out, task)
 	return nil
 }
 
