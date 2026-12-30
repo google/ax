@@ -76,6 +76,18 @@ func TestSetupWorkspace_MaidenRun(t *testing.T) {
 	if res2.IsMaidenRun {
 		t.Errorf("IsMaidenRun = true on second run, want false")
 	}
+
+	// 3. A .git created after setup does not hide the marker
+	if err := os.Mkdir(filepath.Join(tempDir, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	res3, err := workspace.SetupWorkspace(t.Context(), ws, tempDir)
+	if err != nil {
+		t.Fatalf("SetupWorkspace() third run failed: %v", err)
+	}
+	if res3.IsMaidenRun {
+		t.Errorf("IsMaidenRun = true after .git was created, want false")
+	}
 }
 
 func TestSetupWorkspace_DefaultSkillsPath(t *testing.T) {
