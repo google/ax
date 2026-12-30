@@ -50,7 +50,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
 )
 
 // DefaultSampleRatio is the share of new traces sampled unless
@@ -179,7 +179,7 @@ func newTracerProvider(ctx context.Context, res *resource.Resource) (*sdktrace.T
 // prometheus or none turns it off, and --metrics-addr controls /metrics.
 //
 // Each instrument keeps the SDK's default of 2000 attribute sets per
-// collection, which OTEL_GO_X_CARDINALITY_LIMIT overrides.
+// collection.
 func newMeterProvider(ctx context.Context, res *resource.Resource) (*sdkmetric.MeterProvider, *prometheus.Registry, error) {
 	reg := prometheus.NewRegistry()
 	if err := reg.Register(collectors.NewGoCollector()); err != nil {
