@@ -19,7 +19,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -204,58 +203,15 @@ func IsTunnelHealthy(port int) bool {
 	if port <= 0 {
 		return false
 	}
-	client := http.Client{Timeout: 400 * time.Millisecond}
+	// A check takes about three round trips, up to about 1s for a cluster on
+	// another continent. When the tunnel is gone, the connection is refused at once.
+	client := http.Client{Timeout: 2 * time.Second}
 	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/healthz", port))
 	if err != nil {
 		return false
 	}
 	_ = resp.Body.Close()
 	return resp.StatusCode == http.StatusOK
-}
-
-// stillWorks reports whether a recorded tunnel works. Other commands may be
-// using it, and replacing it cuts them off. A busy machine can take longer than
-// one health check allows, so only a refused connection fails at once.
-func stillWorks(port int) bool {
-	for range 5 {
-		if IsTunnelHealthy(port) {
-			return true
-		}
-		conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), time.Second)
-		if errors.Is(err, syscall.ECONNREFUSED) {
-			return false
-		}
-		if err == nil {
-			_ = conn.Close()
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	return false
-}
-
-// lockTunnel waits for the lock on the file at path, which all processes share,
-// and returns a function that releases it. The lock also ends with the process.
-func lockTunnel(ctx context.Context, path string) (func(), error) {
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0644)
-	if err != nil {
-		return nil, fmt.Errorf("opening tunnel lock: %w", err)
-	}
-	for {
-		err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-		if err == nil {
-			return func() { _ = file.Close() }, nil
-		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
-			_ = file.Close()
-			return nil, fmt.Errorf("locking tunnel: %w", err)
-		}
-		select {
-		case <-ctx.Done():
-			_ = file.Close()
-			return nil, ctx.Err()
-		case <-time.After(50 * time.Millisecond):
-		}
-	}
 }
 
 // killGroup kills a port-forward that leads its own process group, with the
@@ -311,26 +267,38 @@ func EnsureServerURL(ctx context.Context, opts Options) (string, error) {
 	}
 	key := tunnelKey(ctxName, opts.Namespace)
 
-	// One caller at a time looks for a tunnel and starts it when there is none.
-	// Otherwise callers that start together would each start a port-forward, and
-	// all but the one recorded last would keep running unknown to everyone.
-	unlock, err := lockTunnel(ctx, filepath.Join(dir, key+".lock"))
+	// Of the callers that find no working tunnel, the one that gets the lock starts
+	// it and the others wait for it. Closing the file releases the lock.
+	lock, err := os.OpenFile(filepath.Join(dir, key+".lock"), os.O_CREATE|os.O_RDWR, 0644)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("opening tunnel lock: %w", err)
 	}
-	defer unlock()
+	defer lock.Close()
+	for {
+		busy := errors.Is(syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB), syscall.EWOULDBLOCK)
 
-	// Check for existing active tunnel
-	if existing, err := GetTunnel(ctxName, opts.Namespace); err == nil && existing != nil {
-		// Empty Namespace/Service means the tunnel was recorded before these fields
-		// existed; treat it as matching for backward compatibility.
-		sameTarget := (existing.Namespace == "" || existing.Namespace == opts.Namespace) &&
-			(existing.Service == "" || existing.Service == opts.Service)
-		if sameTarget && stillWorks(existing.Port) {
-			return fmt.Sprintf("http://127.0.0.1:%d", existing.Port), nil
+		// Check for existing active tunnel
+		if existing, err := GetTunnel(ctxName, opts.Namespace); err == nil && existing != nil {
+			// Empty Namespace/Service means the tunnel was recorded before these fields
+			// existed; treat it as matching for backward compatibility.
+			sameTarget := (existing.Namespace == "" || existing.Namespace == opts.Namespace) &&
+				(existing.Service == "" || existing.Service == opts.Service)
+			if sameTarget && IsTunnelHealthy(existing.Port) {
+				return fmt.Sprintf("http://127.0.0.1:%d", existing.Port), nil
+			}
+			// Existing tunnel is unhealthy or stale, clean it up
+			if !busy {
+				_ = StopTunnel(existing)
+			}
 		}
-		// Existing tunnel is unhealthy or stale, clean it up
-		_ = StopTunnel(existing)
+		if !busy {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
 	}
 
 	// Start new background port-forward for this context
