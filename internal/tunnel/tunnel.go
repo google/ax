@@ -443,6 +443,7 @@ func isTransientPortForwardErr(msg string) bool {
 		"connection refused",
 		"no endpoints available",
 		"health check failed",
+		"timeout waiting for kubectl port-forward",
 	} {
 		if strings.Contains(lower, sub) {
 			return true
