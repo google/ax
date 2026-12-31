@@ -108,13 +108,11 @@ func TestSetActorStatus(t *testing.T) {
 		}
 	})
 
-	t.Run("stable update time", func(t *testing.T) {
+	t.Run("unset update time", func(t *testing.T) {
 		task := storedTask("suspended", v1alpha1.TaskState_TASK_STATE_UNSPECIFIED)
 		setActorStatus(task, testActor("suspended", ateapipb.ActorState_ACTOR_STATE_SUSPENDED), nil)
-		first := readyCondition(task).GetUpdateTime()
-		setActorStatus(task, testActor("suspended", ateapipb.ActorState_ACTOR_STATE_SUSPENDED), nil)
-		if got := readyCondition(task).GetUpdateTime(); got != first {
-			t.Errorf("Ready update time changed on an unchanged read")
+		if got := readyCondition(task).GetUpdateTime(); got != nil {
+			t.Errorf("Ready update time = %v, want nil", got)
 		}
 	})
 }
