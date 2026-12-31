@@ -272,7 +272,7 @@ Usage:
   ax [command] [flags]
 
 Available Commands:
-  create -f <file|url>    Create resources (tasks, workspaces, gateways, models) from a file, URL, or stdin
+  create -f <file|url>    Create resources (tasks, workspaces, gateways, models) from one or more files, URLs, or stdin
   get tasks               List tasks
   get task <name>         Get a specific task
   get workspaces          List workspaces
@@ -323,11 +323,11 @@ func getAXClient(serverURL string) (v1alpha1.AXClient, *grpc.ClientConn, error) 
 
 // A nil atespace leaves manifest atespaces unchanged and lets the server default missing ones.
 func runCreate(serverURL string, atespace *string, args []string) error {
-	data, ok, err := manifestFromArgs(args)
+	manifests, err := manifestsFromArgs(args)
 	if err != nil {
 		return err
 	}
-	if !ok {
+	if len(manifests) == 0 {
 		return fmt.Errorf("missing required flag: -f <file|url>")
 	}
 
@@ -337,6 +337,15 @@ func runCreate(serverURL string, atespace *string, args []string) error {
 	}
 	defer conn.Close()
 
+	for _, m := range manifests {
+		if err := createManifest(client, m.data, atespace); err != nil {
+			return fmt.Errorf("%s: %w", m.label, err)
+		}
+	}
+	return nil
+}
+
+func createManifest(client v1alpha1.AXClient, data []byte, atespace *string) error {
 	// Manifests are parsed here and submitted one resource at a time through the
 	// typed RPCs; the server never sees raw YAML.
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
@@ -923,24 +932,45 @@ func checkManifestRedirect(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
-// manifestFromArgs returns the manifest named by -f/--file (a file path,
-// http/https URL, or "-" for stdin). ok is false when no -f flag is present.
-func manifestFromArgs(args []string) (data []byte, ok bool, err error) {
+type manifestSource struct {
+	label string
+	data  []byte
+}
+
+// manifestsFromArgs reads every -f/--file manifest in order, including -f= and
+// --file= forms, before any resource is created.
+func manifestsFromArgs(args []string) ([]manifestSource, error) {
+	var manifests []manifestSource
+	seenStdin := false
 	for i := 0; i < len(args); i++ {
-		if args[i] != "-f" && args[i] != "--file" {
-			continue
+		key, value, hasValue := strings.Cut(args[i], "=")
+		if key != "-f" && key != "--file" {
+			if args[i] != "-" && strings.HasPrefix(args[i], "-") {
+				return nil, fmt.Errorf("unknown flag %q", args[i])
+			}
+			return nil, fmt.Errorf("unexpected argument %q", args[i])
 		}
-		if i+1 >= len(args) {
-			return nil, true, errors.New("-f requires a file path, URL, or - for stdin")
+		if !hasValue && i+1 < len(args) {
+			i++
+			value = args[i]
 		}
-		path := args[i+1]
-		data, err = readManifest(path)
+		if value == "" {
+			return nil, fmt.Errorf("%s requires a file path, URL, or - for stdin", key)
+		}
+		if value == "-" {
+			if seenStdin {
+				return nil, errors.New("standard input cannot be used for multiple arguments")
+			}
+			seenStdin = true
+		}
+		label := manifestSourceLabel(value)
+		data, err := readManifest(value)
 		if err != nil {
-			return nil, true, fmt.Errorf("reading %s: %w", manifestSourceLabel(path), err)
+			return nil, fmt.Errorf("reading %s: %w", label, err)
 		}
-		return data, true, nil
+		manifests = append(manifests, manifestSource{label: label, data: data})
 	}
-	return nil, false, nil
+	return manifests, nil
 }
 
 func manifestSourceLabel(path string) string {
