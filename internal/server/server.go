@@ -447,13 +447,15 @@ func (s *Server) clearStoredTaskState(ctx context.Context, task *v1alpha1.Task) 
 
 // substrateError returns err from Substrate as a gRPC status error prefixed
 // with msg: FailedPrecondition if the task's actor no longer exists,
-// Unavailable if a retry may fix it (substrate.IsTransientError), and Internal
-// otherwise.
+// ResourceExhausted if Substrate has no capacity, Unavailable if a retry may
+// fix it (substrate.IsTransientError), and Internal otherwise.
 func substrateError(err error, msg string) error {
 	code := codes.Internal
 	switch {
 	case errors.Is(err, controller.ErrActorNotFound):
 		code = codes.FailedPrecondition
+	case status.Code(err) == codes.ResourceExhausted:
+		code = codes.ResourceExhausted
 	case substrate.IsTransientError(err):
 		code = codes.Unavailable
 	}
