@@ -222,6 +222,9 @@ func TestRunCreateURL(t *testing.T) {
 	mux.HandleFunc("/ok.yaml", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(first + "---\n" + second))
 	})
+	mux.HandleFunc("/bad.yaml", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("[\n"))
+	})
 	mux.HandleFunc("/nocontent.yaml", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -287,6 +290,7 @@ func TestRunCreateURL(t *testing.T) {
 		{name: "no content", flag: "-f", url: httpSrv.URL + "/nocontent.yaml", wantErr: "unexpected HTTP status 204"},
 		{name: "not found", flag: "-f", url: httpSrv.URL + "/missing.yaml", wantErr: "unexpected HTTP status 404"},
 		{name: "credentials redacted on error", flag: "-f", url: strings.Replace(httpSrv.URL, "http://", "http://user:s3cret@", 1) + "/missing.yaml", wantErr: "unexpected HTTP status 404", forbidErr: "s3cret"},
+		{name: "credentials redacted on invalid YAML", flag: "-f", url: strings.Replace(httpSrv.URL, "http://", "http://user:s3cret@", 1) + "/bad.yaml", wantErr: "decoding document 1:", forbidErr: "s3cret"},
 		{name: "server error", flag: "-f", url: httpSrv.URL + "/error.yaml", wantErr: "unexpected HTTP status 500"},
 		{name: "exact size limit", flag: "-f", url: httpSrv.URL + "/exact-limit.yaml", wantNames: []string{"first"}},
 		{name: "exceeds size limit", flag: "-f", url: httpSrv.URL + "/oversized.yaml", wantErr: "manifest exceeds"},
@@ -348,6 +352,88 @@ func TestRunCreateURL(t *testing.T) {
 			}
 			if string(data) != wantOutput.String() {
 				t.Fatalf("expected output %q, got %q", wantOutput.String(), data)
+			}
+		})
+	}
+}
+
+func TestRunCreateMultipleFiles(t *testing.T) {
+	workspace := func(name string) string {
+		return "apiVersion: ax.io/v1alpha1\nkind: Workspace\nmetadata:\n  name: " + name + "\nspec: {}\n"
+	}
+	dir := t.TempDir()
+	writeFile := func(name, content string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	a := writeFile("a.yaml", workspace("first"))
+	b := writeFile("b.yaml", workspace("second"))
+	invalid := writeFile("invalid.yaml", "{}\n")
+	missing := filepath.Join(dir, "missing.yaml")
+
+	for _, tc := range []struct {
+		name      string
+		args      []string
+		wantNames []string
+		wantErr   string
+	}{
+		{name: "two files", args: []string{"-f", a, "-f", b}, wantNames: []string{"first", "second"}},
+		{name: "long and equals flags", args: []string{"--file=" + b, "-f=" + a}, wantNames: []string{"second", "first"}},
+		{name: "missing second file", args: []string{"-f", a, "-f", missing}, wantErr: "reading " + missing},
+		{name: "trailing flag", args: []string{"-f", a, "-f"}, wantErr: "-f requires a file path, URL, or - for stdin"},
+		{name: "extra argument", args: []string{"-f", a, b}, wantErr: fmt.Sprintf("unexpected argument %q", b)},
+		{name: "unknown flag", args: []string{"-f", a, "--dry-run"}, wantErr: `unknown flag "--dry-run"`},
+		{name: "invalid second file", args: []string{"-f", a, "-f", invalid, "-f", b}, wantNames: []string{"first"}, wantErr: invalid + ": creating document 1: missing kind"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := memory.NewStore()
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			srv := server.NewServer(s, newTestTaskManager(substratetest.NewServer(t))).GRPCServer()
+			t.Cleanup(srv.Stop)
+			go func() { _ = srv.Serve(listener) }()
+
+			output, err := os.CreateTemp(t.TempDir(), "stdout")
+			if err != nil {
+				t.Fatal(err)
+			}
+			origStdout := os.Stdout
+			os.Stdout = output
+			t.Cleanup(func() {
+				os.Stdout = origStdout
+				_ = output.Close()
+			})
+
+			runErr := runCreate(listener.Addr().String(), nil, tc.args)
+			if tc.wantErr == "" && runErr != nil {
+				t.Fatal(runErr)
+			}
+			if tc.wantErr != "" && (runErr == nil || !strings.Contains(runErr.Error(), tc.wantErr)) {
+				t.Fatalf("expected error containing %q, got %v", tc.wantErr, runErr)
+			}
+
+			var wantOutput strings.Builder
+			for _, name := range tc.wantNames {
+				wantOutput.WriteString("workspace.ax.io/" + name + " created\n")
+			}
+			gotOut, err := os.ReadFile(output.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(gotOut) != wantOutput.String() {
+				t.Fatalf("expected output %q, got %q", wantOutput.String(), gotOut)
+			}
+			workspaces, err := s.ListWorkspaces(context.Background(), "default", 100, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(workspaces) != len(tc.wantNames) {
+				t.Fatalf("expected %d workspaces, got %d", len(tc.wantNames), len(workspaces))
 			}
 		})
 	}
