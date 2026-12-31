@@ -35,6 +35,7 @@ import (
 	"github.com/google/ax/internal/store/memory"
 	"github.com/google/ax/internal/substrate/substratetest"
 	"github.com/google/ax/pkg/apis/v1alpha1"
+	ateapipb "go.ate.dev/substrate/api/ateapi/v1"
 	"go.yaml.in/yaml/v4"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -395,7 +396,7 @@ func TestRunGetResourceAliases(t *testing.T) {
 		if err := s.SaveWorkspace(context.Background(), &v1alpha1.Workspace{Metadata: meta, Status: &v1alpha1.WorkspaceStatus{LastSetupError: clearScreen}}); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.SaveGateway(context.Background(), &v1alpha1.Gateway{Metadata: meta}); err != nil {
+		if err := s.SaveGateway(context.Background(), &v1alpha1.Gateway{Metadata: meta, Spec: &v1alpha1.GatewaySpec{Egress: []*ateapipb.EgressRule{{Https: &ateapipb.HttpsRule{Hostnames: []string{clearScreen}}}}}}); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.SaveModel(context.Background(), &v1alpha1.Model{Metadata: meta, Spec: &v1alpha1.ModelSpec{Provider: clearScreen}}); err != nil {

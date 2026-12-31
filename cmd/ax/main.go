@@ -795,20 +795,20 @@ func runDescribe(serverURL, atespace string, args []string) error {
 			gwName = gw.Metadata.Name
 			gwAtespace = gw.Metadata.Atespace
 		}
-		fmt.Printf("Name:         %s\n", gwName)
-		fmt.Printf("Atespace:     %s\n", gwAtespace)
+		fmt.Fprintf(out, "Name:         %s\n", gwName)
+		fmt.Fprintf(out, "Atespace:     %s\n", gwAtespace)
 		if gw.Spec != nil {
 			if len(gw.Spec.Egress) > 0 {
-				fmt.Println("Egress Rules:")
+				fmt.Fprintln(out, "Egress Rules:")
 				for _, rule := range gw.Spec.Egress {
 					if rule.Http != nil {
-						fmt.Printf("  - http: %s\n", strings.Join(rule.Http.Hostnames, ", "))
+						fmt.Fprintf(out, "  - http: %s\n", strings.Join(rule.Http.Hostnames, ", "))
 					}
 					if rule.Https != nil {
-						fmt.Printf("  - https: %s\n", strings.Join(rule.Https.Hostnames, ", "))
+						fmt.Fprintf(out, "  - https: %s\n", strings.Join(rule.Https.Hostnames, ", "))
 					}
 					if rule.TlsPassthrough != nil {
-						fmt.Printf("  - tlsPassthrough: %s\n", strings.Join(rule.TlsPassthrough.Hostnames, ", "))
+						fmt.Fprintf(out, "  - tlsPassthrough: %s\n", strings.Join(rule.TlsPassthrough.Hostnames, ", "))
 					}
 				}
 			}
