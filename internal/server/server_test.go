@@ -1593,6 +1593,62 @@ func TestServer_TransientSubstrateUnavailableRecovery(t *testing.T) {
 	}
 }
 
+func TestServer_ResourceExhaustedPreserved(t *testing.T) {
+	st := memory.NewStore()
+	sub := substratetest.NewServer(t)
+	srv := server.NewServer(st, newTestTaskManager(sub))
+	ctx := t.Context()
+
+	if _, err := srv.CreateTask(ctx, &v1alpha1.CreateTaskRequest{
+		Task: &v1alpha1.Task{
+			Metadata: &v1alpha1.ObjectMeta{Name: "capacity-task"},
+			Spec:     &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "alpine"}},
+		},
+	}); err != nil {
+		t.Fatalf("CreateTask: %v", err)
+	}
+
+	// Capacity exhaustion on ResumeTask preserves codes.ResourceExhausted and
+	// leaves the task suspended until capacity frees up.
+	sub.SetErrors(substratetest.Errors{ResumeActor: status.Error(codes.ResourceExhausted, "no worker has room for the actor")})
+	_, err := srv.ResumeTask(ctx, &v1alpha1.ResumeTaskRequest{Name: "capacity-task"})
+	if status.Code(err) != codes.ResourceExhausted {
+		t.Fatalf("ResumeTask on capacity exhaustion: got %v, want ResourceExhausted", err)
+	}
+	got, err := srv.GetTask(ctx, &v1alpha1.GetTaskRequest{Name: "capacity-task"})
+	if err != nil {
+		t.Fatalf("GetTask after failed resume: %v", err)
+	}
+	if got.GetStatus().GetState() != v1alpha1.TaskState_TASK_STATE_SUSPENDED {
+		t.Errorf("state after ResourceExhausted resume = %v, want SUSPENDED", got.GetStatus().GetState())
+	}
+
+	sub.SetErrors(substratetest.Errors{})
+	resumed, err := srv.ResumeTask(ctx, &v1alpha1.ResumeTaskRequest{Name: "capacity-task"})
+	if err != nil {
+		t.Fatalf("ResumeTask after capacity recovery: %v", err)
+	}
+	if resumed.GetStatus().GetState() != v1alpha1.TaskState_TASK_STATE_RUNNING {
+		t.Errorf("state after capacity recovery = %v, want RUNNING", resumed.GetStatus().GetState())
+	}
+
+	// Capacity exhaustion on CreateTask preserves codes.ResourceExhausted and
+	// stores nothing.
+	sub.SetErrors(substratetest.Errors{CreateActor: status.Error(codes.ResourceExhausted, "no worker has room for the actor")})
+	_, err = srv.CreateTask(ctx, &v1alpha1.CreateTaskRequest{
+		Task: &v1alpha1.Task{
+			Metadata: &v1alpha1.ObjectMeta{Name: "capacity-create-task"},
+			Spec:     &v1alpha1.TaskSpec{Profile: &v1alpha1.Profile{Image: "alpine"}},
+		},
+	})
+	if status.Code(err) != codes.ResourceExhausted {
+		t.Fatalf("CreateTask on capacity exhaustion: got %v, want ResourceExhausted", err)
+	}
+	if _, err := st.GetTask(ctx, "default", "capacity-create-task"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("stored task after rejected create = %v, want ErrNotFound", err)
+	}
+}
+
 // Resuming and reverting actors map to TASK_STATE_RESUMING and
 // TASK_STATE_REVERTING on read, and CreateTask must reject creating an
 // already-created task again rather than running the create path and
