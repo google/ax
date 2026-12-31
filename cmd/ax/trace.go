@@ -297,6 +297,7 @@ func finish(t *commandTrace, err error, stderr io.Writer) int {
 	if errors.As(err, &exitErr) {
 		return exitErr.code
 	}
-	fmt.Fprintf(stderr, "Error: %v\n", err)
+	// The error can hold the output of a workspace's setup command.
+	fmt.Fprintf(escapeWriter{stderr}, "Error: %v\n", err)
 	return 1
 }

@@ -385,19 +385,20 @@ func TestParseGetArgs(t *testing.T) {
 
 func TestRunGetResourceAliases(t *testing.T) {
 	const atespace = "test-space"
+	const clearScreen = "\x1b[2J"
 	s := memory.NewStore()
 	for _, name := range []string{"target", "other"} {
 		meta := &v1alpha1.ObjectMeta{Name: name, Atespace: atespace}
-		if err := s.SaveTask(context.Background(), &v1alpha1.Task{Metadata: meta}); err != nil {
+		if err := s.SaveTask(context.Background(), &v1alpha1.Task{Metadata: meta, Spec: &v1alpha1.TaskSpec{Goal: &v1alpha1.Goal{Text: clearScreen}}}); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.SaveWorkspace(context.Background(), &v1alpha1.Workspace{Metadata: meta}); err != nil {
+		if err := s.SaveWorkspace(context.Background(), &v1alpha1.Workspace{Metadata: meta, Status: &v1alpha1.WorkspaceStatus{LastSetupError: clearScreen}}); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.SaveGateway(context.Background(), &v1alpha1.Gateway{Metadata: meta}); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.SaveModel(context.Background(), &v1alpha1.Model{Metadata: meta}); err != nil {
+		if err := s.SaveModel(context.Background(), &v1alpha1.Model{Metadata: meta, Spec: &v1alpha1.ModelSpec{Provider: clearScreen}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -424,6 +425,7 @@ func TestRunGetResourceAliases(t *testing.T) {
 				{name: "get json", resourceName: "target", output: "json"},
 				{name: "get yaml", resourceName: "target", output: "yaml"},
 				{name: "missing", resourceName: "missing"},
+				{name: "describe", resourceName: "target"},
 			} {
 				t.Run(alias+"/"+tc.name, func(t *testing.T) {
 					// runGet writes to os.Stdout, so these subtests must remain sequential.
@@ -449,7 +451,12 @@ func TestRunGetResourceAliases(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					runErr := runGet(listener.Addr().String(), atespace, flags)
+					var runErr error
+					if tc.name == "describe" {
+						runErr = runDescribe(listener.Addr().String(), atespace, args)
+					} else {
+						runErr = runGet(listener.Addr().String(), atespace, flags)
+					}
 					data, err := os.ReadFile(output.Name())
 					if err != nil {
 						t.Fatal(err)
@@ -465,6 +472,12 @@ func TestRunGetResourceAliases(t *testing.T) {
 					}
 					if runErr != nil {
 						t.Fatal(runErr)
+					}
+					if strings.Contains(string(data), clearScreen) {
+						t.Fatalf("expected the escape code as text, got %q", data)
+					}
+					if tc.name == "describe" {
+						return
 					}
 					if isJSON := strings.HasPrefix(string(data), "{\n  \""); isJSON != (tc.output == "json") {
 						t.Fatalf("unexpected output format: %s", data)
