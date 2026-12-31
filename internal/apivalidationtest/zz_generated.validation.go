@@ -31,6 +31,7 @@ import (
 
 var formatPattern_ax_absolute_path = regexp.MustCompile("(^$|^/)")
 var formatPattern_ax_git_argument = regexp.MustCompile("(^$|^[^- \\t\\r\\n\\x00][^ \\t\\r\\n\\x00]*$)")
+var formatPattern_ax_budget_unit = regexp.MustCompile("(^$|^([a-z0-9]([a-z0-9.-]*[a-z0-9])?/)?[a-z0-9]([a-z0-9._-]*[a-z0-9])?$)")
 
 // Validate_Child validates an instance of Child according
 // to declarative validation rules in the API schema.
@@ -100,6 +101,37 @@ func Validate_Child(
 		errs = append(errs, fn(fldPath.Child("gitArgument"), &obj.GitArgument, oldVal, oldObj != nil)...)
 	}
 
+	{ // field Child.BudgetUnit
+		fn := func(
+			fldPath *field.Path,
+			obj, oldObj *string,
+			oldValueCorrelated bool) (errs field.ErrorList) {
+			// don't revalidate unchanged data
+			if oldValueCorrelated && op.Type == operation.Update {
+				if obj == oldObj || (obj != nil && oldObj != nil && *obj == *oldObj) {
+					return nil
+				}
+			}
+			// call field-attached validations
+			earlyReturn := false
+			if e := validate.OptionalValue(ctx, op, fldPath, obj, oldObj).MarkShortCircuit(); len(e) != 0 {
+				earlyReturn = true
+			}
+			if earlyReturn {
+				return // do not proceed
+			}
+			if e := validate.Matches(ctx, op, fldPath, obj, oldObj, formatPattern_ax_budget_unit, "must be lowercase letters, digits, \"-\", \"_\" or \".\", start and end with a letter or digit, and may have a domain prefix, as in \"acme.io/eval_runs\"", "format=ax-budget-unit"); len(e) != 0 {
+				errs = append(errs, e...)
+			}
+			return
+		}
+		oldVal := safe.Field(oldObj,
+			func(oldObj *Child) *string {
+				return &oldObj.BudgetUnit
+			})
+		errs = append(errs, fn(fldPath.Child("budgetUnit"), &obj.BudgetUnit, oldVal, oldObj != nil)...)
+	}
+
 	return errs
 }
 
@@ -135,6 +167,15 @@ func Validate_Parent(
 					func(o *ChildWithoutTags) *string { return &o.GitArgument }, validate.DirectEqual,
 					func(ctx context.Context, op operation.Operation, fldPath *field.Path, obj, oldObj *string) field.ErrorList {
 						return validate.Matches(ctx, op, fldPath, obj, oldObj, formatPattern_ax_git_argument, "must not start with \"-\" or contain whitespace", "format=ax-git-argument")
+					}); len(e) != 0 {
+					errs = append(errs, e...)
+				}
+			}()
+			func() { // cohort = "budgetUnit"
+				if e := validate.Subfield(ctx, op, fldPath, obj, oldObj, "budgetUnit",
+					func(o *ChildWithoutTags) *string { return &o.BudgetUnit }, validate.DirectEqual,
+					func(ctx context.Context, op operation.Operation, fldPath *field.Path, obj, oldObj *string) field.ErrorList {
+						return validate.Matches(ctx, op, fldPath, obj, oldObj, formatPattern_ax_budget_unit, "must be lowercase letters, digits, \"-\", \"_\" or \".\", start and end with a letter or digit, and may have a domain prefix, as in \"acme.io/eval_runs\"", "format=ax-budget-unit")
 					}); len(e) != 0 {
 					errs = append(errs, e...)
 				}

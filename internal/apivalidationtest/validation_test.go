@@ -63,13 +63,23 @@ func before(s string) func(string) string {
 	return func(c string) string { return c + s }
 }
 
+func after(s string) func(string) string {
+	return func(c string) string { return s + c }
+}
+
 func between(s string) func(string) string {
 	return func(c string) string { return s + c + s }
+}
+
+func inSet(set string) func(rune) bool {
+	return func(r rune) bool { return strings.ContainsRune(set, r) }
 }
 
 func notInSet(set string) func(rune) bool {
 	return func(r rune) bool { return !strings.ContainsRune(set, r) }
 }
+
+const lowerAlnum = "abcdefghijklmnopqrstuvwxyz0123456789"
 
 var formatTests = []formatTest{{
 	format: "ax-absolute-path",
@@ -94,6 +104,23 @@ var formatTests = []formatTest{{
 	},
 		sweep(0, 0xff, before("a"), notInSet("- \t\r\n\x00")),
 		sweep(0, 0xff, between("a"), notInSet(" \t\r\n\x00")),
+	),
+}, {
+	format: "ax-budget-unit",
+	field:  "budgetUnit",
+	set:    func(c *ChildWithoutTags, v string) { c.BudgetUnit = v },
+	cases: concat([]formatCase{
+		{"empty", "", true},
+		{"domain prefix", "acme.io/eval_runs", true},
+	},
+		// The first, a middle and the last character of the name.
+		sweep(0, 0xff, before("a"), inSet(lowerAlnum)),
+		sweep(0, 0xff, between("a"), inSet(lowerAlnum+"-._/")),
+		sweep(0, 0xff, after("a"), inSet(lowerAlnum)),
+		// The first, a middle and the last character of the prefix.
+		sweep(0, 0xff, before("a/a"), inSet(lowerAlnum)),
+		sweep(0, 0xff, func(c string) string { return "a" + c + "a/a" }, inSet(lowerAlnum+"-.")),
+		sweep(0, 0xff, func(c string) string { return "a" + c + "/a" }, inSet(lowerAlnum)),
 	),
 }}
 

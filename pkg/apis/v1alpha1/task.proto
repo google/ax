@@ -18,6 +18,7 @@ package ax.v1alpha1;
 
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
+import "pkg/apis/v1alpha1/budget.proto";
 import "pkg/apis/v1alpha1/common.proto";
 import "pkg/apis/v1alpha1/gateway.proto";
 import "pkg/apis/v1alpha1/workspace.proto";
@@ -100,6 +101,12 @@ message TaskSpec {
   // Logical multi-turn session / conversation thread ID. Defaults to
   // metadata.uid on CreateTask if unset.
   string session_id = 9;
+
+  // budget binds an immutable Budget as a dedicated cap for this Task.
+  // Multiple Tasks referencing the same Budget do not pool usage.
+  //
+  // +k8s:optional
+  BudgetRef budget = 10;
 }
 
 message EnvVar {
@@ -141,6 +148,12 @@ message TaskStatus {
   // Effective command argv executed by each run: spec.commands if set,
   // otherwise the image's ENTRYPOINT + CMD.
   repeated string resolved_argv = 6;
+  // budget reports budget enforcement state and on-demand cumulative usage
+  // for this Task when a task or session budget applies. Set by the server;
+  // ignored on input.
+  //
+  // +k8s:optional
+  BudgetStatus budget = 7;
 }
 
 // --- RPC Request & Response Messages ---

@@ -92,6 +92,11 @@ func TestValidateCreateTaskRequest(t *testing.T) {
 			req:  task(&v1alpha1.TaskSpec{Profile: img, Gateway: &v1alpha1.GatewayRef{}}),
 			want: field.ErrorList{field.Required(spec.Child("gateway", "name"), "")},
 		},
+		{
+			name: "nameless budget",
+			req:  task(&v1alpha1.TaskSpec{Profile: img, Budget: &v1alpha1.BudgetRef{}}),
+			want: field.ErrorList{field.Required(spec.Child("budget", "name"), "")},
+		},
 		{name: "goal and session_id", req: task(&v1alpha1.TaskSpec{Profile: img, Goal: &v1alpha1.Goal{Text: "Fix failing unit tests"}, SessionId: "session-42"})},
 		{name: "config", req: task(&v1alpha1.TaskSpec{Profile: img, Config: mustStruct(t, map[string]any{"suite": "swe", "shard": map[string]any{"index": 7}})})},
 		{

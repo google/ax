@@ -240,7 +240,12 @@ type TaskSpec struct {
 	Gateway *GatewayRef `protobuf:"bytes,8,opt,name=gateway,proto3" json:"gateway,omitempty"`
 	// Logical multi-turn session / conversation thread ID. Defaults to
 	// metadata.uid on CreateTask if unset.
-	SessionId     string `protobuf:"bytes,9,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	SessionId string `protobuf:"bytes,9,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// budget binds an immutable Budget as a dedicated cap for this Task.
+	// Multiple Tasks referencing the same Budget do not pool usage.
+	//
+	// +k8s:optional
+	Budget        *BudgetRef `protobuf:"bytes,10,opt,name=budget,proto3" json:"budget,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -336,6 +341,13 @@ func (x *TaskSpec) GetSessionId() string {
 		return x.SessionId
 	}
 	return ""
+}
+
+func (x *TaskSpec) GetBudget() *BudgetRef {
+	if x != nil {
+		return x.Budget
+	}
+	return nil
 }
 
 type EnvVar struct {
@@ -447,7 +459,13 @@ type TaskStatus struct {
 	State       TaskState    `protobuf:"varint,5,opt,name=state,proto3,enum=ax.v1alpha1.TaskState" json:"state,omitempty"`
 	// Effective command argv executed by each run: spec.commands if set,
 	// otherwise the image's ENTRYPOINT + CMD.
-	ResolvedArgv  []string `protobuf:"bytes,6,rep,name=resolved_argv,json=resolvedArgv,proto3" json:"resolved_argv,omitempty"`
+	ResolvedArgv []string `protobuf:"bytes,6,rep,name=resolved_argv,json=resolvedArgv,proto3" json:"resolved_argv,omitempty"`
+	// budget reports budget enforcement state and on-demand cumulative usage
+	// for this Task when a task or session budget applies. Set by the server;
+	// ignored on input.
+	//
+	// +k8s:optional
+	Budget        *BudgetStatus `protobuf:"bytes,7,opt,name=budget,proto3" json:"budget,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -520,6 +538,13 @@ func (x *TaskStatus) GetState() TaskState {
 func (x *TaskStatus) GetResolvedArgv() []string {
 	if x != nil {
 		return x.ResolvedArgv
+	}
+	return nil
+}
+
+func (x *TaskStatus) GetBudget() *BudgetStatus {
+	if x != nil {
+		return x.Budget
 	}
 	return nil
 }
@@ -1033,14 +1058,14 @@ var File_pkg_apis_v1alpha1_task_proto protoreflect.FileDescriptor
 
 const file_pkg_apis_v1alpha1_task_proto_rawDesc = "" +
 	"\n" +
-	"\x1cpkg/apis/v1alpha1/task.proto\x12\vax.v1alpha1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1epkg/apis/v1alpha1/common.proto\x1a\x1fpkg/apis/v1alpha1/gateway.proto\x1a!pkg/apis/v1alpha1/workspace.proto\"\xcc\x01\n" +
+	"\x1cpkg/apis/v1alpha1/task.proto\x12\vax.v1alpha1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1epkg/apis/v1alpha1/budget.proto\x1a\x1epkg/apis/v1alpha1/common.proto\x1a\x1fpkg/apis/v1alpha1/gateway.proto\x1a!pkg/apis/v1alpha1/workspace.proto\"\xcc\x01\n" +
 	"\x04Task\x12\x1f\n" +
 	"\vapi_version\x18\x01 \x01(\tR\n" +
 	"apiVersion\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x123\n" +
 	"\bmetadata\x18\x03 \x01(\v2\x17.ax.v1alpha1.ObjectMetaR\bmetadata\x12)\n" +
 	"\x04spec\x18\x04 \x01(\v2\x15.ax.v1alpha1.TaskSpecR\x04spec\x12/\n" +
-	"\x06status\x18\x05 \x01(\v2\x17.ax.v1alpha1.TaskStatusR\x06status\"\xf6\x02\n" +
+	"\x06status\x18\x05 \x01(\v2\x17.ax.v1alpha1.TaskStatusR\x06status\"\xa6\x03\n" +
 	"\bTaskSpec\x12.\n" +
 	"\aprofile\x18\x01 \x01(\v2\x14.ax.v1alpha1.ProfileR\aprofile\x12\x1a\n" +
 	"\bcommands\x18\x02 \x03(\tR\bcommands\x12%\n" +
@@ -1051,12 +1076,14 @@ const file_pkg_apis_v1alpha1_task_proto_rawDesc = "" +
 	"\x04goal\x18\a \x01(\v2\x11.ax.v1alpha1.GoalR\x04goal\x121\n" +
 	"\agateway\x18\b \x01(\v2\x17.ax.v1alpha1.GatewayRefR\agateway\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\t \x01(\tR\tsessionId\"2\n" +
+	"session_id\x18\t \x01(\tR\tsessionId\x12.\n" +
+	"\x06budget\x18\n" +
+	" \x01(\v2\x16.ax.v1alpha1.BudgetRefR\x06budget\"2\n" +
 	"\x06EnvVar\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\"\x1a\n" +
 	"\x04Goal\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\"\x85\x02\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"\xb8\x02\n" +
 	"\n" +
 	"TaskStatus\x12\x14\n" +
 	"\x05actor\x18\x01 \x01(\tR\x05actor\x12\x1b\n" +
@@ -1066,7 +1093,8 @@ const file_pkg_apis_v1alpha1_task_proto_rawDesc = "" +
 	"conditions\x18\x04 \x03(\v2\x16.ax.v1alpha1.ConditionR\n" +
 	"conditions\x12,\n" +
 	"\x05state\x18\x05 \x01(\x0e2\x16.ax.v1alpha1.TaskStateR\x05state\x12#\n" +
-	"\rresolved_argv\x18\x06 \x03(\tR\fresolvedArgv\"@\n" +
+	"\rresolved_argv\x18\x06 \x03(\tR\fresolvedArgv\x121\n" +
+	"\x06budget\x18\a \x01(\v2\x19.ax.v1alpha1.BudgetStatusR\x06budget\"@\n" +
 	"\x0eGetTaskRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"j\n" +
@@ -1141,9 +1169,11 @@ var file_pkg_apis_v1alpha1_task_proto_goTypes = []any{
 	(*WorkspaceRef)(nil),           // 17: ax.v1alpha1.WorkspaceRef
 	(*structpb.Struct)(nil),        // 18: google.protobuf.Struct
 	(*GatewayRef)(nil),             // 19: ax.v1alpha1.GatewayRef
-	(*ObjectRef)(nil),              // 20: ax.v1alpha1.ObjectRef
-	(*Condition)(nil),              // 21: ax.v1alpha1.Condition
-	(*timestamppb.Timestamp)(nil),  // 22: google.protobuf.Timestamp
+	(*BudgetRef)(nil),              // 20: ax.v1alpha1.BudgetRef
+	(*ObjectRef)(nil),              // 21: ax.v1alpha1.ObjectRef
+	(*Condition)(nil),              // 22: ax.v1alpha1.Condition
+	(*BudgetStatus)(nil),           // 23: ax.v1alpha1.BudgetStatus
+	(*timestamppb.Timestamp)(nil),  // 24: google.protobuf.Timestamp
 }
 var file_pkg_apis_v1alpha1_task_proto_depIdxs = []int32{
 	15, // 0: ax.v1alpha1.Task.metadata:type_name -> ax.v1alpha1.ObjectMeta
@@ -1155,17 +1185,19 @@ var file_pkg_apis_v1alpha1_task_proto_depIdxs = []int32{
 	18, // 6: ax.v1alpha1.TaskSpec.config:type_name -> google.protobuf.Struct
 	4,  // 7: ax.v1alpha1.TaskSpec.goal:type_name -> ax.v1alpha1.Goal
 	19, // 8: ax.v1alpha1.TaskSpec.gateway:type_name -> ax.v1alpha1.GatewayRef
-	20, // 9: ax.v1alpha1.TaskStatus.ate_template:type_name -> ax.v1alpha1.ObjectRef
-	21, // 10: ax.v1alpha1.TaskStatus.conditions:type_name -> ax.v1alpha1.Condition
-	0,  // 11: ax.v1alpha1.TaskStatus.state:type_name -> ax.v1alpha1.TaskState
-	1,  // 12: ax.v1alpha1.ListTasksResponse.tasks:type_name -> ax.v1alpha1.Task
-	1,  // 13: ax.v1alpha1.CreateTaskRequest.task:type_name -> ax.v1alpha1.Task
-	22, // 14: ax.v1alpha1.StreamTaskLogsResponse.timestamp:type_name -> google.protobuf.Timestamp
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	20, // 9: ax.v1alpha1.TaskSpec.budget:type_name -> ax.v1alpha1.BudgetRef
+	21, // 10: ax.v1alpha1.TaskStatus.ate_template:type_name -> ax.v1alpha1.ObjectRef
+	22, // 11: ax.v1alpha1.TaskStatus.conditions:type_name -> ax.v1alpha1.Condition
+	0,  // 12: ax.v1alpha1.TaskStatus.state:type_name -> ax.v1alpha1.TaskState
+	23, // 13: ax.v1alpha1.TaskStatus.budget:type_name -> ax.v1alpha1.BudgetStatus
+	1,  // 14: ax.v1alpha1.ListTasksResponse.tasks:type_name -> ax.v1alpha1.Task
+	1,  // 15: ax.v1alpha1.CreateTaskRequest.task:type_name -> ax.v1alpha1.Task
+	24, // 16: ax.v1alpha1.StreamTaskLogsResponse.timestamp:type_name -> google.protobuf.Timestamp
+	17, // [17:17] is the sub-list for method output_type
+	17, // [17:17] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_pkg_apis_v1alpha1_task_proto_init() }
@@ -1173,6 +1205,7 @@ func file_pkg_apis_v1alpha1_task_proto_init() {
 	if File_pkg_apis_v1alpha1_task_proto != nil {
 		return
 	}
+	file_pkg_apis_v1alpha1_budget_proto_init()
 	file_pkg_apis_v1alpha1_common_proto_init()
 	file_pkg_apis_v1alpha1_gateway_proto_init()
 	file_pkg_apis_v1alpha1_workspace_proto_init()

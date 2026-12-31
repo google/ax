@@ -34,25 +34,32 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AX_GetTask_FullMethodName         = "/ax.v1alpha1.AX/GetTask"
-	AX_ListTasks_FullMethodName       = "/ax.v1alpha1.AX/ListTasks"
-	AX_CreateTask_FullMethodName      = "/ax.v1alpha1.AX/CreateTask"
-	AX_DeleteTask_FullMethodName      = "/ax.v1alpha1.AX/DeleteTask"
-	AX_SuspendTask_FullMethodName     = "/ax.v1alpha1.AX/SuspendTask"
-	AX_ResumeTask_FullMethodName      = "/ax.v1alpha1.AX/ResumeTask"
-	AX_StreamTaskLogs_FullMethodName  = "/ax.v1alpha1.AX/StreamTaskLogs"
-	AX_GetWorkspace_FullMethodName    = "/ax.v1alpha1.AX/GetWorkspace"
-	AX_ListWorkspaces_FullMethodName  = "/ax.v1alpha1.AX/ListWorkspaces"
-	AX_CreateWorkspace_FullMethodName = "/ax.v1alpha1.AX/CreateWorkspace"
-	AX_DeleteWorkspace_FullMethodName = "/ax.v1alpha1.AX/DeleteWorkspace"
-	AX_GetGateway_FullMethodName      = "/ax.v1alpha1.AX/GetGateway"
-	AX_ListGateways_FullMethodName    = "/ax.v1alpha1.AX/ListGateways"
-	AX_CreateGateway_FullMethodName   = "/ax.v1alpha1.AX/CreateGateway"
-	AX_DeleteGateway_FullMethodName   = "/ax.v1alpha1.AX/DeleteGateway"
-	AX_GetModel_FullMethodName        = "/ax.v1alpha1.AX/GetModel"
-	AX_ListModels_FullMethodName      = "/ax.v1alpha1.AX/ListModels"
-	AX_CreateModel_FullMethodName     = "/ax.v1alpha1.AX/CreateModel"
-	AX_DeleteModel_FullMethodName     = "/ax.v1alpha1.AX/DeleteModel"
+	AX_GetTask_FullMethodName           = "/ax.v1alpha1.AX/GetTask"
+	AX_ListTasks_FullMethodName         = "/ax.v1alpha1.AX/ListTasks"
+	AX_CreateTask_FullMethodName        = "/ax.v1alpha1.AX/CreateTask"
+	AX_DeleteTask_FullMethodName        = "/ax.v1alpha1.AX/DeleteTask"
+	AX_SuspendTask_FullMethodName       = "/ax.v1alpha1.AX/SuspendTask"
+	AX_ResumeTask_FullMethodName        = "/ax.v1alpha1.AX/ResumeTask"
+	AX_StreamTaskLogs_FullMethodName    = "/ax.v1alpha1.AX/StreamTaskLogs"
+	AX_GetWorkspace_FullMethodName      = "/ax.v1alpha1.AX/GetWorkspace"
+	AX_ListWorkspaces_FullMethodName    = "/ax.v1alpha1.AX/ListWorkspaces"
+	AX_CreateWorkspace_FullMethodName   = "/ax.v1alpha1.AX/CreateWorkspace"
+	AX_DeleteWorkspace_FullMethodName   = "/ax.v1alpha1.AX/DeleteWorkspace"
+	AX_GetGateway_FullMethodName        = "/ax.v1alpha1.AX/GetGateway"
+	AX_ListGateways_FullMethodName      = "/ax.v1alpha1.AX/ListGateways"
+	AX_CreateGateway_FullMethodName     = "/ax.v1alpha1.AX/CreateGateway"
+	AX_DeleteGateway_FullMethodName     = "/ax.v1alpha1.AX/DeleteGateway"
+	AX_GetModel_FullMethodName          = "/ax.v1alpha1.AX/GetModel"
+	AX_ListModels_FullMethodName        = "/ax.v1alpha1.AX/ListModels"
+	AX_CreateModel_FullMethodName       = "/ax.v1alpha1.AX/CreateModel"
+	AX_DeleteModel_FullMethodName       = "/ax.v1alpha1.AX/DeleteModel"
+	AX_CreateBudget_FullMethodName      = "/ax.v1alpha1.AX/CreateBudget"
+	AX_GetBudget_FullMethodName         = "/ax.v1alpha1.AX/GetBudget"
+	AX_ListBudgets_FullMethodName       = "/ax.v1alpha1.AX/ListBudgets"
+	AX_DeleteBudget_FullMethodName      = "/ax.v1alpha1.AX/DeleteBudget"
+	AX_BindSessionBudget_FullMethodName = "/ax.v1alpha1.AX/BindSessionBudget"
+	AX_GetSessionBudget_FullMethodName  = "/ax.v1alpha1.AX/GetSessionBudget"
+	AX_ListBudgetUnits_FullMethodName   = "/ax.v1alpha1.AX/ListBudgetUnits"
 )
 
 // AXClient is the client API for AX service.
@@ -84,6 +91,14 @@ type AXClient interface {
 	ListModels(ctx context.Context, in *ListModelsRequest, opts ...grpc.CallOption) (*ListModelsResponse, error)
 	CreateModel(ctx context.Context, in *CreateModelRequest, opts ...grpc.CallOption) (*Model, error)
 	DeleteModel(ctx context.Context, in *DeleteModelRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// Budgets
+	CreateBudget(ctx context.Context, in *CreateBudgetRequest, opts ...grpc.CallOption) (*Budget, error)
+	GetBudget(ctx context.Context, in *GetBudgetRequest, opts ...grpc.CallOption) (*Budget, error)
+	ListBudgets(ctx context.Context, in *ListBudgetsRequest, opts ...grpc.CallOption) (*ListBudgetsResponse, error)
+	DeleteBudget(ctx context.Context, in *DeleteBudgetRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	BindSessionBudget(ctx context.Context, in *BindSessionBudgetRequest, opts ...grpc.CallOption) (*SessionBudget, error)
+	GetSessionBudget(ctx context.Context, in *GetSessionBudgetRequest, opts ...grpc.CallOption) (*SessionBudget, error)
+	ListBudgetUnits(ctx context.Context, in *ListBudgetUnitsRequest, opts ...grpc.CallOption) (*ListBudgetUnitsResponse, error)
 }
 
 type aXClient struct {
@@ -293,6 +308,76 @@ func (c *aXClient) DeleteModel(ctx context.Context, in *DeleteModelRequest, opts
 	return out, nil
 }
 
+func (c *aXClient) CreateBudget(ctx context.Context, in *CreateBudgetRequest, opts ...grpc.CallOption) (*Budget, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Budget)
+	err := c.cc.Invoke(ctx, AX_CreateBudget_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *aXClient) GetBudget(ctx context.Context, in *GetBudgetRequest, opts ...grpc.CallOption) (*Budget, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Budget)
+	err := c.cc.Invoke(ctx, AX_GetBudget_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *aXClient) ListBudgets(ctx context.Context, in *ListBudgetsRequest, opts ...grpc.CallOption) (*ListBudgetsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListBudgetsResponse)
+	err := c.cc.Invoke(ctx, AX_ListBudgets_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *aXClient) DeleteBudget(ctx context.Context, in *DeleteBudgetRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, AX_DeleteBudget_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *aXClient) BindSessionBudget(ctx context.Context, in *BindSessionBudgetRequest, opts ...grpc.CallOption) (*SessionBudget, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SessionBudget)
+	err := c.cc.Invoke(ctx, AX_BindSessionBudget_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *aXClient) GetSessionBudget(ctx context.Context, in *GetSessionBudgetRequest, opts ...grpc.CallOption) (*SessionBudget, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SessionBudget)
+	err := c.cc.Invoke(ctx, AX_GetSessionBudget_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *aXClient) ListBudgetUnits(ctx context.Context, in *ListBudgetUnitsRequest, opts ...grpc.CallOption) (*ListBudgetUnitsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListBudgetUnitsResponse)
+	err := c.cc.Invoke(ctx, AX_ListBudgetUnits_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AXServer is the server API for AX service.
 // All implementations must embed UnimplementedAXServer
 // for forward compatibility.
@@ -322,6 +407,14 @@ type AXServer interface {
 	ListModels(context.Context, *ListModelsRequest) (*ListModelsResponse, error)
 	CreateModel(context.Context, *CreateModelRequest) (*Model, error)
 	DeleteModel(context.Context, *DeleteModelRequest) (*emptypb.Empty, error)
+	// Budgets
+	CreateBudget(context.Context, *CreateBudgetRequest) (*Budget, error)
+	GetBudget(context.Context, *GetBudgetRequest) (*Budget, error)
+	ListBudgets(context.Context, *ListBudgetsRequest) (*ListBudgetsResponse, error)
+	DeleteBudget(context.Context, *DeleteBudgetRequest) (*emptypb.Empty, error)
+	BindSessionBudget(context.Context, *BindSessionBudgetRequest) (*SessionBudget, error)
+	GetSessionBudget(context.Context, *GetSessionBudgetRequest) (*SessionBudget, error)
+	ListBudgetUnits(context.Context, *ListBudgetUnitsRequest) (*ListBudgetUnitsResponse, error)
 	mustEmbedUnimplementedAXServer()
 }
 
@@ -388,6 +481,27 @@ func (UnimplementedAXServer) CreateModel(context.Context, *CreateModelRequest) (
 }
 func (UnimplementedAXServer) DeleteModel(context.Context, *DeleteModelRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteModel not implemented")
+}
+func (UnimplementedAXServer) CreateBudget(context.Context, *CreateBudgetRequest) (*Budget, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateBudget not implemented")
+}
+func (UnimplementedAXServer) GetBudget(context.Context, *GetBudgetRequest) (*Budget, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetBudget not implemented")
+}
+func (UnimplementedAXServer) ListBudgets(context.Context, *ListBudgetsRequest) (*ListBudgetsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListBudgets not implemented")
+}
+func (UnimplementedAXServer) DeleteBudget(context.Context, *DeleteBudgetRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteBudget not implemented")
+}
+func (UnimplementedAXServer) BindSessionBudget(context.Context, *BindSessionBudgetRequest) (*SessionBudget, error) {
+	return nil, status.Error(codes.Unimplemented, "method BindSessionBudget not implemented")
+}
+func (UnimplementedAXServer) GetSessionBudget(context.Context, *GetSessionBudgetRequest) (*SessionBudget, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSessionBudget not implemented")
+}
+func (UnimplementedAXServer) ListBudgetUnits(context.Context, *ListBudgetUnitsRequest) (*ListBudgetUnitsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListBudgetUnits not implemented")
 }
 func (UnimplementedAXServer) mustEmbedUnimplementedAXServer() {}
 func (UnimplementedAXServer) testEmbeddedByValue()            {}
@@ -745,6 +859,132 @@ func _AX_DeleteModel_Handler(srv interface{}, ctx context.Context, dec func(inte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AX_CreateBudget_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateBudgetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AXServer).CreateBudget(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AX_CreateBudget_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AXServer).CreateBudget(ctx, req.(*CreateBudgetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AX_GetBudget_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetBudgetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AXServer).GetBudget(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AX_GetBudget_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AXServer).GetBudget(ctx, req.(*GetBudgetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AX_ListBudgets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListBudgetsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AXServer).ListBudgets(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AX_ListBudgets_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AXServer).ListBudgets(ctx, req.(*ListBudgetsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AX_DeleteBudget_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteBudgetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AXServer).DeleteBudget(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AX_DeleteBudget_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AXServer).DeleteBudget(ctx, req.(*DeleteBudgetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AX_BindSessionBudget_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BindSessionBudgetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AXServer).BindSessionBudget(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AX_BindSessionBudget_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AXServer).BindSessionBudget(ctx, req.(*BindSessionBudgetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AX_GetSessionBudget_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSessionBudgetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AXServer).GetSessionBudget(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AX_GetSessionBudget_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AXServer).GetSessionBudget(ctx, req.(*GetSessionBudgetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AX_ListBudgetUnits_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListBudgetUnitsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AXServer).ListBudgetUnits(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AX_ListBudgetUnits_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AXServer).ListBudgetUnits(ctx, req.(*ListBudgetUnitsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AX_ServiceDesc is the grpc.ServiceDesc for AX service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -823,6 +1063,34 @@ var AX_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteModel",
 			Handler:    _AX_DeleteModel_Handler,
+		},
+		{
+			MethodName: "CreateBudget",
+			Handler:    _AX_CreateBudget_Handler,
+		},
+		{
+			MethodName: "GetBudget",
+			Handler:    _AX_GetBudget_Handler,
+		},
+		{
+			MethodName: "ListBudgets",
+			Handler:    _AX_ListBudgets_Handler,
+		},
+		{
+			MethodName: "DeleteBudget",
+			Handler:    _AX_DeleteBudget_Handler,
+		},
+		{
+			MethodName: "BindSessionBudget",
+			Handler:    _AX_BindSessionBudget_Handler,
+		},
+		{
+			MethodName: "GetSessionBudget",
+			Handler:    _AX_GetSessionBudget_Handler,
+		},
+		{
+			MethodName: "ListBudgetUnits",
+			Handler:    _AX_ListBudgetUnits_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

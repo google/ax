@@ -28,3 +28,10 @@ formats:
     # allow optional/required to cover "" for subfields
     pattern: '(^$|^[^- \t\r\n\x00][^ \t\r\n\x00]*$)'
     message: must not start with "-" or contain whitespace
+
+  # Names of budget units
+  - name: ax-budget-unit
+    docs: This field must be lowercase letters, digits, "-", "_" or ".", start and end with a letter or digit, and may have a domain prefix
+    # allow optional/required to cover "" for subfields
+    pattern: (^$|^([a-z0-9]([a-z0-9.-]*[a-z0-9])?/)?[a-z0-9]([a-z0-9._-]*[a-z0-9])?$)
+    message: must be lowercase letters, digits, "-", "_" or ".", start and end with a letter or digit, and may have a domain prefix, as in "acme.io/eval_runs"

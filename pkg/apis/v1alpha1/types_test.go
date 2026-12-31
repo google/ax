@@ -123,7 +123,7 @@ func TestTask_RejectsRemovedAndDeferredFields(t *testing.T) {
 		{name: "spec_image", src: "kind: Task\nspec:\n  image: alpine\n", wantErr: "image"},
 		{name: "spec_command_singular", src: "kind: Task\nspec:\n  command:\n    - sh\n", wantErr: "command"},
 		{name: "spec_resources", src: "kind: Task\nspec:\n  resources:\n    limits:\n      cpu: 1\n", wantErr: "resources"},
-		{name: "spec_budget_deferred", src: "kind: Task\nspec:\n  budget:\n    maxWallclock: 60s\n", wantErr: "budget"},
+		{name: "spec_budget_max_wallclock_removed", src: "kind: Task\nspec:\n  budget:\n    maxWallclock: 60s\n", wantErr: "maxWallclock"},
 		{name: "spec_parent_task_id_deferred", src: "kind: Task\nspec:\n  parentTaskId: p1\n", wantErr: "parentTaskId"},
 		{name: "spec_cascade_deferred", src: "kind: Task\nspec:\n  cascadeOnParentDelete: true\n", wantErr: "cascadeOnParentDelete"},
 		{name: "status_phase_removed", src: "kind: Task\nstatus:\n  phase: Running\n", wantErr: "phase"},
@@ -737,6 +737,39 @@ spec:
 	}
 	if !proto.Equal(&gw, &again) {
 		t.Errorf("gateway round trip changed:\n%s", out)
+	}
+}
+
+func TestBudget_RoundTrip(t *testing.T) {
+	budgetYAML := `
+apiVersion: ax.io/v1alpha1
+kind: Budget
+metadata:
+  name: standard-cap
+  atespace: default
+spec:
+  limits:
+    tokens: 5000000
+    acme.io/eval_runs: 25
+`
+	var budget v1alpha1.Budget
+	if err := yaml.Unmarshal([]byte(budgetYAML), &budget); err != nil {
+		t.Fatalf("unmarshaling budget: %v", err)
+	}
+	if got := budget.GetSpec().GetLimits(); len(got) != 2 || got["tokens"] != 5000000 || got["acme.io/eval_runs"] != 25 {
+		t.Fatalf("unexpected limits: %+v", got)
+	}
+
+	out, err := yaml.Marshal(&budget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var again v1alpha1.Budget
+	if err := yaml.Unmarshal(out, &again); err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(&budget, &again) {
+		t.Errorf("budget round trip changed:\n%s", out)
 	}
 }
 

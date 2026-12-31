@@ -186,6 +186,12 @@ func (s *Server) CreateTask(ctx context.Context, req *v1alpha1.CreateTaskRequest
 		return nil, status.Error(codes.InvalidArgument, errs.ToAggregate().Error())
 	}
 	task := req.Task
+	// Tasks are immutable, so a task saved now would keep a budget binding that
+	// nothing enforces.
+	// TODO: Drop this check once budgets are enforced.
+	if task.GetSpec().GetBudget() != nil {
+		return nil, status.Error(codes.Unimplemented, "spec.budget is not supported yet")
+	}
 	if task.Metadata == nil {
 		task.Metadata = &v1alpha1.ObjectMeta{}
 	}
