@@ -715,8 +715,8 @@ func conditionTrue(task *v1alpha1.Task, condType string) bool {
 	return false
 }
 
-// setReady sets the task's Ready condition. Its update time changes only when
-// the condition does, so that repeated reads report a stable timestamp.
+// setReady sets the task's Ready condition. Ready is derived on each read and
+// not stored, so its update time stays unset instead of using the read clock.
 func setReady(task *v1alpha1.Task, condStatus, reason, message string) {
 	for _, c := range task.Status.Conditions {
 		if c.GetType() != v1alpha1.ConditionReady {
@@ -724,16 +724,14 @@ func setReady(task *v1alpha1.Task, condStatus, reason, message string) {
 		}
 		if c.Status != condStatus || c.Reason != reason || c.Message != message {
 			c.Status, c.Reason, c.Message = condStatus, reason, message
-			c.UpdateTime = timestamppb.Now()
 		}
 		return
 	}
 	task.Status.Conditions = append(task.Status.Conditions, &v1alpha1.Condition{
-		Type:       v1alpha1.ConditionReady,
-		Status:     condStatus,
-		Reason:     reason,
-		Message:    message,
-		UpdateTime: timestamppb.Now(),
+		Type:    v1alpha1.ConditionReady,
+		Status:  condStatus,
+		Reason:  reason,
+		Message: message,
 	})
 }
 
