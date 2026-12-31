@@ -337,9 +337,6 @@ func runCreate(serverURL string, atespace *string, args []string) error {
 	}
 	defer conn.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
 	// Manifests are parsed here and submitted one resource at a time through the
 	// typed RPCs; the server never sees raw YAML.
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
@@ -362,7 +359,7 @@ func runCreate(serverURL string, atespace *string, args []string) error {
 			}
 		}
 
-		kind, name, err := createDocument(ctx, client, &doc, atespace)
+		kind, name, err := createDocument(context.Background(), client, &doc, atespace)
 		if err != nil {
 			return fmt.Errorf("creating document %d: %w", docIndex, err)
 		}
@@ -373,6 +370,9 @@ func runCreate(serverURL string, atespace *string, args []string) error {
 // createDocument decodes one manifest by its kind and creates the resource with
 // the matching RPC. It reports the kind and the name of the resource.
 func createDocument(ctx context.Context, client v1alpha1.AXClient, doc *yaml.Node, atespace *string) (kind, name string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
 	var head struct {
 		Kind string `yaml:"kind"`
 	}
